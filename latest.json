@@ -1,6 +1,6 @@
 ﻿{
     "version":  "1.0.0",
     "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.0/Kore-Setup-x64.exe",
-    "sha256":  "c8685c61b98078771b429ef42adc6ff79885841ff89a27216b7e0ea35ba808f2",
-    "notes":  "Primeira release oficial do Kore (Kore-Setup-x64.exe) com temas ASCII nativos, Prism HUD, Discord IPC, aba Plugins e auto-updater."
+    "sha256":  "048805e989b4cecfcdc589713bbe87aef644c9669dba72c04659786f5f1b3ccc",
+    "notes":  "Primeira release oficial do Kore (Kore-Setup-x64.exe) com logo oficial, temas ASCII nativos, Prism HUD, Discord IPC, aba Plugins e auto-updater."
 }

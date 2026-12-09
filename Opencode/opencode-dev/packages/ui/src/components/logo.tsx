@@ -32,12 +32,16 @@ export const Mark = (props: { class?: string }) => {
     <svg
       data-component="logo-mark"
       classList={{ [props.class ?? ""]: !!props.class }}
-      viewBox="0 0 16 20"
+      viewBox="0 0 100 100"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
     >
-      <path d="M8 10L16 1V8L12 14Z" fill="var(--icon-weak-base)" />
-      <path d="M0 0H4V8L11 0H16L8 10L16 20H11L4 12V20H0Z" fill="var(--icon-strong-base)" />
+      <path
+        d="M36 14C42 4 58 4 64 14L89 58C95 69 87 82 74 82H26C13 82 5 69 11 58L36 14Z"
+        fill="#22b99a"
+      />
+      <rect x="35" y="48" width="15" height="23" rx="7.5" transform="rotate(-8 42.5 59.5)" fill="#f5f7f8" />
+      <rect x="63" y="51" width="14" height="22" rx="7" transform="rotate(14 70 62)" fill="#f5f7f8" />
     </svg>
   )
 }
@@ -48,14 +52,16 @@ export const Splash = (props: Pick<ComponentProps<"svg">, "ref" | "class">) => {
       ref={props.ref}
       data-component="logo-splash"
       classList={{ [props.class ?? ""]: !!props.class }}
-      viewBox="0 0 80 100"
+      viewBox="0 0 100 100"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
     >
-      <g transform="scale(5)">
-        <path d="M8 10L16 1V8L12 14Z" fill="var(--icon-base)" />
-        <path d="M0 0H4V8L11 0H16L8 10L16 20H11L4 12V20H0Z" fill="var(--icon-strong-base)" />
-      </g>
+      <path
+        d="M36 14C42 4 58 4 64 14L89 58C95 69 87 82 74 82H26C13 82 5 69 11 58L36 14Z"
+        fill="#22b99a"
+      />
+      <rect x="35" y="48" width="15" height="23" rx="7.5" transform="rotate(-8 42.5 59.5)" fill="#f5f7f8" />
+      <rect x="63" y="51" width="14" height="22" rx="7" transform="rotate(14 70 62)" fill="#f5f7f8" />
     </svg>
   )
 }
