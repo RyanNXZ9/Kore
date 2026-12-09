@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, onCleanup, onMount, Show, type Component } from "solid-js"
+import { Portal } from "solid-js/web"
 import { Button } from "@opencode/ui/button"
 import "./tutorial.css"
 
@@ -177,20 +178,27 @@ const KoreAnimatedMascot: Component<{ size?: number }> = (props) => {
 
 function findSpotlightRect(selector?: string, pad = 6): SpotlightRect | null {
   if (!selector || typeof document === "undefined") return null
-  const el = document.querySelector<HTMLElement>(selector)
-  if (!el) return null
-  const r = el.getBoundingClientRect()
-  if (r.width < 4 || r.height < 4) return null
-  const top = Math.max(0, Math.round(r.top - pad))
-  const left = Math.max(0, Math.round(r.left - pad))
-  const right = Math.min(window.innerWidth, Math.round(r.right + pad))
-  const bottom = Math.min(window.innerHeight, Math.round(r.bottom + pad))
-  return {
-    top,
-    left,
-    width: Math.max(0, right - left),
-    height: Math.max(0, bottom - top),
+  const candidates = document.querySelectorAll<HTMLElement>(selector)
+  for (const el of candidates) {
+    if (el.offsetParent === null && getComputedStyle(el).position !== "fixed") continue
+    const cs = getComputedStyle(el)
+    if (cs.display === "none" || cs.visibility === "hidden" || Number.parseFloat(cs.opacity) === 0) continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 12 || r.height < 12) continue
+    if (r.bottom <= 0 || r.top >= window.innerHeight || r.right <= 0 || r.left >= window.innerWidth) continue
+    const top = Math.max(0, Math.round(r.top - pad))
+    const left = Math.max(0, Math.round(r.left - pad))
+    const right = Math.min(window.innerWidth, Math.round(r.right + pad))
+    const bottom = Math.min(window.innerHeight, Math.round(r.bottom + pad))
+    if (right - left < 12 || bottom - top < 12) continue
+    return {
+      top,
+      left,
+      width: right - left,
+      height: bottom - top,
+    }
   }
+  return null
 }
 
 export const KoreTutorialOverlay: Component = () => {
@@ -263,10 +271,23 @@ export const KoreTutorialOverlay: Component = () => {
     try {
       const seen = localStorage.getItem(TUTORIAL_STORAGE_KEY)
       if (!seen) {
-        const bootTimer = window.setTimeout(() => {
-          setPhase("welcome")
-        }, 900)
-        onCleanup(() => window.clearTimeout(bootTimer))
+        let attempts = 0
+        let settleTimer: number | undefined
+        const waitReady = window.setInterval(() => {
+          attempts += 1
+          const titlebar = document.querySelector<HTMLElement>('[data-slot="titlebar-v2"]')
+          const ready = Boolean(titlebar && titlebar.getBoundingClientRect().width > 200)
+          if (ready || attempts >= 40) {
+            window.clearInterval(waitReady)
+            settleTimer = window.setTimeout(() => {
+              setPhase("welcome")
+            }, 600)
+          }
+        }, 300)
+        onCleanup(() => {
+          window.clearInterval(waitReady)
+          if (settleTimer) window.clearTimeout(settleTimer)
+        })
       }
     } catch {
       // ignore
@@ -331,7 +352,8 @@ export const KoreTutorialOverlay: Component = () => {
 
   return (
     <Show when={phase() !== "closed"}>
-      <div class="kore-tour-root" role="dialog" aria-modal="true" aria-label="Tutorial do Kore">
+      <Portal>
+        <div class="kore-tour-root" role="dialog" aria-modal="true" aria-label="Tutorial do Kore">
         {/* Dimmed + blurred backdrop with sharp cutout around the highlighted area */}
         <Show
           when={phase() === "tour" && rect()}
@@ -493,6 +515,7 @@ export const KoreTutorialOverlay: Component = () => {
           </div>
         </Show>
       </div>
+      </Portal>
     </Show>
   )
 }

@@ -1,7 +1,7 @@
 ﻿{
-    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.5/Kore-Setup-x64.exe",
-    "notes":  "Tutorial interativo guiado com logo animada do Kore piscando (spotlight com blur no primeiro uso + botao Tutorial em Configuracoes \u003e Kore), explicacao de plugins, badges/sorteios e doacoes via ZPay, e links do menu Ajuda atualizados.",
-    "published_at":  "2026-12-09T15:27:57Z",
-    "version":  "1.0.5",
-    "sha256":  "0fe32cbe9ecfda86b1d240007fdfd51766e0b8e4fded0ed50d5243e670d4279b"
+    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.6/Kore-Setup-x64.exe",
+    "notes":  "Corrige o tutorial guiado (renderizado em Portal apos o shell carregar, com blur translucido em vez de fundo preto) e aponta Documentacao do Kore para https://github.com/RyanNXZ9/Kore.",
+    "published_at":  "2026-12-09T15:37:30Z",
+    "version":  "1.0.6",
+    "sha256":  "e3319322d380b1cace10b874178b4ef75a8f3057a5bdcf93d59cba6293fb4ad7"
 }
