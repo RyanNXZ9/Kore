@@ -1,7 +1,7 @@
 ﻿{
-    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.1/Kore-Setup-x64.exe",
-    "notes":  "Instalacao limpa em %LOCALAPPDATA%\\Programs\\Kore, Auto JB padrao ativo no chat com editor em Configuracoes \u003e Kore, e aba Skills com 415 skills offline prontas para instalar.",
-    "published_at":  "2026-12-09T06:08:51Z",
-    "version":  "1.0.1",
-    "sha256":  "4a0ee07a27ec565906df022ff6b06b71e4ea4ae9f925cfc9c0a9b6ce6b0cae24"
+    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.2/Kore-Setup-x64.exe",
+    "notes":  "Perfil integrado ao site Kore (kore-plugins.vercel.app): login com Discord oficial do site, banner e avatar animados, selo OWNER, nivel de tokens, badges, plugins publicados e botao Abrir no site.",
+    "published_at":  "2026-12-09T07:24:06Z",
+    "version":  "1.0.2",
+    "sha256":  "fe5ffd69652dabfe9c7cd8f6480de5820446d326370512f62355e0bc01af4269"
 }

@@ -56,6 +56,11 @@ export interface KoreNativeBridge {
   skillsList(): Promise<Record<string, unknown>>
   skillsInstall(name: string): Promise<Record<string, unknown>>
   skillsUninstall(name: string): Promise<Record<string, unknown>>
+  siteProfileStatus(): Promise<Record<string, unknown>>
+  siteProfileLogin(): Promise<Record<string, unknown>>
+  siteProfileLink(input: string): Promise<Record<string, unknown>>
+  siteProfileLogout(): Promise<Record<string, unknown>>
+  siteProfileOpen(profileId?: string): Promise<{ ok: boolean; url: string }>
 }
 
 export type ElectronNative = {

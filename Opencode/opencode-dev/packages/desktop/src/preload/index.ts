@@ -99,6 +99,13 @@ const koreBridge = {
   skillsInstall: (name: string) => ipcRenderer.invoke("kore:skills-install", name) as Promise<Record<string, unknown>>,
   skillsUninstall: (name: string) =>
     ipcRenderer.invoke("kore:skills-uninstall", name) as Promise<Record<string, unknown>>,
+  siteProfileStatus: () => ipcRenderer.invoke("kore:site-profile-status") as Promise<Record<string, unknown>>,
+  siteProfileLogin: () => ipcRenderer.invoke("kore:site-profile-login") as Promise<Record<string, unknown>>,
+  siteProfileLink: (input: string) =>
+    ipcRenderer.invoke("kore:site-profile-link", input) as Promise<Record<string, unknown>>,
+  siteProfileLogout: () => ipcRenderer.invoke("kore:site-profile-logout") as Promise<Record<string, unknown>>,
+  siteProfileOpen: (profileId?: string) =>
+    ipcRenderer.invoke("kore:site-profile-open", profileId) as Promise<{ ok: boolean; url: string }>,
 }
 
 contextBridge.exposeInMainWorld("electron", {
