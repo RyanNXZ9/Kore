@@ -78,7 +78,8 @@ const getBase = (appId: string): Configuration => {
   const desktopName = `${appId}.desktop`
 
   return {
-    artifactName: "opencode-desktop-${os}-${arch}.${ext}",
+    artifactName: "Kore-Setup-${arch}.${ext}",
+    compression: "maximum",
     directories: {
       output: "dist",
       buildResources: "resources",
@@ -225,10 +226,20 @@ const getBase = (appId: string): Configuration => {
     },
     nsis: {
       include: path.join(packageDir, "resources", "windows", "installer.nsh"),
-      oneClick: true,
+      oneClick: false,
       perMachine: false,
+      allowToChangeInstallationDirectory: true,
+      createDesktopShortcut: true,
+      createStartMenuShortcut: true,
+      shortcutName: "Kore",
+      language: "1046",
+      runAfterFinish: true,
       installerIcon: `resources/icons/icon.ico`,
+      uninstallerIcon: `resources/icons/icon.ico`,
       installerHeaderIcon: `resources/icons/icon.ico`,
+      installerSidebar: path.join(packageDir, "resources", "windows", "installer-sidebar.bmp"),
+      uninstallerSidebar: path.join(packageDir, "resources", "windows", "installer-sidebar.bmp"),
+      installerHeader: path.join(packageDir, "resources", "windows", "installer-header.bmp"),
     },
     linux: {
       icon: `resources/icons`,
