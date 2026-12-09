@@ -2,6 +2,8 @@ import { createMemo, createSignal, For, onMount, Show, type Component } from "so
 import { Button } from "@opencode/ui/button"
 import { Switch } from "@opencode/ui/switch"
 import { TextInput } from "@opencode/ui/text-input"
+import { useDialog } from "@opencode/ui/context/dialog"
+import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import {
@@ -10,6 +12,7 @@ import {
   type KorePluginCatalog,
   type KorePluginItem,
 } from "./api"
+import { notifyKorePluginsChanged, openKorePluginsHub } from "./plugin-host"
 import "@/settings/settings.css"
 import "./settings-kore.css"
 
@@ -24,7 +27,63 @@ const PLUGIN_CATEGORIES = [
   { id: "installed", label: "Instalados" },
 ] as const
 
+function ConfirmCommunityPlugin(props: { repo: string; branch: string; name?: string; onConfirm: () => void }) {
+  const dialog = useDialog()
+  const canOpenRepo = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?$/.test(props.repo)
+  const confirm = () => {
+    if (dialog.closing) return
+
+    dialog.close()
+    props.onConfirm()
+  }
+
+  return (
+    <Dialog fit>
+      <DialogHeader hideClose>
+        <DialogTitleGroup
+          title="Verifique o plugin antes de instalar"
+          description={props.name || "Plugin da comunidade"}
+        />
+      </DialogHeader>
+      <DialogBody class="px-4">
+        <div class="flex flex-col gap-3 text-12-regular text-v2-text-text-muted">
+          <p>
+            Qualquer pessoa pode publicar plugins no catálogo da Kore. Eles são criados por seus respectivos
+            autores para personalizar a interface, adicionar funções e ampliar a ferramenta.
+          </p>
+          <p>
+            Ryan, criador da Kore, não tem participação nos plugins de terceiros. Estar no catálogo não significa
+            que ele desenvolveu, revisou ou aprovou o plugin.
+          </p>
+          <p>
+            Antes de continuar, confira o repositório, o autor, o código e as permissões solicitadas no kore.json.
+            Instale somente depois de verificar e confiar no conteúdo.
+          </p>
+          <div class="flex flex-col gap-1 break-all">
+            <span>Repositório: {props.repo}</span>
+            <span>Branch: {props.branch}</span>
+            <Show when={canOpenRepo}>
+              <a class="underline" href={props.repo} target="_blank" rel="noopener noreferrer">
+                Abrir repositório para verificar
+              </a>
+            </Show>
+          </div>
+        </div>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="ghost" autofocus disabled={dialog.closing} onClick={() => dialog.close()}>
+          Cancelar
+        </Button>
+        <Button variant="contrast" disabled={dialog.closing} onClick={confirm}>
+          Verifiquei, instalar
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  )
+}
+
 export const SettingsPlugins: Component = () => {
+  const dialog = useDialog()
   const [daemonOnline, setDaemonOnline] = createSignal(false)
   const [busy, setBusy] = createSignal(false)
   const [notice, setNotice] = createSignal("")
@@ -69,11 +128,28 @@ export const SettingsPlugins: Component = () => {
     })()
   })
 
-  const installPluginRepo = async (repo: string, branch = "main", meta?: KorePluginItem) => {
+  const installPluginRepo = (repo: string, branch = "main", meta?: KorePluginItem) => {
+    if (busy() || dialog.active) return
+
     if (!repo.trim()) {
       setNotice("Cole a URL do repositório GitHub.")
       return
     }
+
+    const source = repo.trim()
+    void dialog.push(() => (
+      <ConfirmCommunityPlugin
+        repo={source}
+        branch={branch}
+        name={meta?.name}
+        onConfirm={() => void performInstall(source, branch, meta)}
+      />
+    ))
+  }
+
+  const performInstall = async (repo: string, branch: string, meta?: KorePluginItem) => {
+    if (busy()) return
+
     setBusy(true)
     setNotice("Baixando e validando plugin…")
     try {
@@ -82,8 +158,9 @@ export const SettingsPlugins: Component = () => {
         body: { repo: repo.trim(), branch, meta },
       })
       setRepoInput("")
-      setNotice("Plugin instalado. Recarregue a janela para ativar scripts novos.")
+      setNotice("Plugin instalado e ativado! Abra \"Seus Plugins\" na tela inicial para usar.")
       await refreshPlugins(true)
+      notifyKorePluginsChanged()
     } catch (err) {
       setNotice(err instanceof Error ? err.message : String(err))
     } finally {
@@ -95,6 +172,7 @@ export const SettingsPlugins: Component = () => {
     try {
       await koreApi("/api/plugins/toggle", { method: "POST", body: { id, enabled } })
       await refreshPlugins(false)
+      notifyKorePluginsChanged()
     } catch (err) {
       setNotice(err instanceof Error ? err.message : String(err))
     }
@@ -105,6 +183,7 @@ export const SettingsPlugins: Component = () => {
       await koreApi("/api/plugins/uninstall", { method: "POST", body: { id } })
       setNotice(`Plugin ${id} removido.`)
       await refreshPlugins(true)
+      notifyKorePluginsChanged()
     } catch (err) {
       setNotice(err instanceof Error ? err.message : String(err))
     }
@@ -137,6 +216,13 @@ export const SettingsPlugins: Component = () => {
           <div class="kore-inline-actions">
             <Button
               size="normal"
+              variant="contrast"
+              onClick={() => openKorePluginsHub()}
+            >
+              Seus Plugins
+            </Button>
+            <Button
+              size="normal"
               variant="outline"
               onClick={() => window.open(KORE_STORE_URL, "_blank", "noopener,noreferrer")}
             >
@@ -155,6 +241,13 @@ export const SettingsPlugins: Component = () => {
       </div>
 
       <div class="settings-tab-body">
+        <div class="kore-status-banner">
+          <span>
+            Plugins são publicados livremente pela comunidade para personalizar a Kore e adicionar funções.
+            Verifique o autor, o código e as permissões antes de instalar. A presença no catálogo não significa
+            participação ou aprovação de Ryan, criador da Kore.
+          </span>
+        </div>
         <Show when={notice()}>
           <div class="kore-status-banner">
             <span>{notice()}</span>

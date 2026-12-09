@@ -1,7 +1,7 @@
 ﻿{
-    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.8/Kore-Setup-x64.exe",
-    "notes":  "Corrige o roteamento da aba Plugins em Configuracoes (remove redirect legado que jogava para Extensoes).",
-    "published_at":  "2026-12-09T16:31:52Z",
-    "version":  "1.0.8",
-    "sha256":  "70b1565cb4a133ac42268c8e06a47cf26d5939ab25d9d455d7bcd18f97d41c5c"
+    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.9/Kore-Setup-x64.exe",
+    "notes":  "Adiciona o botao Seus Plugins abaixo de Ajuda na tela inicial com hub unificado para qualquer plugin (painel/catalogo, temas CSS e scripts), SDK window.KorePlugins e hot-reload imediato ao instalar ou ativar plugins.",
+    "published_at":  "2026-12-09T16:49:43Z",
+    "version":  "1.0.9",
+    "sha256":  "167f92c632c9459ec7fc6a4b4f8ec6596ab7982596f2df119e58028d4b9f0968"
 }

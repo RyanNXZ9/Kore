@@ -1,11 +1,12 @@
 import { createEffect, createSignal, onCleanup, onMount, Show, untrack, type Component } from "solid-js"
 import { useTheme } from "@opencode/ui/theme/context"
-import { KORE_DAEMON_BASE, koreApi, useKoreVisual } from "./api"
+import { useKoreVisual } from "./api"
 import { notifyKoreRelay } from "./relay"
 import { drawAsciiScene } from "./ascii-engine"
 import { applyAsciiPaletteVars } from "./ascii-palette"
 import { ASCII_THEME_BY_ID, DEFAULT_ASCII_SCENE } from "./ascii-themes"
 import { applyCustomThemeVars, buildCustomDesktopTheme } from "./custom-theme"
+import { KorePluginHost } from "./plugin-host"
 import { KoreBottomHud } from "./prism-widgets"
 import { KoreTutorialOverlay } from "./tutorial"
 import "./kore-bg.css"
@@ -256,77 +257,6 @@ export const KoreBackgroundLayer: Component = () => {
     })
   })
 
-  // Load active community plugins from Kore daemon
-  onMount(() => {
-    let cancelled = false
-    void (async () => {
-      try {
-        const bundle = await koreApi<{
-          revision?: string
-          css?: string
-          scripts?: Array<{ id: string; js: string; permissions?: string[] }>
-        }>("/api/plugins/bundle")
-        if (cancelled) return
-        let styleEl = document.getElementById("kore-plugins-style") as HTMLStyleElement | null
-        if (!styleEl) {
-          styleEl = document.createElement("style")
-          styleEl.id = "kore-plugins-style"
-          document.head.appendChild(styleEl)
-        }
-        styleEl.textContent = bundle.css || ""
-
-        for (const item of bundle.scripts ?? []) {
-          try {
-            const perms = new Set(Array.isArray(item.permissions) ? item.permissions : ["ui.inject"])
-            const audit = (permission: string, detail: string) => {
-              void koreApi("/api/plugins/audit", {
-                method: "POST",
-                body: { id: item.id, plugin_id: item.id, permission, detail },
-              }).catch(() => {})
-            }
-            const mediatedFetch = (input: RequestInfo | URL, init?: RequestInit) => {
-              const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input)
-              if (!perms.has("ui.network") && !url.startsWith(KORE_DAEMON_BASE)) {
-                audit("ui.network", `fetch blocked: ${url.slice(0, 140)}`)
-                return Promise.reject(new Error(`[Kore] Plugin "${item.id}" não possui permissão ui.network.`))
-              }
-              return window.fetch(input, init)
-            }
-            const mediatedStorage = perms.has("storage.read")
-              ? window.localStorage
-              : {
-                  getItem(k: string) {
-                    audit("storage.read", `localStorage.getItem blocked: ${k}`)
-                    return null
-                  },
-                  key() {
-                    audit("storage.read", "localStorage.key blocked")
-                    return null
-                  },
-                  setItem(k: string, v: string) {
-                    window.localStorage.setItem(`kore.pl.${item.id}.${k}`, v)
-                  },
-                  removeItem(k: string) {
-                    window.localStorage.removeItem(`kore.pl.${item.id}.${k}`)
-                  },
-                  get length() {
-                    return 0
-                  },
-                }
-            new Function("fetch", "localStorage", item.js)(mediatedFetch, mediatedStorage)
-          } catch (err) {
-            console.error("[Kore plugin]", item.id, err)
-          }
-        }
-      } catch {
-        // Daemon offline — native UI still works
-      }
-    })()
-    onCleanup(() => {
-      cancelled = true
-    })
-  })
-
   const wallpaperSize = () => {
     const fit = visual().wallpaperFit
     if (fit === "tile") return { size: "auto", repeat: "repeat" }
@@ -360,6 +290,7 @@ export const KoreBackgroundLayer: Component = () => {
       </Show>
 
       <KoreBottomHud />
+      <KorePluginHost />
       <KoreTutorialOverlay />
 
       <Show when={liveToast()}>
