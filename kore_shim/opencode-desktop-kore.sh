@@ -97,8 +97,70 @@ export KORE_DIR="$KORE_DIR"
 export KORE_TOKEN_FILE="$KORE_DIR/run/daemon.token"
 export KORE_SHIM_LOG="$LOG_DIR/shim.log"
 
+# Fluxo de conexão do Kore: o tráfego do app (e do CLI opencode que ele
+# engendra) precisa passar pelo proxy do lane do Kore — o mesmo env que
+# kore_setup._desktop_env aplica. Deve casar com ouc_common.SERVICE_PROXY_PORT
+# (41987). Sem o proxy no ar, segue só com a UI e registra o aviso.
+PROXY_PORT="${KORE_PROXY_PORT:-41987}"
+proxy_up() {
+  (exec 3<>"/dev/tcp/127.0.0.1/$PROXY_PORT") 2>/dev/null
+}
+if ! proxy_up; then
+  # O setup pode ainda estar subindo o daemon/lane; espera curta.
+  i=0
+  while [ "$i" -lt 8 ] && ! proxy_up; do
+    sleep 0.5
+    i=$((i + 1))
+  done
+fi
+if proxy_up; then
+  HTTP_PROXY="http://127.0.0.1:$PROXY_PORT"
+  HTTPS_PROXY="$HTTP_PROXY"
+  http_proxy="$HTTP_PROXY"
+  https_proxy="$HTTP_PROXY"
+  NO_PROXY="127.0.0.1,localhost,::1"
+  no_proxy="$NO_PROXY"
+  export HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
+  printf '[%s] lane do Kore ativo em 127.0.0.1:%s (proxy env aplicado)\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROXY_PORT" >>"$LOG_DIR/shim.log"
+else
+  printf '[%s] AVISO: lane do Kore (127.0.0.1:%s) inacessível; tráfego sem proxy/rotação\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROXY_PORT" >>"$LOG_DIR/shim.log"
+fi
+
 # Passa o diretório do shim como app path: o Electron carrega main.js do Kore,
 # que por sua vez carrega o app real sem modificar o asar.
+
+# O OpenCode Desktop 2.x não usa single-instance lock: se já existe uma
+# instância viva, a nova morre com "Managed service port ... already in use"
+# (fechar a janela não resolve — o serviço v2 continua em background). Encerra
+# a anterior antes de subir a nova; sessões ficam em ~/.local/share/opencode.
+stale_main_pids() {
+  local p cmd
+  pgrep -f "ai\.opencode" 2>/dev/null | while read -r p; do
+    cmd="$(tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null)"
+    case "$cmd" in
+      *"--type="*|*crashpad*) ;; # processos filho do Electron
+      *"ai.opencode"*) echo "$p" ;;
+    esac
+  done
+}
+
+stale="$(stale_main_pids)"
+if [ -n "$stale" ]; then
+  printf '[%s] instância anterior do OpenCode Desktop em execução (pid %s); encerrando\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(echo "$stale" | tr '\n' ' ')" >>"$LOG_DIR/shim.log"
+  kill $stale 2>/dev/null
+  i=0
+  while [ "$i" -lt 10 ] && [ -n "$(stale_main_pids)" ]; do
+    sleep 0.5
+    i=$((i + 1))
+  done
+  stale="$(stale_main_pids)"
+  [ -n "$stale" ] && kill -9 $stale 2>/dev/null
+  sleep 0.3
+fi
+
 if [ -n "$COMPOSED" ]; then
   # Modo composto (flake): o wrapper do runtime já aponta para resources/app
   # (Electron) e define KORE_REAL_APP/KORE_REAL_RESOURCES; não passa o SHIM_DIR.
