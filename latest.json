@@ -1,6 +1,6 @@
-{
-  "version": "1.0.0",
-  "url": "https://github.com/RyanNXZ9/kore/releases/download/v1.0.0/Kore-win-x64.zip",
-  "sha256": "",
-  "notes": "Primeira release oficial do Kore com temas ASCII nativos, Prism HUD, Discord IPC, aba Plugins e auto-updater."
+﻿{
+    "version":  "1.0.0",
+    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.0/Kore-win-x64.zip",
+    "sha256":  "fd1e3976eb217a66d77a39b83c83d6d52261ec2b18024dddfbd443aeb2eba19e",
+    "notes":  "Primeira release oficial do Kore com temas ASCII nativos, Prism HUD, Discord IPC, aba Plugins e auto-updater."
 }
