@@ -1,7 +1,7 @@
 ﻿{
-    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.4/Kore-Setup-x64.exe",
-    "notes":  "Corrige o instalador NSIS (leaveSharedInstall nao apaga mais %LOCALAPPDATA%\\Programs\\Kore ao atualizar por cima de uma instalacao existente).",
-    "published_at":  "2026-12-09T14:59:16Z",
-    "version":  "1.0.4",
-    "sha256":  "1da6d6cda1593eaf455e4a09719980ff9e272f3f6fc3b3c6a3b043f345b734ca"
+    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.5/Kore-Setup-x64.exe",
+    "notes":  "Tutorial interativo guiado com logo animada do Kore piscando (spotlight com blur no primeiro uso + botao Tutorial em Configuracoes \u003e Kore), explicacao de plugins, badges/sorteios e doacoes via ZPay, e links do menu Ajuda atualizados.",
+    "published_at":  "2026-12-09T15:27:57Z",
+    "version":  "1.0.5",
+    "sha256":  "0fe32cbe9ecfda86b1d240007fdfd51766e0b8e4fded0ed50d5243e670d4279b"
 }

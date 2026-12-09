@@ -33,6 +33,7 @@ import {
 } from "./relay-machine"
 import "@/settings/settings.css"
 import "./settings-kore.css"
+import { openKoreTutorial } from "./tutorial"
 
 const EGRESS_MODES = [
   { id: "warp", label: "WARP" },
@@ -633,6 +634,9 @@ export const SettingsKore: Component = () => {
             </span>
           </div>
           <div class="kore-inline-actions">
+            <Button size="normal" variant="ghost" onClick={() => openKoreTutorial()}>
+              Tutorial
+            </Button>
             <Button size="normal" variant="outline" disabled={busy()} onClick={() => void refreshStatus(true)}>
               Atualizar
             </Button>

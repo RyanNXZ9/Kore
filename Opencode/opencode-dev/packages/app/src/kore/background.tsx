@@ -7,6 +7,7 @@ import { applyAsciiPaletteVars } from "./ascii-palette"
 import { ASCII_THEME_BY_ID, DEFAULT_ASCII_SCENE } from "./ascii-themes"
 import { applyCustomThemeVars, buildCustomDesktopTheme } from "./custom-theme"
 import { KoreBottomHud, isSvgGhostMascot } from "./prism-widgets"
+import { KoreTutorialOverlay } from "./tutorial"
 import "./kore-bg.css"
 
 // Dialog text that signals a usage/rate limit, matched case-insensitively against visible toast/dialog text.
@@ -404,6 +405,7 @@ export const KoreBackgroundLayer: Component = () => {
       </Show>
 
       <KoreBottomHud />
+      <KoreTutorialOverlay />
 
       <Show when={liveToast()}>
         <div class="kore-live-toast" role="status">

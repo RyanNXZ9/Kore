@@ -1,0 +1,287 @@
+.kore-tour-root {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  pointer-events: auto;
+}
+
+.kore-tour-backdrop-full {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 9, 14, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.kore-tour-mask {
+  position: fixed;
+  background: rgba(4, 9, 14, 0.72);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  transition: top 220ms ease, left 220ms ease, width 220ms ease, height 220ms ease;
+}
+
+.kore-tour-spotlight-ring {
+  position: fixed;
+  border-radius: 10px;
+  border: 2px solid #22c59e;
+  box-shadow:
+    0 0 0 2px rgba(34, 197, 158, 0.25),
+    0 0 28px rgba(34, 197, 158, 0.42);
+  pointer-events: none;
+  transition: top 220ms ease, left 220ms ease, width 220ms ease, height 220ms ease;
+}
+
+.kore-tour-card {
+  position: fixed;
+  z-index: 10000;
+  width: min(430px, calc(100vw - 32px));
+  padding: 20px 22px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, #22c59e 42%, var(--v2-border-border-base));
+  background: color-mix(in srgb, var(--v2-background-bg-layer-01) 96%, transparent);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: top 220ms ease, left 220ms ease;
+}
+
+.kore-tour-card-center {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.kore-tour-welcome-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.kore-tour-welcome-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.kore-tour-hint {
+  text-align: center;
+  font-size: 11px;
+  color: var(--v2-text-text-muted);
+}
+
+.kore-tour-step-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.kore-tour-step-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.kore-tour-pill {
+  align-self: flex-start;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(34, 197, 158, 0.16);
+  border: 1px solid rgba(34, 197, 158, 0.45);
+  color: #34d399;
+}
+
+.kore-tour-welcome-head .kore-tour-pill {
+  align-self: center;
+}
+
+.kore-tour-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--v2-text-text-base);
+  line-height: 1.25;
+}
+
+.kore-tour-close {
+  align-self: flex-start;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--v2-text-text-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.kore-tour-close:hover {
+  background: var(--v2-background-bg-layer-02);
+  color: var(--v2-text-text-base);
+}
+
+.kore-tour-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--v2-text-text-muted);
+}
+
+.kore-tour-bullets {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--v2-text-text-base);
+}
+
+.kore-tour-extra-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.kore-tour-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid var(--v2-border-border-base);
+  background: var(--v2-background-bg-layer-02);
+  color: var(--v2-text-text-base);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.kore-tour-link-btn:hover {
+  border-color: #22c59e;
+}
+
+.kore-tour-link-btn[data-variant="contrast"] {
+  background: #22c59e;
+  border-color: #22c59e;
+  color: #051612;
+}
+
+.kore-tour-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--v2-border-border-base) 55%, transparent);
+}
+
+.kore-tour-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kore-tour-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--v2-border-border-base);
+  cursor: pointer;
+  transition: width 160ms ease, background 160ms ease;
+}
+
+.kore-tour-dot[data-done="true"] {
+  background: rgba(34, 197, 158, 0.55);
+}
+
+.kore-tour-dot[data-active="true"] {
+  width: 18px;
+  background: #22c59e;
+}
+
+.kore-tour-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Animated blinking Kore mascot */
+.kore-tour-mascot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  animation: kore-mascot-float 3.2s ease-in-out infinite;
+}
+
+.kore-tour-mascot-glow {
+  position: absolute;
+  inset: 12%;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(34, 197, 158, 0.36) 0%, transparent 72%);
+  filter: blur(8px);
+  pointer-events: none;
+}
+
+.kore-tour-mascot-svg {
+  position: relative;
+  z-index: 1;
+  filter: drop-shadow(0 6px 14px rgba(34, 197, 158, 0.28));
+}
+
+.kore-tour-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kore-eye-blink 3.6s ease-in-out infinite;
+}
+
+@keyframes kore-mascot-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes kore-eye-blink {
+  0%,
+  44%,
+  50%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  47% {
+    transform: scaleY(0.1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kore-tour-mascot,
+  .kore-tour-eye {
+    animation: none;
+  }
+}
