@@ -1,7 +1,7 @@
 ﻿{
-    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.7/Kore-Setup-x64.exe",
-    "notes":  "Remove mascotes SVG legados (mantendo apenas os mascotes reais), redireciona o botao Ajuda da tela inicial para https://kore-plugins.vercel.app/ e atualiza o README oficial.",
-    "published_at":  "2026-12-09T15:59:26Z",
-    "version":  "1.0.7",
-    "sha256":  "e08d5392235565b708da9230771fe69e3da00e02e069979d47bf1e0e452c0db5"
+    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.8/Kore-Setup-x64.exe",
+    "notes":  "Corrige o roteamento da aba Plugins em Configuracoes (remove redirect legado que jogava para Extensoes).",
+    "published_at":  "2026-12-09T16:31:52Z",
+    "version":  "1.0.8",
+    "sha256":  "70b1565cb4a133ac42268c8e06a47cf26d5939ab25d9d455d7bcd18f97d41c5c"
 }
