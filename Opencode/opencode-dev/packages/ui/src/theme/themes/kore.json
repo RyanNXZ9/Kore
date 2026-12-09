@@ -1,0 +1,41 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "Kore",
+  "id": "kore",
+  "light": {
+    "palette": {
+      "neutral": "#f4f7f8",
+      "ink": "#18252b",
+      "primary": "#245f82",
+      "accent": "#28668e",
+      "success": "#27764f",
+      "warning": "#876117",
+      "error": "#b33e4a",
+      "info": "#28668e",
+      "diffAdd": "#27764f",
+      "diffDelete": "#b33e4a"
+    },
+    "overrides": {
+      "markdown-heading": "#245f82",
+      "syntax-keyword": "#28668e"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#101313",
+      "ink": "#e9eeee",
+      "primary": "#b9e3fa",
+      "accent": "#8fc9ef",
+      "success": "#79d7ad",
+      "warning": "#e9ca83",
+      "error": "#f29a9e",
+      "info": "#8fc9ef",
+      "diffAdd": "#79d7ad",
+      "diffDelete": "#f29a9e"
+    },
+    "overrides": {
+      "markdown-heading": "#b9e3fa",
+      "syntax-keyword": "#8fc9ef"
+    }
+  }
+}

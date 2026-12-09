@@ -1,0 +1,41 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "Kore · Mewtwo",
+  "id": "kore-mewtwo",
+  "light": {
+    "palette": {
+      "neutral": "#f4f2f9",
+      "ink": "#1a1626",
+      "primary": "#6d48b8",
+      "accent": "#a64096",
+      "success": "#2b785c",
+      "warning": "#946822",
+      "error": "#bf426c",
+      "info": "#4b68ad",
+      "diffAdd": "#2b785c",
+      "diffDelete": "#bf426c"
+    },
+    "overrides": {
+      "markdown-heading": "#6d48b8",
+      "syntax-keyword": "#a64096"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#100e19",
+      "ink": "#eeeaf7",
+      "primary": "#c1a0f0",
+      "accent": "#eb9bdf",
+      "success": "#a6dcc3",
+      "warning": "#e7cb9e",
+      "error": "#ff9ab9",
+      "info": "#b2c6f5",
+      "diffAdd": "#a6dcc3",
+      "diffDelete": "#ff9ab9"
+    },
+    "overrides": {
+      "markdown-heading": "#c1a0f0",
+      "syntax-keyword": "#eb9bdf"
+    }
+  }
+}

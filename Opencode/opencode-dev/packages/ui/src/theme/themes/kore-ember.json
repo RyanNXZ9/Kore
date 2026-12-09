@@ -1,0 +1,41 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "Kore · Ember",
+  "id": "kore-ember",
+  "light": {
+    "palette": {
+      "neutral": "#faf4ee",
+      "ink": "#291e16",
+      "primary": "#a8561e",
+      "accent": "#b04834",
+      "success": "#3b7642",
+      "warning": "#9c6a12",
+      "error": "#ba3c3c",
+      "info": "#376d8a",
+      "diffAdd": "#3b7642",
+      "diffDelete": "#ba3c3c"
+    },
+    "overrides": {
+      "markdown-heading": "#a8561e",
+      "syntax-keyword": "#b04834"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#19130f",
+      "ink": "#f7eadb",
+      "primary": "#f4b97a",
+      "accent": "#e38d77",
+      "success": "#b9d7a0",
+      "warning": "#ead189",
+      "error": "#f29b90",
+      "info": "#a2c6da",
+      "diffAdd": "#b9d7a0",
+      "diffDelete": "#f29b90"
+    },
+    "overrides": {
+      "markdown-heading": "#f4b97a",
+      "syntax-keyword": "#e38d77"
+    }
+  }
+}

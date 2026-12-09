@@ -1,0 +1,36 @@
+# Build & packaging outputs
+build/
+dist/
+out/
+*.exe
+*.zip
+*.tar.gz
+*.asar
+*.log
+*.tmp
+manifest_*.xml
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Node / Bun / Electron
+node_modules/
+.turbo/
+.vite/
+packages/*/dist/
+packages/*/out/
+Opencode/opencode-dev/dist/
+Opencode/opencode-dev/packages/desktop/resources/opencode-cli.exe
+Opencode/opencode-dev/packages/desktop/resources/kore/
+
+# Local scratch & legacy notes
+Eng opencode/
+Opencode/kore-design-original/
+Opencode/kore-entrega/
+PROMPT_*.md
+.DS_Store
+Thumbs.db

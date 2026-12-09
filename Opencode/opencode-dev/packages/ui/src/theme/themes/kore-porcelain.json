@@ -1,0 +1,41 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "Kore · Porcelain",
+  "id": "kore-porcelain",
+  "light": {
+    "palette": {
+      "neutral": "#f4f1eb",
+      "ink": "#292e37",
+      "primary": "#315e9a",
+      "accent": "#7b559d",
+      "success": "#347650",
+      "warning": "#94631f",
+      "error": "#b74755",
+      "info": "#315e9a",
+      "diffAdd": "#347650",
+      "diffDelete": "#b74755"
+    },
+    "overrides": {
+      "markdown-heading": "#315e9a",
+      "syntax-keyword": "#7b559d"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#171a21",
+      "ink": "#ece9e2",
+      "primary": "#8eb6eb",
+      "accent": "#c6a4e8",
+      "success": "#8fd4ab",
+      "warning": "#e6c48a",
+      "error": "#f094a0",
+      "info": "#8eb6eb",
+      "diffAdd": "#8fd4ab",
+      "diffDelete": "#f094a0"
+    },
+    "overrides": {
+      "markdown-heading": "#8eb6eb",
+      "syntax-keyword": "#c6a4e8"
+    }
+  }
+}

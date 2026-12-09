@@ -1,0 +1,850 @@
+"""Native-grade Kore UI, Themes/ASCII/Mascots/Media runtime, and wordmark injected inside OpenCode Desktop."""
+from __future__ import annotations
+
+import json
+
+import kore_brand
+from kore_common import DAEMON_HOST, DAEMON_PORT, VERSION, load_settings
+
+
+def build_kore_bundle_js() -> str:
+    """Assemble the complete live runtime served at http://127.0.0.1:41990/kore.js."""
+    from opennexus_ascii_engine import ASCII_SCENES_JS
+    from opennexus_prism_js import PRISM_JS
+    from opennexus_spotify_js import SPOTIFY_JS
+    from opennexus_themes import THEME_JS
+
+    base_url = f"http://{DAEMON_HOST}:{DAEMON_PORT}"
+    port_str = str(DAEMON_PORT)
+    cfg = load_settings()
+    wm_css = kore_brand.wordmark_css() if cfg.get("kore_wordmark", True) else ""
+
+    ui_js = (
+        _KORE_NATIVE_UI_JS
+        .replace("__KORE_BASE__", base_url)
+        .replace("__KORE_VERSION__", VERSION)
+        .replace("__KORE_WORDMARK_CSS__", json.dumps(wm_css))
+    )
+
+    parts = [
+        ui_js,
+        "if (typeof window.drawAsciiScene !== 'function') { try { (function() {\n" + ASCII_SCENES_JS + "\n})(); } catch (e) { console.error('[Kore ASCII]', e); } }",
+        "try {\n" + THEME_JS.replace("__PORT__", port_str) + "\n} catch (e) { console.error('[Kore Theme]', e); }",
+        "try {\n" + PRISM_JS.replace("__PORT__", port_str) + "\n} catch (e) { console.error('[Kore Prism]', e); }",
+        "try {\n" + SPOTIFY_JS.replace("__PORT__", port_str) + "\n} catch (e) { console.error('[Kore Media]', e); }",
+    ]
+    return "\n;\n".join(parts)
+
+
+_KORE_NATIVE_UI_JS = r'''
+(() => {
+  if (window.__koreMounted && window.__koreDispose) {
+    try { window.__koreDispose(); } catch (e) {}
+  }
+  window.__koreMounted = true;
+  const BASE = '__KORE_BASE__';
+  const VERSION = '__KORE_VERSION__';
+  const WORDMARK_CSS = __KORE_WORDMARK_CSS__;
+
+  let wmStyle = document.getElementById('kore-wordmark-style');
+  if (!wmStyle) {
+    wmStyle = document.createElement('style');
+    wmStyle.id = 'kore-wordmark-style';
+    document.head.appendChild(wmStyle);
+  }
+  wmStyle.textContent = WORDMARK_CSS || '';
+
+  const style = document.createElement('style');
+  style.id = 'kore-core-style';
+  style.textContent = `
+  .kr-nav-item{display:flex;align-items:center;gap:9px;width:100%;padding:6px 8px;margin-top:2px;border:0;border-radius:8px;background:transparent;color:var(--text-weak,#9aa3b2);font:500 13px/1.35 inherit;cursor:pointer;text-align:left;transition:background .14s,color .14s}
+  .kr-nav-item:hover{background:var(--surface-base-hover,rgba(255,255,255,.06));color:var(--text-base,#eef1f7)}
+  .kr-nav-icon{width:15px;height:15px;display:grid;place-items:center;flex:none;color:var(--text-interactive-base,#96a8ff)}
+  .kr-nav-dot{width:6px;height:6px;border-radius:50%;margin-left:auto;background:#4ade80;box-shadow:0 0 6px #4ade80}
+  .kr-nav-dot[data-phase="rotating"]{background:#fbbf24;box-shadow:0 0 6px #fbbf24;animation:krPulse 1s infinite}
+  .kr-nav-dot[data-phase="paused"],.kr-nav-dot[data-phase="offline"]{background:#f87171;box-shadow:0 0 6px #f87171}
+  .kr-fab{position:fixed;left:14px;bottom:14px;z-index:2147482400;display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px;border-radius:9px;border:1px solid var(--border-base,rgba(255,255,255,.1));background:color-mix(in srgb,var(--surface-raised-base,#13161e) 90%,transparent);color:var(--text-base,#eef1f7);font:600 12px/1 system-ui;cursor:pointer;backdrop-filter:blur(14px);box-shadow:0 8px 24px rgba(0,0,0,.4);transition:border-color .15s,background .15s}
+  .kr-fab:hover{border-color:var(--text-interactive-base,#96a8ff)}
+  .kr-fab[hidden]{display:none!important}
+  .kr-backdrop{position:fixed;inset:0;z-index:2147482900;background:rgba(4,6,11,.62);backdrop-filter:blur(8px);display:grid;place-items:center;padding:20px;animation:krFade .14s ease-out}
+  .kr-backdrop[hidden]{display:none!important}
+  .kr-modal{--kr-bg:var(--background-strong,#0c0e14);--kr-panel:var(--surface-raised-base,#13161f);--kr-elev:var(--surface-raised-strong,#1a1e2a);--kr-line:var(--border-base,rgba(255,255,255,.09));--kr-text:var(--text-base,#eef1f7);--kr-muted:var(--text-weak,#8f98ab);--kr-accent:var(--text-interactive-base,#96a8ff);width:min(940px,94vw);height:min(680px,88vh);display:grid;grid-template-columns:214px 1fr;border-radius:16px;background:var(--kr-bg);border:1px solid var(--kr-line);box-shadow:0 32px 90px rgba(0,0,0,.72),inset 0 1px rgba(255,255,255,.06);color:var(--kr-text);overflow:hidden;font:13px/1.45 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+  .kr-modal *{box-sizing:border-box}
+  .kr-side{background:color-mix(in srgb,var(--kr-panel) 84%,transparent);border-right:1px solid var(--kr-line);padding:16px 12px;display:flex;flex-direction:column;gap:4px}
+  .kr-brand{display:flex;align-items:center;gap:9px;padding:4px 8px 14px;border-bottom:1px solid var(--kr-line);margin-bottom:8px}
+  .kr-logo{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:var(--kr-accent);color:#090b10;font-weight:800;font-size:14px}
+  .kr-brand-name{font-size:15px;font-weight:700;letter-spacing:-.2px}
+  .kr-brand-ver{margin-left:auto;font-size:10px;color:var(--kr-muted);padding:2px 6px;border-radius:999px;border:1px solid var(--kr-line)}
+  .kr-side-btn{display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border:0;border-radius:9px;background:transparent;color:var(--kr-muted);font:500 12.5px/1.2 inherit;cursor:pointer;text-align:left;transition:background .14s,color .14s}
+  .kr-side-btn:hover{background:rgba(255,255,255,.05);color:var(--kr-text)}
+  .kr-side-btn[aria-selected="true"]{background:color-mix(in srgb,var(--kr-accent) 16%,transparent);color:var(--kr-accent);font-weight:600}
+  .kr-side-foot{margin-top:auto;padding:10px 8px 2px;border-top:1px solid var(--kr-line);font-size:11px;color:var(--kr-muted);display:flex;flex-direction:column;gap:4px}
+  .kr-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .kr-main-head{display:flex;align-items:center;justify-content:space-between;padding:16px 22px 13px;border-bottom:1px solid var(--kr-line)}
+  .kr-main-head h2{margin:0;font-size:16px;font-weight:700;letter-spacing:-.2px}
+  .kr-main-head small{display:block;font-size:11.5px;color:var(--kr-muted);margin-top:2px}
+  .kr-close{width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--kr-muted);font-size:20px;cursor:pointer;display:grid;place-items:center}
+  .kr-close:hover{background:rgba(255,255,255,.08);color:var(--kr-text)}
+  .kr-scroll{flex:1;overflow-y:auto;padding:18px 22px 24px;display:flex;flex-direction:column;gap:14px}
+  .kr-grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .kr-grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .kr-grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .kr-card{background:color-mix(in srgb,var(--kr-panel) 78%,transparent);border:1px solid var(--kr-line);border-radius:12px;padding:14px 15px;display:flex;flex-direction:column;gap:10px}
+  .kr-card h3{margin:0;font-size:13px;font-weight:650;color:var(--kr-text)}
+  .kr-stat{font-size:22px;font-weight:750;letter-spacing:-.4px;color:var(--kr-text)}
+  .kr-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .kr-sub{font-size:11.5px;color:var(--kr-muted);margin:0;line-height:1.45}
+  .kr-mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;color:var(--kr-accent)}
+  .kr-seg{display:flex;gap:4px;padding:3px;border-radius:9px;background:rgba(0,0,0,.28);border:1px solid var(--kr-line)}
+  .kr-seg button{flex:1;border:0;border-radius:7px;padding:6px 8px;font-size:11.5px;font-weight:600;background:transparent;color:var(--kr-muted);cursor:pointer}
+  .kr-seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--kr-accent) 22%,transparent);color:var(--kr-accent)}
+  .kr-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--kr-line);border-radius:9px;padding:7px 12px;background:var(--kr-elev);color:var(--kr-text);font:600 12px/1.2 inherit;cursor:pointer;transition:border-color .15s,background .15s}
+  .kr-btn:hover{border-color:color-mix(in srgb,var(--kr-accent) 55%,transparent);background:color-mix(in srgb,var(--kr-accent) 14%,transparent)}
+  .kr-btn.primary{background:var(--kr-accent);color:#090b10;border-color:transparent}
+  .kr-btn.danger{color:#fca5a5;border-color:rgba(248,113,113,.32)}
+  .kr-btn:disabled{opacity:.45;cursor:default}
+  .kr-input,.kr-select{width:100%;padding:7px 10px;border-radius:8px;border:1px solid var(--kr-line);background:rgba(0,0,0,.3);color:var(--kr-text);font:12px/1.3 inherit;outline:none}
+  .kr-input:focus,.kr-select:focus{border-color:var(--kr-accent)}
+  .kr-switch{position:relative;width:36px;height:20px;appearance:none;-webkit-appearance:none;background:rgba(255,255,255,.15);border-radius:999px;cursor:pointer;flex:none;transition:background .15s}
+  .kr-switch::after{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s}
+  .kr-switch:checked{background:var(--kr-accent)}
+  .kr-switch:checked::after{transform:translateX(16px)}
+  .kr-theme-card{border:1px solid var(--kr-line);border-radius:10px;padding:9px 10px;background:rgba(255,255,255,.02);cursor:pointer;text-align:left;color:var(--kr-text);display:flex;flex-direction:column;gap:6px;transition:border-color .15s,transform .12s}
+  .kr-theme-card:hover{border-color:color-mix(in srgb,var(--kr-accent) 55%,transparent);transform:translateY(-1px)}
+  .kr-theme-card.active{border-color:var(--kr-accent);box-shadow:inset 0 0 0 1px var(--kr-accent)}
+  .kr-swatches{display:flex;gap:4px}
+  .kr-swatches i{width:14px;height:14px;border-radius:4px;border:1px solid rgba(255,255,255,.14);display:block}
+  .kr-logbox{background:rgba(0,0,0,.42);border:1px solid var(--kr-line);border-radius:9px;padding:10px;font:11px/1.45 ui-monospace,Consolas,monospace;color:#b8c2d6;max-height:170px;overflow:auto;white-space:pre-wrap;word-break:break-word;margin:0}
+  .kr-tag{font-size:10px;padding:2px 7px;border-radius:999px;background:color-mix(in srgb,var(--kr-accent) 16%,transparent);color:var(--kr-accent)}
+  .kr-cats{display:flex;gap:5px;flex-wrap:wrap}
+  .kr-cats button{border:1px solid var(--kr-line);background:transparent;color:var(--kr-muted);border-radius:999px;padding:4px 10px;font-size:11px;cursor:pointer}
+  .kr-cats button[aria-pressed="true"]{background:color-mix(in srgb,var(--kr-accent) 18%,transparent);color:var(--kr-accent);border-color:var(--kr-accent)}
+  .kr-toast{position:fixed;right:22px;bottom:22px;z-index:2147483100;padding:10px 15px;border-radius:10px;background:rgba(16,19,27,.96);border:1px solid rgba(150,168,255,.4);color:#eef1f7;font:500 12.5px/1.3 system-ui;box-shadow:0 12px 32px rgba(0,0,0,.6)}
+  .kr-toast[hidden]{display:none!important}
+  @keyframes krFade{from{opacity:0}to{opacity:1}}
+  @keyframes krPulse{0%,100%{opacity:1}50%{opacity:.35}}
+  @media(max-width:720px){.kr-modal{grid-template-columns:1fr;height:90vh}.kr-side{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--kr-line)}.kr-side-foot,.kr-brand{display:none}.kr-grid-2,.kr-grid-3,.kr-grid-4{grid-template-columns:1fr}}
+  `;
+  document.head.appendChild(style);
+
+  // Floating fallback button when inside a chat session (hidden whenever home sidebar item is mounted)
+  const fab = document.createElement('button');
+  fab.type = 'button';
+  fab.className = 'kr-fab';
+  fab.id = 'koreFab';
+  fab.title = 'Abrir Kore (Ctrl+Shift+K)';
+  fab.innerHTML = '<span class="kr-nav-dot" id="krFabDot" style="margin:0"></span><span>Kore</span>';
+  document.body.appendChild(fab);
+
+  // Native-style modal dialog
+  const backdrop = document.createElement('div');
+  backdrop.className = 'kr-backdrop';
+  backdrop.id = 'koreBackdrop';
+  backdrop.hidden = true;
+  backdrop.innerHTML = `
+    <div class="kr-modal" role="dialog" aria-modal="true" aria-label="Kore">
+      <nav class="kr-side">
+        <div class="kr-brand">
+          <span class="kr-logo">K</span>
+          <span class="kr-brand-name">Kore</span>
+          <span class="kr-brand-ver">v${VERSION}</span>
+        </div>
+        <button type="button" class="kr-side-btn" data-tab="overview" aria-selected="true">Visão geral</button>
+        <button type="button" class="kr-side-btn" data-tab="network" aria-selected="false">Conexão &amp; Limite</button>
+        <button type="button" class="kr-side-btn" data-tab="themes" aria-selected="false">Aparência &amp; Temas</button>
+        <button type="button" class="kr-side-btn" data-tab="plugins" aria-selected="false">Plugins (Vercel)</button>
+        <button type="button" class="kr-side-btn" data-tab="settings" aria-selected="false">Configurações</button>
+        <div class="kr-side-foot">
+          <span id="krSideStatus">Conectando…</span>
+          <span>Atalho: Ctrl+Shift+K</span>
+        </div>
+      </nav>
+      <section class="kr-main">
+        <header class="kr-main-head">
+          <div><h2 id="krTitle">Visão geral</h2><small id="krSubtitle">Proteção, temas e plugins integrados ao OpenCode.</small></div>
+          <button type="button" class="kr-close" id="krClose" aria-label="Fechar">×</button>
+        </header>
+        <div class="kr-scroll" id="krBody"></div>
+      </section>
+    </div>
+  `;
+  document.body.appendChild(backdrop);
+
+  const toastEl = document.createElement('div');
+  toastEl.className = 'kr-toast';
+  toastEl.hidden = true;
+  document.body.appendChild(toastEl);
+
+  let toastTimer = 0;
+  function toast(msg) {
+    toastEl.textContent = String(msg || '');
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.hidden = true; }, 3400);
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(BASE + path, {
+      method: opts.method || 'GET',
+      headers: opts.body ? { 'Content-Type': 'application/json' } : {},
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      cache: 'no-store',
+    });
+    const data = await res.json();
+    if (!res.ok || data.ok === false) throw new Error(data.error || data.message || 'Erro no Kore.');
+    return data;
+  }
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  const fmtNum = n => { n = Number(n || 0); if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M'; if (n >= 1e3) return (n / 1e3).toFixed(1) + 'k'; return String(n); };
+
+  let activeTab = 'overview';
+  let state = { network: {}, settings: {}, asar: {} };
+  let usageData = null;
+  let themeCatalog = null;
+  let themeSub = 'ascii'; // ascii | palettes | custom | wallpaper | prism
+  let asciiSearch = '';
+  let pluginCatalog = { plugins: [], registry_ok: true };
+  let pluginQuery = '';
+  let pluginCat = 'all';
+  let logsData = null;
+  let pluginRev = '';
+  const pluginCleanups = [];
+
+  window.Kore = {
+    version: VERSION,
+    apiBase: BASE,
+    toast,
+    open(tab) { if (tab) activeTab = tab; openModal(); },
+    registerCleanup(fn) { if (typeof fn === 'function') pluginCleanups.push(fn); },
+  };
+
+  // Mount "Kore" button right below "Ajuda" / "Help" in OpenCode's left home menu
+  function mountSidebarButton() {
+    let navBtn = document.getElementById('koreSidebarNavBtn');
+    const candidates = Array.from(document.querySelectorAll('button, a, [role="button"]')).filter(el => {
+      if (el.id === 'koreSidebarNavBtn' || el.closest('#koreBackdrop')) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width < 36 || r.height < 16 || r.left > window.innerWidth * 0.6) return false;
+      const txt = (el.innerText || el.textContent || '').trim().toLowerCase();
+      return txt === 'ajuda' || txt === 'help';
+    });
+    const anchor = candidates[0];
+    if (anchor && anchor.parentElement) {
+      if (!navBtn) {
+        navBtn = document.createElement('button');
+        navBtn.type = 'button';
+        navBtn.id = 'koreSidebarNavBtn';
+        navBtn.className = 'kr-nav-item';
+        navBtn.innerHTML = '<span class="kr-nav-icon"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M9 8v8M15 8l-5 4 5 4"/></svg></span><span>Kore</span><span class="kr-nav-dot" id="krNavDot"></span>';
+        navBtn.onclick = () => openModal();
+      }
+      if (navBtn.previousElementSibling !== anchor) {
+        anchor.insertAdjacentElement('afterend', navBtn);
+      }
+      fab.hidden = true;
+    } else {
+      if (navBtn && !navBtn.isConnected) navBtn = null;
+      fab.hidden = Boolean(navBtn && navBtn.isConnected && navBtn.getBoundingClientRect().width > 0);
+    }
+    syncDots();
+  }
+
+  function syncDots() {
+    const phase = (state.network && state.network.phase) || 'idle';
+    const d1 = document.getElementById('krNavDot');
+    const d2 = document.getElementById('krFabDot');
+    if (d1) d1.dataset.phase = phase;
+    if (d2) d2.dataset.phase = phase;
+  }
+
+  function dismissFreeLimitModal() {
+    if (state.settings && state.settings.auto_dismiss_modal === false) return;
+    const dialogs = document.querySelectorAll('[role="dialog"], dialog, [data-component*="dialog"]');
+    for (const dlg of dialogs) {
+      if (!dlg || dlg.closest('#koreBackdrop') || dlg.dataset.krDismissed === '1') continue;
+      const r = dlg.getBoundingClientRect();
+      if (r.width < 120 || r.height < 80) continue;
+      const txt = (dlg.innerText || dlg.textContent || '').toLowerCase();
+      if ((txt.includes('free limit reached') || txt.includes('free messages reset'))
+          && (txt.includes('opencode go') || txt.includes('subscribe') || txt.includes("don't show again"))) {
+        const btns = Array.from(dlg.querySelectorAll('button, [role="button"]'));
+        const target = btns.find(b => (b.innerText || '').toLowerCase().includes("don't show again"))
+          || btns.find(b => ['×', '✕', 'x'].includes((b.innerText || '').trim().toLowerCase()) || (b.getAttribute('aria-label') || '').toLowerCase().includes('close'));
+        if (target) {
+          dlg.dataset.krDismissed = '1';
+          try { target.click(); } catch (e) {}
+        }
+      }
+    }
+  }
+
+  async function syncPluginBundle() {
+    try {
+      const b = await api('/api/plugins/bundle');
+      if (b.revision === pluginRev) return;
+      pluginRev = b.revision;
+      while (pluginCleanups.length) { try { pluginCleanups.pop()(); } catch (e) {} }
+      let pStyle = document.getElementById('kore-plugins-style');
+      if (!pStyle) { pStyle = document.createElement('style'); pStyle.id = 'kore-plugins-style'; document.head.appendChild(pStyle); }
+      pStyle.textContent = b.css || '';
+      for (const item of (b.scripts || [])) {
+        try {
+          const perms = new Set(Array.isArray(item.permissions) ? item.permissions : ['ui.inject']);
+          const auditBlock = (permission, detail) => {
+            try { api('/api/plugins/audit', { method: 'POST', body: { id: item.id, plugin_id: item.id, permission, detail } }).catch(() => {}); } catch (e) {}
+          };
+          const mediatedFetch = (input, init) => {
+            const url = typeof input === 'string' ? input : (input && input.url ? input.url : String(input || ''));
+            if (!perms.has('ui.network') && !url.startsWith(BASE)) {
+              auditBlock('ui.network', 'fetch blocked: ' + url.slice(0, 140));
+              return Promise.reject(new Error('[Kore] Plugin "' + item.id + '" não possui permissão ui.network.'));
+            }
+            return window.fetch(input, init);
+          };
+          const OrigXHR = window.XMLHttpRequest;
+          const MediatedXHR = function() {
+            const xhr = new OrigXHR();
+            const origOpen = xhr.open.bind(xhr);
+            xhr.open = function(method, url) {
+              const sUrl = String(url || '');
+              if (!perms.has('ui.network') && !sUrl.startsWith(BASE)) {
+                auditBlock('ui.network', 'XHR blocked: ' + sUrl.slice(0, 140));
+                throw new Error('[Kore] Plugin "' + item.id + '" não possui permissão ui.network.');
+              }
+              return origOpen.apply(this, arguments);
+            };
+            return xhr;
+          };
+          const mediatedStorage = perms.has('storage.read') ? window.localStorage : {
+            getItem(k) { auditBlock('storage.read', 'localStorage.getItem blocked: ' + k); return null; },
+            key() { auditBlock('storage.read', 'localStorage.key blocked'); return null; },
+            setItem(k, v) { window.localStorage.setItem('kore.pl.' + item.id + '.' + k, v); },
+            removeItem(k) { window.localStorage.removeItem('kore.pl.' + item.id + '.' + k); },
+            get length() { return 0; },
+          };
+          new Function('Kore', 'fetch', 'XMLHttpRequest', 'localStorage', item.js)(
+            window.Kore, mediatedFetch, MediatedXHR, mediatedStorage
+          );
+        } catch (err) { console.error('[Kore plugin]', item.id, err); }
+      }
+    } catch (e) {}
+  }
+
+  const TITLES = {
+    overview: ['Visão geral', 'Conexão protegida, uso de tokens e status do motor de limite.'],
+    network: ['Conexão & Limite', 'WARP isolado, Tor portátil, Proxy customizado, VPN e logs do Guard.'],
+    themes: ['Aparência & Temas', '53 cenas ASCII animadas, paletas, tema customizado, wallpaper e mascotes.'],
+    plugins: ['Plugins (Vercel)', 'Instale extensões da comunidade publicadas em kore-plugins.vercel.app.'],
+    settings: ['Configurações', 'Inicialização, wordmark, backups e restauração limpa do OpenCode.'],
+  };
+
+  function render() {
+    const net = state.network || {};
+    const cfg = state.settings || {};
+    const asar = state.asar || {};
+    syncDots();
+    const sideSt = backdrop.querySelector('#krSideStatus');
+    if (sideSt) sideSt.textContent = (net.guard_running ? 'Guard ativo' : 'Guard parado') + ' · ' + String(net.mode || 'warp').toUpperCase();
+    backdrop.querySelectorAll('.kr-side-btn').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === activeTab)));
+    const [t, sub] = TITLES[activeTab] || TITLES.overview;
+    backdrop.querySelector('#krTitle').textContent = t;
+    backdrop.querySelector('#krSubtitle').textContent = sub;
+    const body = backdrop.querySelector('#krBody');
+
+    if (activeTab === 'overview') {
+      const totals = (usageData && usageData.totals) || {};
+      const streak = (usageData && usageData.streak) || {};
+      body.innerHTML = `
+        <div class="kr-grid-3">
+          <div class="kr-card">
+            <span class="kr-sub">IP de saída (${esc(String(net.mode || 'warp').toUpperCase())})</span>
+            <div class="kr-mono" style="font-size:13px;word-break:break-all">${esc(net.public_ip || 'Verificando…')}</div>
+            <span class="kr-sub">${net.proxy_running ? 'Proxy :41987 ativo ✓' : 'Proxy :41987 parado'}</span>
+          </div>
+          <div class="kr-card">
+            <span class="kr-sub">Trocas de IP</span>
+            <div class="kr-stat">${Number(net.hops || 0)}</div>
+            <span class="kr-sub">${net.guard_running ? 'Guard monitorando limites ✓' : 'Guard inativo'}</span>
+          </div>
+          <div class="kr-card">
+            <span class="kr-sub">Tokens no OpenCode</span>
+            <div class="kr-stat">${fmtNum(totals.total || 0)}</div>
+            <span class="kr-sub">Streak: ${Number(streak.active_days || 0)} dia(s)</span>
+          </div>
+        </div>
+        <div class="kr-card">
+          <div class="kr-row">
+            <div>
+              <h3>Ações rápidas</h3>
+              <p class="kr-sub">${esc(net.last_message || 'Pronto.')}</p>
+            </div>
+            <div class="kr-row" style="gap:8px">
+              <button type="button" class="kr-btn primary" id="krOvRotate" ${net.rotating ? 'disabled' : ''}>${net.rotating ? 'Trocando IP…' : 'Trocar IP agora'}</button>
+              <button type="button" class="kr-btn" id="krOvRefresh">Atualizar</button>
+            </div>
+          </div>
+        </div>
+        <div class="kr-grid-2">
+          <div class="kr-card">
+            <h3>Aparência atual</h3>
+            <p class="kr-sub">Tema ativo: <strong style="color:var(--kr-text)">${esc((themeCatalog && themeCatalog.selected) || 'ascii:galaxy')}</strong></p>
+            <button type="button" class="kr-btn" id="krGoThemes">Personalizar temas &amp; ASCII →</button>
+          </div>
+          <div class="kr-card">
+            <h3>Ecossistema de Plugins</h3>
+            <p class="kr-sub">${(pluginCatalog.plugins || []).filter(p => p.installed).length} instalado(s) · Registry ${pluginCatalog.registry_ok ? 'online ✓' : 'offline'}</p>
+            <button type="button" class="kr-btn" id="krGoPlugins">Explorar plugins →</button>
+          </div>
+        </div>
+      `;
+      body.querySelector('#krOvRotate').onclick = async () => {
+        toast('Trocando IP…');
+        try { const r = await api('/api/rotate', { method: 'POST', body: {} }); toast(r.message || 'IP atualizado.'); }
+        catch (e) { toast(e.message); }
+        await refresh(true);
+      };
+      body.querySelector('#krOvRefresh').onclick = () => { refresh(true); loadUsage(true); };
+      body.querySelector('#krGoThemes').onclick = () => { activeTab = 'themes'; loadThemes(); render(); };
+      body.querySelector('#krGoPlugins').onclick = () => { activeTab = 'plugins'; loadPlugins(false); render(); };
+      return;
+    }
+
+    if (activeTab === 'network') {
+      const mode = net.mode || 'warp';
+      const scope = net.warp_scope || 'isolated';
+      const gw = state.gateway || {};
+      const gstats = gw.stats || {};
+      const guardTail = (logsData && logsData.guard && logsData.guard.length) ? logsData.guard.join('\n') : 'Sem registros recentes no guard.log.';
+      body.innerHTML = `
+        <div class="kr-card">
+          <div class="kr-row"><h3>Modo de saída</h3><span class="kr-mono">${esc(net.public_ip || '—')}</span></div>
+          <div class="kr-seg" id="krModes">
+            <button type="button" data-mode="warp" aria-pressed="${mode === 'warp' || mode === 'clean'}">Cloudflare WARP</button>
+            <button type="button" data-mode="tor" aria-pressed="${mode === 'tor'}">Tor portátil</button>
+            <button type="button" data-mode="custom" aria-pressed="${mode === 'custom'}">Proxy próprio</button>
+            <button type="button" data-mode="vpn" aria-pressed="${mode === 'vpn'}">Minha VPN</button>
+          </div>
+          ${(mode === 'warp' || mode === 'clean') ? `
+          <div class="kr-row">
+            <div><div class="kr-label">Escopo do WARP</div><p class="kr-sub">"Só OpenCode" mantém jogos e navegador na sua rede normal.</p></div>
+            <div class="kr-seg" id="krScope" style="width:230px">
+              <button type="button" data-scope="isolated" aria-pressed="${scope === 'isolated'}">Só OpenCode</button>
+              <button type="button" data-scope="system" aria-pressed="${scope !== 'isolated'}">PC inteiro</button>
+            </div>
+          </div>` : ''}
+          ${mode === 'custom' ? `
+          <div class="kr-row">
+            <input class="kr-input" id="krCustomProxy" placeholder="host:porta (ex: 127.0.0.1:10808)" value="${esc(net.custom_proxy || '')}">
+            <button type="button" class="kr-btn" id="krSaveProxy">Salvar proxy</button>
+          </div>` : ''}
+          <div class="kr-row" style="gap:8px">
+            <button type="button" class="kr-btn primary" id="krNetRotate" ${net.rotating ? 'disabled' : ''}>${net.rotating ? 'Rotacionando…' : 'Trocar IP agora'}</button>
+            ${(mode === 'warp' || mode === 'clean') ? `<button type="button" class="kr-btn" id="krHeal" ${net.healing ? 'disabled' : ''}>${net.healing ? 'Buscando endpoint…' : 'Desbloquear WARP'}</button>` : ''}
+            <button type="button" class="kr-btn" id="krReloadLogs">Atualizar logs</button>
+          </div>
+        </div>
+        <div class="kr-card">
+          <div class="kr-row">
+            <div>
+              <h3>Gateway Kore (:4199) · Failover Keyless &amp; TLS</h3>
+              <p class="kr-sub">Cascata entre 4 modelos free + 6 backends keyless, fingerprint TLS Chrome/Edge e saneamento de contexto.</p>
+            </div>
+            <input class="kr-switch" type="checkbox" id="krGwToggle" ${gw.running ? 'checked' : ''}>
+          </div>
+          <div class="kr-grid-3">
+            <div><span class="kr-sub">Status</span><div class="kr-mono">${gw.running ? 'ON :' + (gw.port || 4199) : 'OFF'}</div></div>
+            <div><span class="kr-sub">Req / Failovers</span><div class="kr-mono">${Number(gstats.requests || 0)} / ${Number(gstats.failovers || 0)}</div></div>
+            <div><span class="kr-sub">TLS Impersonate</span><div class="kr-mono">${gw.impersonate_available ? 'Ativo ✓' : 'Stdlib'}</div></div>
+          </div>
+          <div class="kr-row"><span>Fingerprint TLS (Chrome/Edge)</span><input class="kr-switch" type="checkbox" data-cfg="gateway_tls_impersonate" ${cfg.gateway_tls_impersonate !== false ? 'checked' : ''}></div>
+          <div class="kr-row"><span>Saneamento de contexto</span><input class="kr-switch" type="checkbox" data-cfg="gateway_context_sanitize" ${cfg.gateway_context_sanitize !== false ? 'checked' : ''}></div>
+          <div class="kr-row"><span>Cascata de upstreams keyless no 429/401</span><input class="kr-switch" type="checkbox" data-cfg="gateway_keyless_fallback" ${cfg.gateway_keyless_fallback !== false ? 'checked' : ''}></div>
+          ${gw.running ? '<div><button type="button" class="kr-btn" id="krGwClearCd">Limpar cooldowns de modelos</button></div>' : ''}
+        </div>
+        <div class="kr-card">
+          <h3>Automação no limite</h3>
+          <div class="kr-row"><span>Trocar para Tor automaticamente após falhas no WARP</span><input class="kr-switch" type="checkbox" data-net="auto_tor" ${net.auto_tor !== false ? 'checked' : ''}></div>
+          <div class="kr-row"><span>Enviar "continue" automaticamente após trocar IP</span><input class="kr-switch" type="checkbox" data-net="auto_resume" ${net.auto_resume !== false ? 'checked' : ''}></div>
+          <div class="kr-row"><span>Continuar em nova conversa ao atingir limite (Handoff)</span><input class="kr-switch" type="checkbox" data-net="chat_handoff" ${net.chat_handoff !== false ? 'checked' : ''}></div>
+          <div class="kr-row"><span>Fechar popup "Free limit reached" automaticamente</span><input class="kr-switch" type="checkbox" data-cfg="auto_dismiss_modal" ${cfg.auto_dismiss_modal !== false ? 'checked' : ''}></div>
+        </div>
+        <div class="kr-card">
+          <div class="kr-row"><h3>Log ao vivo do Guard (detecção de limite &amp; trocas)</h3><span class="kr-tag">${net.guard_running ? 'Guard ON' : 'Guard OFF'}</span></div>
+          <pre class="kr-logbox">${esc(guardTail)}</pre>
+        </div>
+      `;
+      body.querySelector('#krGwToggle').onchange = async e => {
+        const act = e.target.checked ? 'start' : 'stop';
+        toast(act === 'start' ? 'Iniciando Gateway Kore (:4199)…' : 'Parando Gateway Kore…');
+        try {
+          await api('/api/gateway', { method: 'POST', body: { action: act } });
+          toast(act === 'start' ? 'Gateway Kore ativo na porta 4199!' : 'Gateway Kore desativado.');
+        } catch (err) { toast(err.message); }
+        await refresh(false);
+      };
+      if (body.querySelector('#krGwClearCd')) {
+        body.querySelector('#krGwClearCd').onclick = async () => {
+          await api('/api/gateway', { method: 'POST', body: { action: 'clear_cooldowns' } });
+          toast('Cooldowns de modelos limpos.');
+          await refresh(false);
+        };
+      }
+      body.querySelectorAll('#krModes button').forEach(b => {
+        b.onclick = async () => { toast('Mudando para ' + b.dataset.mode.toUpperCase() + '…'); await api('/api/network', { method: 'POST', body: { egress_mode: b.dataset.mode } }); await refresh(true); };
+      });
+      body.querySelectorAll('#krScope button').forEach(b => {
+        b.onclick = async () => { await api('/api/network', { method: 'POST', body: { warp_scope: b.dataset.scope } }); toast('Escopo WARP atualizado.'); await refresh(true); };
+      });
+      if (body.querySelector('#krSaveProxy')) {
+        body.querySelector('#krSaveProxy').onclick = async () => {
+          await api('/api/network', { method: 'POST', body: { egress_mode: 'custom', custom_proxy: body.querySelector('#krCustomProxy').value.trim() } });
+          toast('Proxy salvo.'); await refresh(true);
+        };
+      }
+      if (body.querySelector('#krHeal')) {
+        body.querySelector('#krHeal').onclick = async () => {
+          toast('Testando endpoints limpos do WARP…');
+          try { const r = await api('/api/heal-warp', { method: 'POST', body: {} }); toast(r.message); } catch (e) { toast(e.message); }
+          await refresh(true);
+        };
+      }
+      body.querySelector('#krNetRotate').onclick = async () => {
+        toast('Rotacionando IP…');
+        try { const r = await api('/api/rotate', { method: 'POST', body: {} }); toast(r.message); } catch (e) { toast(e.message); }
+        await refresh(true); await loadLogs();
+      };
+      body.querySelector('#krReloadLogs').onclick = () => loadLogs();
+      body.querySelectorAll('[data-net]').forEach(el => { el.onchange = async () => { await api('/api/network', { method: 'POST', body: { [el.dataset.net]: el.checked } }); await refresh(false); }; });
+      body.querySelectorAll('[data-cfg]').forEach(el => { el.onchange = async () => { await api('/api/settings', { method: 'POST', body: { [el.dataset.cfg]: el.checked } }); await refresh(false); }; });
+      return;
+    }
+
+    if (activeTab === 'themes') {
+      const tc = themeCatalog || { selected: 'ascii:galaxy', themes: [], ascii_themes: [], custom: {}, ascii_opts: {}, wallpaper: {}, prism: {} };
+      const sel = tc.selected || 'ascii:galaxy';
+      const ao = tc.ascii_opts || {};
+      const cu = tc.custom || {};
+      const wp = tc.wallpaper || {};
+      const pr = tc.prism || {};
+
+      let inner = '';
+      if (themeSub === 'ascii') {
+        const list = (tc.ascii_themes || []).filter(a => !asciiSearch || (a.name + ' ' + a.id).toLowerCase().includes(asciiSearch.toLowerCase()));
+        inner = `
+          <div class="kr-card">
+            <div class="kr-row">
+              <input class="kr-input" id="krAsciiSearch" placeholder="Buscar entre ${(tc.ascii_themes || []).length} cenas ASCII (ex: Spiral Galaxy, Matrix, Sakura)…" value="${esc(asciiSearch)}">
+              <button type="button" class="kr-btn" id="krAsciiPause">${ao.paused ? 'Retomar' : 'Pausar'}</button>
+            </div>
+            <div class="kr-grid-3">
+              <label class="kr-sub">Glifos<select class="kr-select" id="krAsciiGlyph">${['ascii', 'braille', 'blocks', 'katakana'].map(g => `<option value="${g}" ${ao.glyphs === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+              <label class="kr-sub">Escala<select class="kr-select" id="krAsciiScale">${['fine', 'normal', 'chunky'].map(s => `<option value="${s}" ${ao.scale === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+              <label class="kr-sub">Intensidade (${ao.intensity || 88}%)<input type="range" id="krAsciiInt" min="20" max="100" value="${ao.intensity || 88}" style="width:100%"></label>
+            </div>
+          </div>
+          <div class="kr-grid-3">
+            ${list.map(a => `
+              <button type="button" class="kr-theme-card ${sel === 'ascii:' + a.id ? 'active' : ''}" data-pick-theme="ascii:${esc(a.id)}">
+                <div class="kr-swatches"><i style="background:${esc(a.sky)}"></i><i style="background:${esc(a.panel)}"></i><i style="background:${esc(a.accent)}"></i><i style="background:${esc(a.fg)}"></i></div>
+                <strong style="font-size:12px">${esc(a.name)}</strong>
+              </button>
+            `).join('')}
+          </div>
+        `;
+      } else if (themeSub === 'palettes') {
+        inner = `
+          <div class="kr-grid-3">
+            ${(tc.themes || []).map(th => {
+              const p = th.palette || {};
+              return `
+                <button type="button" class="kr-theme-card ${sel === th.id ? 'active' : ''}" data-pick-theme="${esc(th.id)}">
+                  <div class="kr-swatches"><i style="background:${esc(p.bg || '#111')}"></i><i style="background:${esc(p.panel || '#1a1a1a')}"></i><i style="background:${esc(p.accent || '#88f')}"></i><i style="background:${esc(p.text || '#fff')}"></i></div>
+                  <strong style="font-size:12px">${esc(th.name)}</strong>
+                  <span class="kr-sub" style="font-size:10.5px">${esc((th.description || '').slice(0, 56))}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else if (themeSub === 'custom') {
+        inner = `
+          <div class="kr-card">
+            <h3>Criar tema personalizado</h3>
+            <div class="kr-grid-2">
+              <label class="kr-row"><span>Fundo</span><input type="color" id="krCuBg" value="${esc(cu.bg || '#0d1017')}"></label>
+              <label class="kr-row"><span>Painéis</span><input type="color" id="krCuPanel" value="${esc(cu.panel || '#141923')}"></label>
+              <label class="kr-row"><span>Cor de destaque</span><input type="color" id="krCuAccent" value="${esc(cu.accent || '#96a8ff')}"></label>
+              <label class="kr-row"><span>Texto</span><input type="color" id="krCuText" value="${esc(cu.text || '#eef1f7')}"></label>
+            </div>
+            <div class="kr-row">
+              <span>Esquema</span>
+              <select class="kr-select" id="krCuScheme" style="width:160px"><option value="dark" ${cu.scheme !== 'light' ? 'selected' : ''}>Escuro</option><option value="light" ${cu.scheme === 'light' ? 'selected' : ''}>Claro</option></select>
+            </div>
+            <button type="button" class="kr-btn primary" id="krApplyCustom">Aplicar tema personalizado</button>
+          </div>
+        `;
+      } else if (themeSub === 'wallpaper') {
+        inner = `
+          <div class="kr-card">
+            <h3>Wallpaper / GIF próprio</h3>
+            <p class="kr-sub">Envie uma imagem PNG, JPG, WebP ou GIF animado para usar no fundo do OpenCode.</p>
+            <div class="kr-row">
+              <input type="file" id="krWpFile" accept="image/*">
+              ${wp.has_image ? '<button type="button" class="kr-btn danger" id="krWpClear">Remover</button>' : ''}
+            </div>
+            <div class="kr-grid-3">
+              <label class="kr-sub">Opacidade (${wp.opacity || 85}%)<input type="range" id="krWpOp" min="15" max="100" value="${wp.opacity || 85}" style="width:100%"></label>
+              <label class="kr-sub">Blur (${wp.blur || 0}px)<input type="range" id="krWpBlur" min="0" max="24" value="${wp.blur || 0}" style="width:100%"></label>
+              <label class="kr-sub">Escurecer (${wp.dim || 35}%)<input type="range" id="krWpDim" min="0" max="85" value="${wp.dim || 35}" style="width:100%"></label>
+            </div>
+          </div>
+        `;
+      } else {
+        const pets = ['clawd', 'cat', 'dragon', 'whale', 'cowboy', 'shades', 'wizard', 'bloub'];
+        inner = `
+          <div class="kr-card">
+            <h3>Mascotes Pixel-Art &amp; HUD</h3>
+            <div class="kr-row"><span>Mostrar mascotes no chat</span><input class="kr-switch" type="checkbox" data-pr="mascot_enabled" ${pr.mascot_enabled !== false ? 'checked' : ''}></div>
+            <div class="kr-row"><span>Borda prismática animada</span><input class="kr-switch" type="checkbox" data-pr="prism_rim" ${pr.prism_rim !== false ? 'checked' : ''}></div>
+            <div class="kr-row"><span>HUD de tokens &amp; cache</span><input class="kr-switch" type="checkbox" data-pr="hud_bar" ${pr.hud_bar !== false ? 'checked' : ''}></div>
+            <div class="kr-grid-2">
+              <label class="kr-sub">Mascote principal<select class="kr-select" id="krPet1">${pets.map(x => `<option value="${x}" ${pr.mascot_primary === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+              <label class="kr-sub">Mascote secundário<select class="kr-select" id="krPet2">${pets.map(x => `<option value="${x}" ${pr.mascot_secondary === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+            </div>
+          </div>
+        `;
+      }
+
+      body.innerHTML = `
+        <div class="kr-seg" id="krThemeSub">
+          <button type="button" data-sub="ascii" aria-pressed="${themeSub === 'ascii'}">Cenas ASCII (53)</button>
+          <button type="button" data-sub="palettes" aria-pressed="${themeSub === 'palettes'}">Paletas</button>
+          <button type="button" data-sub="custom" aria-pressed="${themeSub === 'custom'}">Personalizar</button>
+          <button type="button" data-sub="wallpaper" aria-pressed="${themeSub === 'wallpaper'}">Wallpaper / GIF</button>
+          <button type="button" data-sub="prism" aria-pressed="${themeSub === 'prism'}">Mascotes &amp; HUD</button>
+        </div>
+        ${inner}
+      `;
+      body.querySelectorAll('#krThemeSub button').forEach(b => { b.onclick = () => { themeSub = b.dataset.sub; render(); }; });
+      body.querySelectorAll('[data-pick-theme]').forEach(b => {
+        b.onclick = async () => {
+          themeCatalog = await api('/api/themes/select', { method: 'POST', body: { id: b.dataset.pickTheme } });
+          toast('Tema aplicado!');
+          render();
+        };
+      });
+      if (body.querySelector('#krAsciiSearch')) {
+        body.querySelector('#krAsciiSearch').oninput = e => { asciiSearch = e.target.value; render(); };
+        const pushAscii = async patch => { themeCatalog = await api('/api/themes/ascii', { method: 'POST', body: patch }); render(); };
+        body.querySelector('#krAsciiPause').onclick = () => pushAscii({ paused: !ao.paused });
+        body.querySelector('#krAsciiGlyph').onchange = e => pushAscii({ glyphs: e.target.value });
+        body.querySelector('#krAsciiScale').onchange = e => pushAscii({ scale: e.target.value });
+        body.querySelector('#krAsciiInt').onchange = e => pushAscii({ intensity: Number(e.target.value) });
+      }
+      if (body.querySelector('#krApplyCustom')) {
+        body.querySelector('#krApplyCustom').onclick = async () => {
+          themeCatalog = await api('/api/themes/custom', {
+            method: 'POST',
+            body: {
+              bg: body.querySelector('#krCuBg').value,
+              panel: body.querySelector('#krCuPanel').value,
+              accent: body.querySelector('#krCuAccent').value,
+              text: body.querySelector('#krCuText').value,
+              scheme: body.querySelector('#krCuScheme').value,
+            },
+          });
+          toast('Tema personalizado aplicado!');
+          render();
+        };
+      }
+      if (body.querySelector('#krWpFile')) {
+        body.querySelector('#krWpFile').onchange = e => {
+          const f = e.target.files && e.target.files[0];
+          if (!f) return;
+          const reader = new FileReader();
+          reader.onload = async () => {
+            themeCatalog = await api('/api/themes/wallpaper', { method: 'POST', body: { data_url: reader.result, name: f.name } });
+            toast('Wallpaper aplicado!');
+            render();
+          };
+          reader.readAsDataURL(f);
+        };
+        const pushWp = async patch => { themeCatalog = await api('/api/themes/wallpaper', { method: 'POST', body: patch }); render(); };
+        body.querySelector('#krWpOp').onchange = e => pushWp({ opacity: Number(e.target.value) });
+        body.querySelector('#krWpBlur').onchange = e => pushWp({ blur: Number(e.target.value) });
+        body.querySelector('#krWpDim').onchange = e => pushWp({ dim: Number(e.target.value) });
+        if (body.querySelector('#krWpClear')) body.querySelector('#krWpClear').onclick = async () => { themeCatalog = await api('/api/themes/wallpaper-clear', { method: 'POST', body: {} }); toast('Wallpaper removido.'); render(); };
+      }
+      body.querySelectorAll('[data-pr]').forEach(el => {
+        el.onchange = async () => { themeCatalog = await api('/api/themes/prism', { method: 'POST', body: { [el.dataset.pr]: el.checked } }); render(); };
+      });
+      if (body.querySelector('#krPet1')) {
+        body.querySelector('#krPet1').onchange = async e => { themeCatalog = await api('/api/themes/prism', { method: 'POST', body: { mascot_primary: e.target.value } }); };
+        body.querySelector('#krPet2').onchange = async e => { themeCatalog = await api('/api/themes/prism', { method: 'POST', body: { mascot_secondary: e.target.value } }); };
+      }
+      return;
+    }
+
+    if (activeTab === 'plugins') {
+      const cats = [['all', 'Todos'], ['appearance', 'Interface'], ['productivity', 'Produtividade'], ['audio', 'Áudio'], ['network', 'Rede'], ['installed', 'Instalados']];
+      const list = (pluginCatalog.plugins || []).filter(p => {
+        if (pluginCat === 'installed' && !p.installed) return false;
+        if (pluginCat !== 'all' && pluginCat !== 'installed' && (p.category || '').toLowerCase() !== pluginCat) return false;
+        if (pluginQuery && !(p.name + ' ' + p.description + ' ' + p.author + ' ' + p.id).toLowerCase().includes(pluginQuery.toLowerCase())) return false;
+        return true;
+      });
+      body.innerHTML = `
+        <div class="kr-card">
+          <div class="kr-row">
+            <input class="kr-input" id="krPlSearch" placeholder="Buscar plugins da comunidade…" value="${esc(pluginQuery)}">
+            <button type="button" class="kr-btn" id="krPlReload">Atualizar</button>
+            <button type="button" class="kr-btn" id="krOpenSite">Site Vercel ↗</button>
+          </div>
+          <div class="kr-cats" id="krPlCats">${cats.map(([id, lbl]) => `<button type="button" data-cat="${id}" aria-pressed="${pluginCat === id}">${lbl}</button>`).join('')}</div>
+          <div class="kr-row">
+            <input class="kr-input" id="krRepoUrl" placeholder="Instalar direto via link de repositório GitHub">
+            <button type="button" class="kr-btn primary" id="krRepoInstall">Instalar repo</button>
+          </div>
+        </div>
+        <div class="kr-grid-2">
+          ${list.length ? list.map(p => `
+            <div class="kr-card">
+              <div class="kr-row"><strong>${esc(p.name)}</strong><span class="kr-tag">${esc(p.category || 'appearance')} · v${esc(p.version)}</span></div>
+              <p class="kr-sub">${esc(p.description || 'Sem descrição.')} — por ${esc(p.author || 'comunidade')}</p>
+              <div class="kr-row">
+                ${p.installed
+                  ? `<label class="kr-row" style="gap:6px"><input class="kr-switch" type="checkbox" data-pl-toggle="${esc(p.id)}" ${p.enabled ? 'checked' : ''}><span class="kr-sub">${p.enabled ? 'Ativo' : 'Pausado'}</span></label><button type="button" class="kr-btn danger" data-pl-del="${esc(p.id)}">Remover</button>`
+                  : `<button type="button" class="kr-btn primary" data-pl-inst="${esc(p.id)}">Instalar</button>`}
+              </div>
+            </div>
+          `).join('') : '<div class="kr-card" style="grid-column:1/-1"><p class="kr-sub">Nenhum plugin publicado ainda em kore-plugins.vercel.app. Assim que alguém publicar um link de repositório lá (ou você colar um acima), ele aparece aqui.</p></div>'}
+        </div>
+      `;
+      body.querySelector('#krPlSearch').oninput = e => { pluginQuery = e.target.value; render(); };
+      body.querySelector('#krPlReload').onclick = () => loadPlugins(true);
+      body.querySelector('#krOpenSite').onclick = () => api('/api/open-url', { method: 'POST', body: { url: 'https://kore-plugins.vercel.app' } });
+      body.querySelectorAll('#krPlCats button').forEach(b => { b.onclick = () => { pluginCat = b.dataset.cat; render(); }; });
+      body.querySelector('#krRepoInstall').onclick = async () => {
+        const repo = body.querySelector('#krRepoUrl').value.trim();
+        if (!repo) { toast('Cole o link do repositório GitHub.'); return; }
+        toast('Baixando e instalando plugin…');
+        try { await api('/api/plugins/install', { method: 'POST', body: { repo, branch: 'main' } }); toast('Plugin instalado!'); await loadPlugins(true); await syncPluginBundle(); }
+        catch (e) { toast(e.message); }
+      };
+      body.querySelectorAll('[data-pl-inst]').forEach(b => {
+        b.onclick = async () => {
+          const item = (pluginCatalog.plugins || []).find(x => x.id === b.dataset.plInst);
+          if (!item) return;
+          b.disabled = true; b.textContent = 'Instalando…';
+          try { await api('/api/plugins/install', { method: 'POST', body: { repo: item.repo, branch: item.branch || 'main', meta: item } }); toast(item.name + ' instalado!'); await loadPlugins(true); await syncPluginBundle(); }
+          catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Instalar'; }
+        };
+      });
+      body.querySelectorAll('[data-pl-toggle]').forEach(el => {
+        el.onchange = async () => { await api('/api/plugins/toggle', { method: 'POST', body: { id: el.dataset.plToggle, enabled: el.checked } }); await loadPlugins(false); await syncPluginBundle(); };
+      });
+      body.querySelectorAll('[data-pl-del]').forEach(b => {
+        b.onclick = async () => { await api('/api/plugins/uninstall', { method: 'POST', body: { id: b.dataset.plDel } }); toast('Plugin removido.'); await loadPlugins(true); await syncPluginBundle(); };
+      });
+      return;
+    }
+
+    body.innerHTML = `
+      <div class="kr-card">
+        <h3>Preferências do Kore</h3>
+        <div class="kr-row"><span>Iniciar serviço Kore com o Windows</span><input class="kr-switch" type="checkbox" data-cfg="start_with_windows" ${cfg.start_with_windows !== false ? 'checked' : ''}></div>
+        <div class="kr-row"><span>Mostrar wordmark "kore" na tela inicial</span><input class="kr-switch" type="checkbox" data-cfg="kore_wordmark" ${cfg.kore_wordmark !== false ? 'checked' : ''}></div>
+        <p class="kr-sub">Integração app.asar: ${asar.patched ? 'Ativa ✓' : 'Pendente'} · Backup original: ${asar.backup_exists ? 'Salvo ✓' : '—'}${asar.opencode_version ? ' · OpenCode ' + esc(asar.opencode_version) : ''}</p>
+        ${asar.legacy_patch ? '<p class="kr-sub" style="color:var(--kr-warn)">Limpeza pendente: bloco legado (opennexus-extras) detectado no app.asar. Feche o OpenCode e rode o Kore para limpar.</p>' : ''}
+        ${asar.integrity_locked ? '<p class="kr-sub" style="color:var(--kr-warn)">Esta build do OpenCode exige integridade assinada do app.asar (Electron fuse ativo); a injeção automática foi bloqueada para manter o binário íntegro.</p>' : ''}
+        ${asar.restored_by_guard ? '<p class="kr-sub" style="color:var(--kr-warn)">O guard reverteu o patch anterior automaticamente após duas inicializações sem confirmação de saúde.</p>' : ''}
+        ${asar.auto_repatch ? '<p class="kr-sub" style="color:var(--kr-ok)">Re-patch automático aplicado com sucesso após atualização do OpenCode.</p>' : ''}
+        <p class="kr-sub">Registry: <span class="kr-mono">${esc(cfg.registry_url || 'https://kore-plugins.vercel.app/api/plugins')}</span></p>
+      </div>
+      <div class="kr-card">
+        <h3>Restauração limpa</h3>
+        <p class="kr-sub">Remove a integração do Kore e devolve o OpenCode Desktop exatamente ao estado original do backup.</p>
+        <div><button type="button" class="kr-btn danger" id="krUninstall">Desinstalar Kore e restaurar OpenCode</button></div>
+      </div>
+    `;
+    body.querySelectorAll('[data-cfg]').forEach(el => {
+      el.onchange = async () => {
+        await api('/api/settings', { method: 'POST', body: { [el.dataset.cfg]: el.checked } });
+        if (el.dataset.cfg === 'kore_wordmark') wmStyle.textContent = el.checked ? (WORDMARK_CSS || '') : '';
+        toast('Configuração salva.');
+      };
+    });
+    body.querySelector('#krUninstall').onclick = async () => {
+      if (!confirm('Desinstalar o Kore e restaurar o OpenCode Desktop original?')) return;
+      try { const r = await api('/api/uninstall', { method: 'POST', body: {} }); toast(r.message); } catch (e) { toast(e.message); }
+    };
+  }
+
+  async function refresh(forceIp = false) {
+    try { state = await api('/api/status' + (forceIp ? '?refresh=1' : '')); if (!backdrop.hidden) render(); else syncDots(); }
+    catch (e) { state.network = { ...(state.network || {}), phase: 'offline' }; syncDots(); }
+  }
+  async function loadUsage(force = false) { try { usageData = await api('/usage/stats' + (force ? '?force=1' : '')); if (!backdrop.hidden && activeTab === 'overview') render(); } catch (e) {} }
+  async function loadThemes() { try { themeCatalog = await api('/api/themes'); if (!backdrop.hidden && (activeTab === 'themes' || activeTab === 'overview')) render(); } catch (e) {} }
+  async function loadPlugins(force = false) { try { pluginCatalog = await api('/api/plugins' + (force ? '?force=1' : '')); if (!backdrop.hidden && (activeTab === 'plugins' || activeTab === 'overview')) render(); } catch (e) {} }
+  async function loadLogs() { try { logsData = await api('/api/logs'); if (!backdrop.hidden && activeTab === 'network') render(); } catch (e) {} }
+
+  function openModal() {
+    backdrop.hidden = false;
+    refresh(false);
+    loadUsage(false);
+    loadThemes();
+    loadPlugins(false);
+    if (activeTab === 'network') loadLogs();
+    render();
+  }
+  function closeModal() { backdrop.hidden = true; }
+
+  fab.onclick = openModal;
+  backdrop.querySelector('#krClose').onclick = closeModal;
+  backdrop.onclick = e => { if (e.target === backdrop) closeModal(); };
+  backdrop.querySelectorAll('.kr-side-btn').forEach(b => {
+    b.onclick = () => {
+      activeTab = b.dataset.tab;
+      if (activeTab === 'themes' && !themeCatalog) loadThemes();
+      if (activeTab === 'plugins') loadPlugins(false);
+      if (activeTab === 'network') loadLogs();
+      render();
+    };
+  });
+  function onKey(e) {
+    if (e.key === 'Escape' && !backdrop.hidden) { e.preventDefault(); closeModal(); }
+    if (e.ctrlKey && e.shiftKey && (e.key === 'K' || e.key === 'k')) { e.preventDefault(); backdrop.hidden ? openModal() : closeModal(); }
+  }
+  document.addEventListener('keydown', onKey, true);
+
+  const mo = new MutationObserver(() => {
+    mountSidebarButton();
+    dismissFreeLimitModal();
+  });
+  mo.observe(document.documentElement, { childList: true, subtree: true });
+  mountSidebarButton();
+  refresh(false);
+  syncPluginBundle();
+  const poll = setInterval(() => {
+    if (!document.hidden) {
+      refresh(false);
+      syncPluginBundle();
+    }
+  }, 5000);
+
+  window.__koreDispose = () => {
+    clearInterval(poll);
+    mo.disconnect();
+    document.removeEventListener('keydown', onKey, true);
+    const nb = document.getElementById('koreSidebarNavBtn');
+    if (nb) nb.remove();
+    fab.remove();
+    backdrop.remove();
+    toastEl.remove();
+    style.remove();
+    window.__koreMounted = false;
+  };
+})();
+'''

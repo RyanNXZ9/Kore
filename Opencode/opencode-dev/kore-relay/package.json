@@ -1,0 +1,12 @@
+{
+  "name": "kore-relay",
+  "private": true,
+  "type": "module",
+  "description": "Detects a provider usage limit, rotates the Kore IP and hands the work off to Antigravity.",
+  "scripts": {
+    "start": "bun src/index.ts",
+    "dry": "bun src/index.ts --dry-run --handoff antigravity",
+    "test": "bun test",
+    "typecheck": "bun check"
+  }
+}

@@ -1,0 +1,190 @@
+.kore-profile-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 28px 16px 40px;
+}
+
+.kore-profile-hero {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 20px 22px;
+  border-radius: 14px;
+  border: 1px solid var(--v2-border-border-base);
+  background: color-mix(in srgb, var(--v2-background-bg-layer-01) 86%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.kore-profile-avatar-wrap {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+}
+
+.kore-profile-avatar-img,
+.kore-profile-avatar-fallback {
+  width: 68px;
+  height: 68px;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 2px solid color-mix(in srgb, var(--v2-icon-icon-accent) 60%, var(--v2-border-border-base));
+}
+
+.kore-profile-avatar-fallback {
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--v2-text-text-base);
+  background: color-mix(in srgb, var(--v2-icon-icon-accent) 22%, var(--v2-background-bg-layer-02));
+}
+
+.kore-profile-status-dot {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 2px solid var(--v2-background-bg-layer-01);
+  background: var(--v2-text-text-muted);
+}
+
+.kore-profile-status-dot[data-online="true"] {
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.7);
+}
+
+.kore-profile-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.kore-profile-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.kore-profile-name {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--v2-text-text-base);
+}
+
+.kore-profile-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--v2-border-border-base);
+  background: var(--v2-background-bg-layer-02);
+  color: var(--v2-text-text-muted);
+}
+
+.kore-profile-badge[data-connected="true"] {
+  border-color: rgba(88, 101, 242, 0.55);
+  background: rgba(88, 101, 242, 0.16);
+  color: var(--v2-text-text-base);
+}
+
+.kore-profile-handle {
+  font-family: var(--v2-font-family-code);
+  font-size: 12px;
+  color: var(--v2-text-text-muted);
+}
+
+.kore-profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--v2-border-border-base);
+  background: color-mix(in srgb, var(--v2-background-bg-layer-01) 84%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.kore-profile-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kore-profile-card-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--v2-text-text-base);
+}
+
+.kore-profile-card-sub {
+  font-size: 12px;
+  color: var(--v2-text-text-muted);
+}
+
+.kore-profile-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--v2-border-border-base) 55%, transparent);
+}
+
+.kore-profile-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kore-profile-row-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--v2-text-text-base);
+}
+
+.kore-profile-row-desc {
+  font-size: 11.5px;
+  color: var(--v2-text-text-muted);
+}
+
+.kore-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.kore-profile-input {
+  width: 220px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--v2-border-border-base);
+  background: var(--v2-background-bg-layer-02);
+  color: var(--v2-text-text-base);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.kore-profile-input:focus {
+  border-color: var(--v2-border-border-focus, var(--v2-icon-icon-accent));
+}
+
+.kore-profile-note {
+  font-size: 11.5px;
+  color: var(--v2-text-text-muted);
+}

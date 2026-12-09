@@ -1,0 +1,41 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "Kore · OpenNexus",
+  "id": "kore-opennexus",
+  "light": {
+    "palette": {
+      "neutral": "#f4f2fa",
+      "ink": "#1c1829",
+      "primary": "#6d44d8",
+      "accent": "#4a78c2",
+      "success": "#247a56",
+      "warning": "#9a6b18",
+      "error": "#c23b56",
+      "info": "#4a78c2",
+      "diffAdd": "#247a56",
+      "diffDelete": "#c23b56"
+    },
+    "overrides": {
+      "markdown-heading": "#6d44d8",
+      "syntax-keyword": "#4a78c2"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#111018",
+      "ink": "#eae6f6",
+      "primary": "#b48eff",
+      "accent": "#7ec8f4",
+      "success": "#7ce0b2",
+      "warning": "#ebd08a",
+      "error": "#ff839b",
+      "info": "#7ec8f4",
+      "diffAdd": "#7ce0b2",
+      "diffDelete": "#ff839b"
+    },
+    "overrides": {
+      "markdown-heading": "#b48eff",
+      "syntax-keyword": "#7ec8f4"
+    }
+  }
+}

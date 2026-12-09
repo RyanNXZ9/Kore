@@ -1,0 +1,4 @@
+/* Minimal shell chrome divider for vertical tabs sidebar; Home stays borderless and clean over the scene. */
+[data-slot="vertical-tabs-sidebar"] {
+  border-right: 1px solid var(--v2-border-border-base);
+}

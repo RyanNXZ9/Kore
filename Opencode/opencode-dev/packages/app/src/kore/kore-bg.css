@@ -1,0 +1,357 @@
+.kore-bg-wallpaper-layer,
+.kore-bg-scene-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  user-select: none;
+}
+
+.kore-bg-ambient-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  overflow: hidden;
+  user-select: none;
+}
+
+.kore-bg-wallpaper {
+  position: absolute;
+  inset: -16px;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  transition: opacity 240ms ease, filter 240ms ease;
+}
+
+.kore-bg-dim {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  transition: opacity 240ms ease;
+}
+
+.kore-bg-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  transition: opacity 240ms ease, filter 240ms ease, transform 240ms ease;
+}
+
+/* Real GPU blur strictly when the Settings screen is actually visible (never on Session or Home tabs). */
+html[data-kore-settings-open="true"][data-kore-ascii="true"] .kore-bg-canvas,
+html[data-kore-settings-open="true"][data-kore-wallpaper="true"] .kore-bg-wallpaper {
+  filter: blur(16px) saturate(1.18);
+  transform: scale(1.04);
+}
+
+/* Subtle scrim — the active ASCII theme palette now drives the entire UI colour scheme,
+   so the scene shines cleanly behind home/new-session without a heavy grey veil. */
+.kore-bg-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--v2-background-bg-deep);
+  opacity: 0.06;
+  pointer-events: none;
+}
+
+html[data-color-scheme="light"] .kore-bg-scrim {
+  background: var(--v2-background-bg-base);
+  opacity: 0.14;
+}
+
+/* Central "KORE" wordmark on the new-session screen: crisp emerald-tinted highlight matching the theme. */
+[data-component="new-session-wordmark"] {
+  --icon-base: color-mix(in srgb, #34d399 48%, var(--v2-text-text-base));
+  --icon-strong-base: color-mix(in srgb, #34d399 68%, var(--v2-text-text-base));
+  --icon-weak-base: color-mix(in srgb, #34d399 24%, transparent);
+}
+
+html[data-color-scheme="light"] [data-component="new-session-wordmark"] {
+  --icon-base: color-mix(in srgb, #059669 52%, var(--v2-text-text-base));
+  --icon-strong-base: color-mix(in srgb, #059669 72%, var(--v2-text-text-base));
+  --icon-weak-base: color-mix(in srgb, #059669 22%, transparent);
+}
+
+[data-component="new-session-wordmark"] [data-slot="wordmark-box"] {
+  opacity: 0.56 !important;
+  filter: drop-shadow(0 0 24px rgba(52, 211, 153, 0.24));
+}
+
+.kore-mascot-dock {
+  position: absolute;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.kore-mascot-dock[data-pos="bottom-right"] {
+  right: 26px;
+  bottom: 62px;
+}
+
+.kore-mascot-dock[data-pos="bottom-left"] {
+  left: 26px;
+  bottom: 62px;
+}
+
+.kore-mascot-dock[data-pos="top-right"] {
+  right: 26px;
+  top: 56px;
+  align-items: flex-start;
+}
+
+.kore-mascot-dock[data-pos="top-left"] {
+  left: 26px;
+  top: 56px;
+  align-items: flex-start;
+}
+
+.kore-bg-mascot {
+  position: relative;
+  width: 164px;
+  height: 152px;
+  opacity: 0.26;
+  filter: drop-shadow(0 0 24px rgba(156, 96, 236, 0.4));
+  animation: koreMascotFloat 5.5s ease-in-out infinite;
+}
+
+.kore-bg-mascot[data-glow="1"] {
+  filter: drop-shadow(0 0 24px rgba(156, 96, 236, 0.4)) drop-shadow(0 0 12px rgba(143, 201, 239, 0.35));
+}
+
+.kore-bg-mascot svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.kore-pet {
+  position: relative;
+  opacity: 0.92;
+  animation: korePetFloat 4.8s ease-in-out infinite;
+}
+
+.kore-pet canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.kore-pet[data-glow="1"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  width: 120%;
+  height: 12px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(167, 139, 250, 0.55), rgba(56, 189, 248, 0.22) 55%, transparent 75%);
+  filter: blur(5px);
+  pointer-events: none;
+  z-index: -1;
+  animation: korePetBreath 3.6s ease-in-out infinite;
+}
+
+.kore-live-toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 9999;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--v2-border-border-base);
+  background: var(--v2-background-bg-layer-01);
+  color: var(--v2-text-text-base);
+  font-size: 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+/* The scene layer sits at z-index 0 behind the shell while <html> keeps its opaque inline base color (no load flash).
+   Chrome (titlebar, sidebar, composer, menus, dialogs, buttons) stays 100% solid and legible; only page canvases let
+   the ASCII scene/wallpaper breathe softly behind content. */
+html[data-kore-wallpaper="true"] [data-slot="shell"],
+html[data-kore-ascii="true"] [data-slot="shell"] {
+  background-color: transparent !important;
+}
+
+html[data-kore-wallpaper="true"] [data-slot="titlebar-v2"],
+html[data-kore-ascii="true"] [data-slot="titlebar-v2"],
+html[data-kore-wallpaper="true"] [data-slot="vertical-tabs-sidebar"],
+html[data-kore-ascii="true"] [data-slot="vertical-tabs-sidebar"] {
+  background-color: color-mix(in srgb, var(--v2-background-bg-deep) 92%, transparent) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+html[data-kore-wallpaper="true"] [data-slot="titlebar-v2"],
+html[data-kore-ascii="true"] [data-slot="titlebar-v2"] {
+  border-bottom: 1px solid color-mix(in srgb, var(--v2-border-border-base) 55%, transparent);
+}
+
+html[data-kore-wallpaper="true"] [data-slot="home-panel"],
+html[data-kore-ascii="true"] [data-slot="home-panel"],
+html[data-kore-wallpaper="true"] [data-component="new-session"],
+html[data-kore-ascii="true"] [data-component="new-session"] {
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Home screen: keep sticky headers & footer completely clean over the live scene, matching the reference layout. */
+html[data-kore-wallpaper="true"] [data-slot="home-panel"] .sticky.bg-v2-background-bg-base,
+html[data-kore-ascii="true"] [data-slot="home-panel"] .sticky.bg-v2-background-bg-base {
+  background-color: transparent !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-kore-wallpaper="true"] [data-slot="home-panel"] .sticky.top-0 input,
+html[data-kore-ascii="true"] [data-slot="home-panel"] .sticky.top-0 input,
+html[data-kore-wallpaper="true"] [data-slot="home-panel"] [data-component="text-input"],
+html[data-kore-ascii="true"] [data-slot="home-panel"] [data-component="text-input"] {
+  background-color: color-mix(in srgb, var(--v2-background-bg-layer-01) 66%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+html[data-kore-wallpaper="true"] [data-slot="home-panel"] .bg-gradient-to-t,
+html[data-kore-ascii="true"] [data-slot="home-panel"] .bg-gradient-to-t {
+  background-image: none !important;
+}
+
+/* Settings screen uses real frosted glass over the blurred ASCII/wallpaper backdrop. */
+html[data-kore-wallpaper="true"] .settings-screen,
+html[data-kore-ascii="true"] .settings-screen {
+  background-color: color-mix(in srgb, var(--v2-background-bg-base) 44%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--v2-border-border-base) 55%, transparent);
+}
+
+html[data-color-scheme="light"][data-kore-wallpaper="true"] .settings-screen,
+html[data-color-scheme="light"][data-kore-ascii="true"] .settings-screen {
+  background-color: color-mix(in srgb, var(--v2-background-bg-base) 58%, transparent) !important;
+}
+
+html[data-kore-wallpaper="true"] .settings-screen :is(
+  [data-component="settings-list"],
+  .settings-list,
+  .kore-stat-card,
+  .kore-usage-card,
+  .kore-relay-status-card,
+  .kore-plugin-card,
+  .kore-status-banner
+),
+html[data-kore-ascii="true"] .settings-screen :is(
+  [data-component="settings-list"],
+  .settings-list,
+  .kore-stat-card,
+  .kore-usage-card,
+  .kore-relay-status-card,
+  .kore-plugin-card,
+  .kore-status-banner
+) {
+  background-color: color-mix(in srgb, var(--v2-background-bg-layer-01) 82%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+html[data-kore-wallpaper="true"] [data-slot="session-chat-panel"] > .bg-v2-background-bg-base,
+html[data-kore-ascii="true"] [data-slot="session-chat-panel"] > .bg-v2-background-bg-base,
+html[data-kore-wallpaper="true"] [data-slot="session-bottom-pane"] > .bg-v2-background-bg-base,
+html[data-kore-ascii="true"] [data-slot="session-bottom-pane"] > .bg-v2-background-bg-base {
+  background-color: color-mix(in srgb, var(--v2-background-bg-base) 56%, transparent) !important;
+}
+
+html[data-color-scheme="light"][data-kore-wallpaper="true"] [data-slot="session-chat-panel"] > .bg-v2-background-bg-base,
+html[data-color-scheme="light"][data-kore-ascii="true"] [data-slot="session-chat-panel"] > .bg-v2-background-bg-base,
+html[data-color-scheme="light"][data-kore-wallpaper="true"] [data-slot="session-bottom-pane"] > .bg-v2-background-bg-base,
+html[data-color-scheme="light"][data-kore-ascii="true"] [data-slot="session-bottom-pane"] > .bg-v2-background-bg-base {
+  background-color: color-mix(in srgb, var(--v2-background-bg-base) 74%, transparent) !important;
+}
+
+/* Composer uses frosted palette glass with crisp border; overlays stay 100% solid. */
+html[data-kore-wallpaper="true"] [data-slot="shell"] [data-component="composer"],
+html[data-kore-ascii="true"] [data-slot="shell"] [data-component="composer"] {
+  background-color: color-mix(in srgb, var(--v2-background-bg-layer-01) 90%, transparent) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: var(--v2-border-border-base) !important;
+}
+
+html[data-kore-wallpaper="true"] :is(
+  [data-component="popover-content"],
+  [data-component="context-menu-content"],
+  [data-component="context-menu-sub-content"],
+  [data-component="dropdown-menu-content"],
+  [data-component="select-content"],
+  [data-component="dialog-content"],
+  [data-slot="menu-content"],
+  [data-slot="popover-content"],
+  [data-slot="dialog-content"],
+  [role="dialog"],
+  [role="menu"]
+),
+html[data-kore-ascii="true"] :is(
+  [data-component="popover-content"],
+  [data-component="context-menu-content"],
+  [data-component="context-menu-sub-content"],
+  [data-component="dropdown-menu-content"],
+  [data-component="select-content"],
+  [data-component="dialog-content"],
+  [data-slot="menu-content"],
+  [data-slot="popover-content"],
+  [data-slot="dialog-content"],
+  [role="dialog"],
+  [role="menu"]
+) {
+  background-color: var(--v2-background-bg-layer-01);
+}
+
+/* Custom theme "glow" switch: an accent halo on the main surfaces. */
+html[data-kore-glow="true"] [data-slot="home-panel"],
+html[data-kore-glow="true"] [data-component="composer"] {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--v2-text-text-accent, #8fc9ef) 22%, transparent),
+    0 0 26px -6px color-mix(in srgb, var(--v2-text-text-accent, #8fc9ef) 38%, transparent);
+}
+
+@keyframes koreMascotFloat {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(1.5deg);
+  }
+}
+
+@keyframes korePetFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes korePetBreath {
+  0%, 100% {
+    opacity: 0.65;
+    transform: translateX(-50%) scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kore-bg-mascot,
+  .kore-pet,
+  .kore-pet[data-glow="1"]::after {
+    animation: none;
+  }
+}

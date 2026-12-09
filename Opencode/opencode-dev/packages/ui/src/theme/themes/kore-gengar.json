@@ -1,0 +1,41 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "Kore · Gengar",
+  "id": "kore-gengar",
+  "light": {
+    "palette": {
+      "neutral": "#f5f0fb",
+      "ink": "#1f1433",
+      "primary": "#6e3bc4",
+      "accent": "#be3c72",
+      "success": "#297a54",
+      "warning": "#966b18",
+      "error": "#c4355a",
+      "info": "#4966ba",
+      "diffAdd": "#297a54",
+      "diffDelete": "#c4355a"
+    },
+    "overrides": {
+      "markdown-heading": "#6e3bc4",
+      "syntax-keyword": "#be3c72"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#130d20",
+      "ink": "#f2e9ff",
+      "primary": "#bc94f5",
+      "accent": "#f494bb",
+      "success": "#a5dfb9",
+      "warning": "#e7cb8a",
+      "error": "#ff7d9c",
+      "info": "#a9beff",
+      "diffAdd": "#a5dfb9",
+      "diffDelete": "#ff7d9c"
+    },
+    "overrides": {
+      "markdown-heading": "#bc94f5",
+      "syntax-keyword": "#f494bb"
+    }
+  }
+}

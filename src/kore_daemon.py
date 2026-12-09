@@ -1,0 +1,383 @@
+"""Kore background daemon: local HTTP bridge (127.0.0.1:41990) for UI, Network, Themes, Usage, Media & Plugins."""
+from __future__ import annotations
+
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import ctypes
+import hmac
+import json
+import os
+from pathlib import Path
+import sys
+import urllib.parse
+import webbrowser
+from typing import Any
+
+import kore_asar
+from kore_common import (
+    DAEMON_HOST,
+    DAEMON_PORT,
+    KORE_DIR,
+    VERSION,
+    append_log,
+    daemon_launch_command,
+    daemon_token,
+    ensure_dirs,
+    load_settings,
+    save_settings,
+    set_windows_autostart,
+    spawn_detached,
+)
+from kore_network import KoreNetworkEngine
+import kore_plugins
+from kore_ui_js import build_kore_bundle_js
+import opennexus_gateway
+import opennexus_impersonate
+import opennexus_spotify
+import opennexus_themes
+import opennexus_usage
+import ouc_migrate
+import win_job
+
+_DAEMON_MUTEX_NAME = "Local\\Kore-Daemon"
+_ERROR_ALREADY_EXISTS = 183
+_ALLOWED_ORIGIN_SCHEMES = ("file://", "app://", "oc://", "opencode://", "tauri://")
+
+_NET = KoreNetworkEngine()
+
+
+class _KoreHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    _cached_token: str | None = None
+
+    @classmethod
+    def _token(cls) -> str:
+        if not cls._cached_token:
+            cls._cached_token = daemon_token(create=True)
+        return cls._cached_token
+
+    def log_message(self, fmt: str, *args: object) -> None:
+        return
+
+    def _origin_ok(self) -> bool:
+        host = (self.headers.get("Host") or "").strip().lower()
+        if host:
+            host_only = host.split(":", 1)[0]
+            if host_only not in ("127.0.0.1", "localhost"):
+                return False
+        origin = (self.headers.get("Origin") or "").strip()
+        if not origin:
+            return True
+        low = origin.lower()
+        return low == "null" or low.startswith(_ALLOWED_ORIGIN_SCHEMES)
+
+    def _authorized(self, qs: dict[str, list[str]] | None = None) -> bool:
+        expected = self._token()
+        hdr = (self.headers.get("X-Kore-Token") or "").strip()
+        if hdr and hmac.compare_digest(hdr, expected):
+            return True
+        if qs:
+            qt = ((qs.get("t") or [""])[0] or "").strip()
+            if qt and hmac.compare_digest(qt, expected):
+                return True
+        return False
+
+    def _cors_headers(self) -> None:
+        origin = (self.headers.get("Origin") or "").strip()
+        low = origin.lower()
+        if origin and (low == "null" or low.startswith(_ALLOWED_ORIGIN_SCHEMES)):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-OpenNexus, X-Kore, X-Kore-Token")
+        self.send_header("Cache-Control", "no-store")
+
+    def _send_bytes(self, code: int, ctype: str, payload: bytes) -> None:
+        self.send_response(code)
+        self._cors_headers()
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def _send_json(self, code: int, obj: Any) -> None:
+        raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self._send_bytes(code, "application/json; charset=utf-8", raw)
+
+    def _read_json(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0 or length > 30 * 1024 * 1024:
+            return {}
+        raw = self.rfile.read(length)
+        data = json.loads(raw.decode("utf-8"))
+        return data if isinstance(data, dict) else {}
+
+    def do_OPTIONS(self) -> None:
+        if not self._origin_ok():
+            return self._send_json(403, {"ok": False, "error": "Origem ou Host não autorizado."})
+        self.send_response(204)
+        self._cors_headers()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_GET(self) -> None:
+        if not self._origin_ok():
+            return self._send_json(403, {"ok": False, "error": "Origem ou Host não autorizado."})
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
+
+        if path == "/health":
+            if not self._authorized(qs):
+                return self._send_json(403, {"ok": False, "error": "Token ausente ou inválido."})
+            return self._send_json(200, {"ok": True, "product": "Kore", "version": VERSION})
+        if path == "/kore.js":
+            if not self._authorized(qs):
+                return self._send_json(403, {"ok": False, "error": "Token ausente ou inválido."})
+            js = build_kore_bundle_js().encode("utf-8")
+            return self._send_bytes(200, "application/javascript; charset=utf-8", js)
+        if path == "/appearance":
+            rev = (qs.get("rev") or [""])[0]
+            return self._send_json(200, opennexus_themes.appearance(rev))
+        if path == "/wallpaper/image":
+            raw, mime = opennexus_themes.wallpaper_bytes()
+            if not raw:
+                return self._send_json(404, {"ok": False})
+            return self._send_bytes(200, mime or "application/octet-stream", raw)
+        if path == "/usage/stats":
+            force = (qs.get("force") or [""])[0] == "1"
+            return self._send_json(200, opennexus_usage.stats(force=force))
+        if path == "/spotify/state":
+            return self._send_json(200, opennexus_spotify.dispatch("state", {
+                "refresh": (qs.get("refresh") or [""])[0] == "1",
+                "source": (qs.get("source") or ["auto"])[0],
+            }))
+        if path == "/api/themes":
+            return self._send_json(200, opennexus_themes.catalog_state())
+        if path == "/api/status":
+            force = (qs.get("refresh") or [""])[0] == "1"
+            gw = opennexus_gateway.status()
+            gw["impersonate_available"] = bool(opennexus_impersonate.is_available())
+            return self._send_json(200, {
+                "ok": True,
+                "version": VERSION,
+                "network": _NET.status(refresh_ip=force),
+                "gateway": gw,
+                "settings": load_settings(),
+                "asar": kore_asar.status(),
+            })
+        if path == "/api/gateway":
+            gw = opennexus_gateway.status()
+            gw["impersonate_available"] = bool(opennexus_impersonate.is_available())
+            return self._send_json(200, gw)
+        if path == "/api/logs":
+            return self._send_json(200, _NET.recent_logs())
+        if path == "/api/doctor":
+            return self._send_json(200, _NET.run_doctor())
+        if path == "/api/selftest":
+            return self._send_json(200, kore_asar.run_selftest())
+        if path == "/api/plugins":
+            force = (qs.get("force") or [""])[0] == "1"
+            return self._send_json(200, kore_plugins.catalog(force=force))
+        if path == "/api/plugins/bundle":
+            return self._send_json(200, kore_plugins.active_bundle())
+        return self._send_json(404, {"ok": False, "error": "Rota não encontrada."})
+
+    def do_POST(self) -> None:
+        if not self._origin_ok():
+            return self._send_json(403, {"ok": False, "error": "Origem ou Host não autorizado."})
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
+        if not self._authorized(qs):
+            return self._send_json(403, {"ok": False, "error": "Token ausente ou inválido."})
+        try:
+            body = self._read_json()
+        except Exception:
+            return self._send_json(400, {"ok": False, "error": "JSON inválido."})
+
+        if path == "/spotify/action":
+            res = opennexus_spotify.dispatch(str(body.get("action") or "state"), body.get("payload"))
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/rotate":
+            res = _NET.rotate_now()
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/heal-warp":
+            res = _NET.heal_warp()
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/network":
+            st = _NET.update_options(body)
+            return self._send_json(200, {"ok": True, "network": st})
+        if path == "/api/gateway":
+            act = str(body.get("action") or "status")
+            if act == "start":
+                save_settings({"gateway_enabled": True})
+                res = opennexus_gateway.start_for_mode()
+                res["impersonate_available"] = bool(opennexus_impersonate.is_available())
+                return self._send_json(200 if res.get("ok") else 400, res)
+            if act == "stop":
+                save_settings({"gateway_enabled": False})
+                res = opennexus_gateway.stop_for_mode()
+                return self._send_json(200, res)
+            if act == "clear_cooldowns":
+                opennexus_gateway.clear_cooldowns()
+                return self._send_json(200, opennexus_gateway.status())
+            return self._send_json(200, opennexus_gateway.status())
+        if path == "/api/settings":
+            updated = save_settings(body)
+            if "start_with_windows" in body:
+                set_windows_autostart(bool(updated["start_with_windows"]), daemon_launch_command())
+            _NET.update_options(body)
+            return self._send_json(200, {"ok": True, "settings": updated})
+        if path == "/api/themes/select":
+            res = opennexus_themes.select(str(body.get("id") or "ascii:galaxy"))
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/themes/custom":
+            res = opennexus_themes.set_custom(body)
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/themes/ascii":
+            res = opennexus_themes.set_ascii_opts(body)
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/themes/prism":
+            res = opennexus_themes.set_prism(body)
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/themes/wallpaper":
+            if body.get("data_url"):
+                res = opennexus_themes.save_wallpaper_data_url(str(body.get("data_url")), str(body.get("name") or "wallpaper.png"))
+            else:
+                res = opennexus_themes.set_wallpaper(body)
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/themes/wallpaper-clear":
+            res = opennexus_themes.clear_wallpaper()
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/plugins/install":
+            try:
+                res = kore_plugins.install_from_repo(
+                    repo=str(body.get("repo") or ""),
+                    branch=str(body.get("branch") or "main"),
+                    meta=body.get("meta") if isinstance(body.get("meta"), dict) else None,
+                )
+                return self._send_json(200, res)
+            except Exception as exc:
+                return self._send_json(400, {"ok": False, "error": str(exc)})
+        if path == "/api/plugins/toggle":
+            res = kore_plugins.set_enabled(str(body.get("id") or ""), bool(body.get("enabled", True)))
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/plugins/uninstall":
+            res = kore_plugins.uninstall(str(body.get("id") or ""))
+            return self._send_json(200, res)
+        if path == "/api/plugins/audit":
+            pid = str(body.get("plugin_id") or body.get("id") or "unknown")[:80]
+            perm = str(body.get("permission") or "")[:40]
+            detail = str(body.get("detail") or "")[:240]
+            append_log(
+                f"plugin permission blocked: plugin={pid} perm={perm} detail={detail}",
+                level="warn",
+            )
+            return self._send_json(200, {"ok": True})
+        if path == "/api/open-url":
+            url = str(body.get("url") or "").strip()
+            if url.startswith(("https://", "http://")):
+                webbrowser.open(url)
+                return self._send_json(200, {"ok": True})
+            return self._send_json(400, {"ok": False, "error": "URL inválida."})
+        if path == "/api/uninstall":
+            if getattr(sys, "frozen", False):
+                target = KORE_DIR / "Kore.exe"
+                exe = str(target if target.is_file() else Path(sys.executable).resolve())
+                spawn_detached([exe, "--uninstall", "--wait"])
+            else:
+                pyw = Path(sys.executable).with_name("pythonw.exe")
+                py = str(pyw if pyw.is_file() else Path(sys.executable))
+                spawn_detached([py, str(Path(__file__).resolve().parent / "kore_setup.py"), "--uninstall", "--wait"])
+            return self._send_json(200, {"ok": True, "message": "Desinstalação agendada: o OpenCode será fechado e restaurado ao original."})
+        return self._send_json(404, {"ok": False, "error": "Rota não encontrada."})
+
+
+def _acquire_daemon_mutex() -> int | None:
+    """Acquire named Win32 mutex Local\\Kore-Daemon. Returns handle or None if already held."""
+    if os.name != "nt":
+        return 1
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+    kernel32.CreateMutexW.restype = ctypes.c_void_p
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.restype = ctypes.c_bool
+    ctypes.set_last_error(0)
+    handle = kernel32.CreateMutexW(None, False, _DAEMON_MUTEX_NAME)
+    err = ctypes.get_last_error()
+    if not handle:
+        return None
+    if err == _ERROR_ALREADY_EXISTS:
+        kernel32.CloseHandle(handle)
+        return None
+    return int(handle)
+
+
+def _release_daemon_mutex(handle: int | None) -> None:
+    if os.name != "nt" or not handle:
+        return
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel32.CloseHandle.restype = ctypes.c_bool
+        kernel32.CloseHandle(ctypes.c_void_p(handle))
+    except Exception:
+        pass
+
+
+def run_daemon() -> int:
+    ensure_dirs()
+    mutex = _acquire_daemon_mutex()
+    if mutex is None:
+        append_log("daemon already running (mutex Local\\Kore-Daemon held); exiting", level="info")
+        return 0
+    server: ThreadingHTTPServer | None = None
+    try:
+        try:
+            ouc_migrate.migrate_legacy_egress_from_settings()
+        except Exception as exc:
+            append_log(f"legacy egress migration error: {exc}", level="warn")
+        try:
+            kore_asar.check_boot_rollback()
+            kore_asar.auto_repatch_on_boot()
+            kore_asar.start_health_watcher()
+        except Exception as exc:
+            append_log(f"asar boot guard error: {exc}", level="warn")
+        _NET.start()
+        try:
+            if load_settings().get("gateway_enabled"):
+                opennexus_gateway.start_for_mode()
+            else:
+                opennexus_gateway.unregister_provider()
+        except Exception as exc:
+            append_log(f"gateway startup sync error: {exc}", level="warn")
+        try:
+            server = ThreadingHTTPServer((DAEMON_HOST, DAEMON_PORT), _KoreHandler)
+        except OSError as exc:
+            append_log(f"daemon already running or port {DAEMON_PORT} busy: {exc}", level="warn")
+            return 0
+        append_log(f"Kore daemon v{VERSION} listening on http://{DAEMON_HOST}:{DAEMON_PORT}")
+        try:
+            server.serve_forever(poll_interval=0.5)
+        except KeyboardInterrupt:
+            pass
+    finally:
+        try:
+            _NET.stop()
+        except Exception:
+            pass
+        try:
+            win_job.terminate_all()
+        except Exception:
+            pass
+        if server is not None:
+            try:
+                server.server_close()
+            except Exception:
+                pass
+        _release_daemon_mutex(mutex)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(run_daemon())

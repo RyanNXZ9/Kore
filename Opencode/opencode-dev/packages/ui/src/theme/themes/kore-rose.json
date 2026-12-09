@@ -1,0 +1,41 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "Kore · Rose Quartz",
+  "id": "kore-rose",
+  "light": {
+    "palette": {
+      "neutral": "#fbf3f8",
+      "ink": "#2a192c",
+      "primary": "#a83c78",
+      "accent": "#7a4ca8",
+      "success": "#2c7a5c",
+      "warning": "#96691e",
+      "error": "#c23b5a",
+      "info": "#466da8",
+      "diffAdd": "#2c7a5c",
+      "diffDelete": "#c23b5a"
+    },
+    "overrides": {
+      "markdown-heading": "#a83c78",
+      "syntax-keyword": "#7a4ca8"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#1a111b",
+      "ink": "#f7e8f3",
+      "primary": "#f2b1d2",
+      "accent": "#d6b5f5",
+      "success": "#acd9c4",
+      "warning": "#e9ce9f",
+      "error": "#ff9eb3",
+      "info": "#abc9ee",
+      "diffAdd": "#acd9c4",
+      "diffDelete": "#ff9eb3"
+    },
+    "overrides": {
+      "markdown-heading": "#f2b1d2",
+      "syntax-keyword": "#d6b5f5"
+    }
+  }
+}

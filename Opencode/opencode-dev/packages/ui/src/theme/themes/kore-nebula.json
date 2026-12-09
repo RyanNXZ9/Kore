@@ -1,0 +1,41 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "Kore · Nebula",
+  "id": "kore-nebula",
+  "light": {
+    "palette": {
+      "neutral": "#f6f2fb",
+      "ink": "#1d172c",
+      "primary": "#7c3aed",
+      "accent": "#c0268d",
+      "success": "#267c5a",
+      "warning": "#9a6c1b",
+      "error": "#c43860",
+      "info": "#5b72d9",
+      "diffAdd": "#267c5a",
+      "diffDelete": "#c43860"
+    },
+    "overrides": {
+      "markdown-heading": "#7c3aed",
+      "syntax-keyword": "#c0268d"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#110f1d",
+      "ink": "#efeafd",
+      "primary": "#c084fc",
+      "accent": "#f472b6",
+      "success": "#8ae0b8",
+      "warning": "#edd18c",
+      "error": "#ff7ea6",
+      "info": "#9cb8ff",
+      "diffAdd": "#8ae0b8",
+      "diffDelete": "#ff7ea6"
+    },
+    "overrides": {
+      "markdown-heading": "#c084fc",
+      "syntax-keyword": "#f472b6"
+    }
+  }
+}

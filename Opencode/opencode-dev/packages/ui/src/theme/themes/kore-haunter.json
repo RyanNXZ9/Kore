@@ -1,0 +1,41 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "Kore · Haunter",
+  "id": "kore-haunter",
+  "light": {
+    "palette": {
+      "neutral": "#f1f4fb",
+      "ink": "#161b33",
+      "primary": "#5848c4",
+      "accent": "#1e807d",
+      "success": "#277a58",
+      "warning": "#92701c",
+      "error": "#c03f70",
+      "info": "#3c68ba",
+      "diffAdd": "#277a58",
+      "diffDelete": "#c03f70"
+    },
+    "overrides": {
+      "markdown-heading": "#5848c4",
+      "syntax-keyword": "#1e807d"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#101325",
+      "ink": "#e9edff",
+      "primary": "#b2a3fa",
+      "accent": "#85ded8",
+      "success": "#a1dfbe",
+      "warning": "#e6d598",
+      "error": "#fc99be",
+      "info": "#a8c9ff",
+      "diffAdd": "#a1dfbe",
+      "diffDelete": "#fc99be"
+    },
+    "overrides": {
+      "markdown-heading": "#b2a3fa",
+      "syntax-keyword": "#85ded8"
+    }
+  }
+}

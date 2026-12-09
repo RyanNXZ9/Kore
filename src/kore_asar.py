@@ -1,0 +1,671 @@
+"""Safe, reversible app.asar injector for Kore inside OpenCode Desktop.
+
+Injects a tiny <script id="kore-loader"> tag into out/renderer/index.html that loads
+the live Kore UI and active plugins from http://127.0.0.1:41990/kore.js.
+Because the payload is served dynamically by the local daemon, plugin installs and
+Kore updates take effect without re-patching app.asar.
+"""
+from __future__ import annotations
+
+import ctypes
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import threading
+import time
+from typing import Any
+
+from kore_common import (
+    BACKUPS_DIR,
+    DAEMON_HOST,
+    DAEMON_PORT,
+    LOGS_DIR,
+    RUN_DIR,
+    append_log,
+    atomic_write_json,
+    daemon_token,
+    find_opencode_asar,
+    find_opencode_desktop,
+    is_opencode_running,
+)
+
+INDEX_PATH = ("out", "renderer", "index.html")
+LOADER_MARKER = "kore-loader"
+BACKUP_ASAR = BACKUPS_DIR / "app.asar.orig"
+BACKUP_META = BACKUPS_DIR / "asar_backup.json"
+PATCH_STATE_FILE = RUN_DIR / "asar_patch.json"
+
+_FUSE_SENTINEL = b"dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX"
+_ASAR_INTEGRITY_FUSE = 4
+_HEALTHY_SECONDS = 15.0
+_AUTO_REPATCHED = False
+_WATCHER_STARTED = False
+_WATCHER_LOCK = threading.Lock()
+_LOADER_TAG_RE = re.compile(
+    r'<script\b[^>]*\bid=["\']' + re.escape(LOADER_MARKER) + r'["\'][^>]*>.*?</script>\s*',
+    re.I | re.S,
+)
+_LEGACY_TAG_RE = re.compile(
+    r'<(script|style)\b[^>]*\bid=["\'](?:opennexus-extras|opennexus-wordmark|opennexus-banner)["\'][^>]*>.*?</\1>\s*',
+    re.I | re.S,
+)
+
+
+def _has_legacy_tags(html: str) -> bool:
+    return bool(_LEGACY_TAG_RE.search(html))
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _exe_file_version(exe_path: Path | None) -> str:
+    """Read Windows PE FileVersion string via GetFileVersionInfoW; empty string on failure."""
+    if os.name != "nt" or not exe_path or not exe_path.is_file():
+        return ""
+    try:
+        version_dll = ctypes.windll.version
+        path_s = str(exe_path)
+        dummy = ctypes.c_uint32(0)
+        size = version_dll.GetFileVersionInfoSizeW(path_s, ctypes.byref(dummy))
+        if not size:
+            return ""
+        buf = ctypes.create_string_buffer(size)
+        if not version_dll.GetFileVersionInfoW(path_s, 0, size, buf):
+            return ""
+        ptr = ctypes.c_void_p()
+        length = ctypes.c_uint(0)
+        if not version_dll.VerQueryValueW(buf, "\\", ctypes.byref(ptr), ctypes.byref(length)):
+            return ""
+        if length.value < 52:
+            return ""
+        # VS_FIXEDFILEINFO: dwSignature(0), dwStrucVersion(4), dwFileVersionMS(8), dwFileVersionLS(12)
+        raw = ctypes.string_at(ptr.value, 16)
+        _, _, ms, ls = struct.unpack("<IIII", raw)
+        ver = f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}"
+        return re.sub(r"[^0-9A-Za-z._-]", "_", ver)
+    except Exception:
+        return ""
+
+
+def _opencode_version_tag(asar_path: Path | None = None) -> str:
+    ver = _exe_file_version(find_opencode_desktop())
+    if ver:
+        return ver
+    if asar_path and asar_path.is_file():
+        return _sha256_file(asar_path)[:12]
+    return "unknown"
+
+
+def _versioned_backup_path(ver_tag: str) -> Path:
+    safe = re.sub(r"[^0-9A-Za-z._-]", "_", ver_tag or "unknown")[:48] or "unknown"
+    return BACKUPS_DIR / safe / "app.asar.orig"
+
+
+def _read_patch_state() -> dict[str, Any]:
+    if not PATCH_STATE_FILE.is_file():
+        return {}
+    try:
+        data = json.loads(PATCH_STATE_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_patch_state(state: dict[str, Any]) -> None:
+    RUN_DIR.mkdir(parents=True, exist_ok=True)
+    atomic_write_json(PATCH_STATE_FILE, state)
+
+
+def asar_integrity_enforced() -> bool:
+    exe = find_opencode_desktop()
+    if not exe or not exe.is_file():
+        return False
+    try:
+        data = exe.read_bytes()
+        idx = data.find(_FUSE_SENTINEL)
+        if idx < 0:
+            return False
+        fuse_off = idx + len(_FUSE_SENTINEL) + 2 + _ASAR_INTEGRITY_FUSE
+        if fuse_off < len(data):
+            return data[fuse_off] == ord("1")
+    except OSError:
+        pass
+    return False
+
+
+def _read_header(fh) -> tuple[dict, int]:
+    fh.seek(0)
+    raw = fh.read(16)
+    if len(raw) < 16:
+        raise ValueError("Arquivo app.asar inválido.")
+    _, header_size, _, json_len = struct.unpack("<IIII", raw)
+    if json_len <= 0 or json_len > 64 * 1024 * 1024:
+        raise ValueError("Cabeçalho app.asar inválido.")
+    header = json.loads(fh.read(json_len).decode("utf-8"))
+    return header, 8 + header_size
+
+
+def _header_bytes(header: dict) -> bytes:
+    js = json.dumps(header, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    pad = (4 - len(js) % 4) % 4
+    payload = 4 + len(js) + pad
+    return struct.pack("<IIII", 4, payload + 4, payload, len(js)) + js + b"\0" * pad
+
+
+def _get_entry(header: dict, parts: tuple[str, ...]) -> dict:
+    node = header
+    for part in parts:
+        node = node["files"][part]
+    return node
+
+
+def _read_index_html(asar_path: Path) -> str:
+    with asar_path.open("rb") as fh:
+        header, data_start = _read_header(fh)
+        entry = _get_entry(header, INDEX_PATH)
+        fh.seek(data_start + int(entry["offset"]))
+        return fh.read(int(entry["size"])).decode("utf-8", "replace")
+
+
+def _loader_tag() -> str:
+    base = f"http://{DAEMON_HOST}:{DAEMON_PORT}"
+    url = f"{base}/kore.js"
+    tok = daemon_token(create=True)
+    # Inject token, wrap window.fetch for daemon calls, and load /kore.js authenticated.
+    js = (
+        "(function(){"
+        "if(window.__koreLoaderStarted)return;window.__koreLoaderStarted=true;"
+        f"var base={json.dumps(base)},u={json.dumps(url)},tok={json.dumps(tok)};"
+        "window.__KORE_TOKEN__=tok;"
+        "var origFetch=window.fetch;"
+        "if(typeof origFetch==='function'&&!origFetch.__koreWrapped){"
+        "var wf=function(input,init){"
+        "try{"
+        "var reqUrl=typeof input==='string'?input:(input&&typeof input.url==='string'?input.url:String(input||''));"
+        "if(reqUrl.indexOf(base)===0){"
+        "var nextInit=Object.assign({},init||{});"
+        "var hdrs=new Headers(nextInit.headers||(input&&input.headers)||undefined);"
+        "hdrs.set('X-Kore-Token',tok);"
+        "nextInit.headers=hdrs;"
+        "return origFetch.call(this,input,nextInit);"
+        "}"
+        "}catch(e){}"
+        "return origFetch.apply(this,arguments);"
+        "};"
+        "wf.__koreWrapped=true;window.fetch=wf;"
+        "}"
+        "function load(n){"
+        "if(window.__koreMounted)return;"
+        "var s=document.createElement('script');"
+        "s.id='kore-runtime-script';s.async=true;"
+        "s.src=u+'?t='+encodeURIComponent(tok)+'&v='+Date.now();"
+        "s.onerror=function(){s.remove();if(n<15)setTimeout(function(){load(n+1);},2000);};"
+        "document.head.appendChild(s);"
+        "}"
+        "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){load(0);});"
+        "else load(0);"
+        "})();"
+    )
+    return f'<script id="{LOADER_MARKER}">{js}</script>'
+
+
+def _inject_html(html: str, enable: bool) -> str:
+    cleaned = _LOADER_TAG_RE.sub("", html)
+    # Remove any legacy OpenNexus tags (even with extra attributes like data-v="...") completely and idempotently
+    cleaned = _LEGACY_TAG_RE.sub("", cleaned)
+    if not enable:
+        return cleaned
+    if "</head>" in cleaned:
+        return cleaned.replace("</head>", _loader_tag() + "\n  </head>", 1)
+    return cleaned + "\n" + _loader_tag()
+
+
+def _rewrite_asar(asar_path: Path, new_html: str) -> None:
+    new_bytes = new_html.encode("utf-8")
+    tmp_path = asar_path.with_suffix(".asar.kore.tmp")
+    with asar_path.open("rb") as src:
+        header, old_data_start = _read_header(src)
+        src.seek(0, os.SEEK_END)
+        old_data_len = src.tell() - old_data_start
+
+        entry = _get_entry(header, INDEX_PATH)
+        entry["offset"] = str(old_data_len)
+        entry["size"] = len(new_bytes)
+        if "integrity" in entry and isinstance(entry["integrity"], dict):
+            h = hashlib.sha256(new_bytes).hexdigest()
+            entry["integrity"]["hash"] = h
+            entry["integrity"]["blocks"] = [h]
+
+        new_header = _header_bytes(header)
+        with tmp_path.open("wb") as dst:
+            dst.write(new_header)
+            src.seek(old_data_start)
+            remaining = old_data_len
+            while remaining > 0:
+                chunk = src.read(min(1024 * 1024, remaining))
+                if not chunk:
+                    break
+                dst.write(chunk)
+                remaining -= len(chunk)
+            dst.write(new_bytes)
+            dst.flush()
+            os.fsync(dst.fileno())
+
+    # Sanity-check rewritten archive before replacing original
+    with tmp_path.open("rb") as verify:
+        vh, vstart = _read_header(verify)
+        ve = _get_entry(vh, INDEX_PATH)
+        verify.seek(vstart + int(ve["offset"]))
+        if verify.read(int(ve["size"])) != new_bytes:
+            tmp_path.unlink(missing_ok=True)
+            raise RuntimeError("Verificação do app.asar falhou.")
+
+    try:
+        os.chmod(asar_path, 0o666)
+    except OSError:
+        pass
+    last_err: OSError | None = None
+    for _ in range(14):
+        try:
+            os.replace(tmp_path, asar_path)
+            last_err = None
+            break
+        except PermissionError as exc:
+            last_err = exc
+            time.sleep(0.35)
+    if last_err is not None:
+        tmp_path.unlink(missing_ok=True)
+        raise last_err
+
+
+def status() -> dict[str, Any]:
+    asar = find_opencode_asar()
+    pstate = _read_patch_state()
+    restored_by_guard = bool(pstate.get("restored_by_guard", False))
+    if not asar:
+        return {
+            "installed": False,
+            "patched": False,
+            "legacy_patch": False,
+            "backup_exists": BACKUP_ASAR.is_file(),
+            "asar_path": "",
+            "integrity_locked": False,
+            "restored_by_guard": restored_by_guard,
+            "auto_repatch": _AUTO_REPATCHED,
+            "opencode_version": "",
+        }
+    patched = False
+    legacy_patch = False
+    try:
+        html = _read_index_html(asar)
+        patched = bool(_LOADER_TAG_RE.search(html))
+        legacy_patch = _has_legacy_tags(html)
+    except Exception:
+        patched = False
+        legacy_patch = False
+    ver_tag = _opencode_version_tag(asar)
+    vbackup = _versioned_backup_path(ver_tag)
+    return {
+        "installed": True,
+        "patched": patched,
+        "legacy_patch": legacy_patch,
+        "backup_exists": vbackup.is_file() or BACKUP_ASAR.is_file(),
+        "asar_path": str(asar),
+        "integrity_locked": asar_integrity_enforced(),
+        "restored_by_guard": restored_by_guard,
+        "auto_repatch": _AUTO_REPATCHED,
+        "opencode_version": ver_tag,
+    }
+
+
+def apply_patch() -> tuple[bool, str, bool]:
+    """Patch app.asar with kore-loader and strip legacy OpenNexus blocks.
+
+    Returns (ok, message, wrote) where wrote is True only when app.asar was actually rewritten.
+    """
+    asar = find_opencode_asar()
+    if not asar:
+        return False, "OpenCode Desktop não encontrado neste computador.", False
+    if asar_integrity_enforced():
+        return False, "Esta build do OpenCode exige integridade assinada do app.asar.", False
+    if is_opencode_running():
+        return False, "Feche o OpenCode Desktop antes de aplicar o Kore.", False
+
+    BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
+    ver_tag = _opencode_version_tag(asar)
+    vbackup = _versioned_backup_path(ver_tag)
+    html = _read_index_html(asar)
+    if not _LOADER_TAG_RE.search(html):
+        vbackup.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(asar, vbackup)
+        shutil.copy2(asar, BACKUP_ASAR)
+        atomic_write_json(BACKUP_META, {
+            "asar_path": str(asar),
+            "opencode_version": ver_tag,
+            "versioned_backup": str(vbackup),
+            "sha256": _sha256_file(asar),
+            "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "size": asar.stat().st_size,
+        })
+
+    new_html = _inject_html(html, enable=True)
+    if new_html == html:
+        return True, "Kore já está integrado ao OpenCode Desktop.", False
+
+    try:
+        _rewrite_asar(asar, new_html)
+        patched_sha = _sha256_file(asar)
+        _write_patch_state({
+            "path": str(asar),
+            "opencode_version": ver_tag,
+            "sha256": patched_sha,
+            "applied_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "launches": 0,
+            "app_started": False,
+            "restored_by_guard": False,
+        })
+        append_log(f"patched OpenCode app.asar ({ver_tag}) at {asar}")
+        return True, "Kore integrado ao OpenCode Desktop com sucesso.", True
+    except Exception as exc:
+        src_bak = vbackup if vbackup.is_file() else BACKUP_ASAR
+        if src_bak.is_file():
+            try:
+                shutil.copy2(src_bak, asar)
+            except OSError:
+                pass
+        append_log(f"app.asar patch failed: {exc}", level="error")
+        return False, f"Falha ao integrar no OpenCode: {exc}", False
+
+
+def _best_backup_for(asar: Path, ver_tag: str | None = None) -> Path | None:
+    v = ver_tag or _opencode_version_tag(asar)
+    vb = _versioned_backup_path(v)
+    if vb.is_file():
+        return vb
+    if BACKUP_ASAR.is_file():
+        return BACKUP_ASAR
+    return None
+
+
+def check_boot_rollback() -> dict[str, Any]:
+    """Track unconfirmed patch launches; rollback to backup after 2 failed boots."""
+    state = _read_patch_state()
+    if not state or state.get("app_started") or state.get("restored_by_guard"):
+        return {"action": "none", "state": state}
+
+    asar = Path(str(state.get("path") or "")) if state.get("path") else find_opencode_asar()
+    if not asar or not asar.is_file():
+        return {"action": "none", "state": state}
+
+    expected_sha = str(state.get("sha256") or "")
+    current_sha = _sha256_file(asar)
+    if expected_sha and current_sha != expected_sha:
+        # app.asar changed externally (e.g. OpenCode update); do not rollback the new build.
+        return {"action": "external_change", "state": state}
+
+    launches = int(state.get("launches", 0)) + 1
+    state["launches"] = launches
+    if launches >= 2:
+        if is_opencode_running():
+            _write_patch_state(state)
+            return {"action": "deferred_running", "state": state}
+        bak = _best_backup_for(asar, str(state.get("opencode_version") or ""))
+        if bak and bak.is_file():
+            try:
+                shutil.copy2(bak, asar)
+                state["restored_by_guard"] = True
+                state["restored_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+                _write_patch_state(state)
+                append_log(
+                    f"auto-rollback triggered after {launches} unconfirmed launches; restored {bak} -> {asar}",
+                    level="warn",
+                )
+                return {"action": "rolled_back", "state": state}
+            except Exception as exc:
+                append_log(f"auto-rollback failed: {exc}", level="error")
+        _write_patch_state(state)
+        return {"action": "rollback_failed", "state": state}
+
+    _write_patch_state(state)
+    append_log(f"unconfirmed asar patch boot count={launches}", level="info")
+    return {"action": "incremented", "state": state}
+
+
+def start_health_watcher(healthy_seconds: float = _HEALTHY_SECONDS) -> None:
+    """Mark asar_patch.json app_started=True once OpenCode stays alive continuously for healthy_seconds."""
+    global _WATCHER_STARTED
+    with _WATCHER_LOCK:
+        if _WATCHER_STARTED:
+            return
+        _WATCHER_STARTED = True
+
+    def _loop() -> None:
+        alive_since: float | None = None
+        while True:
+            try:
+                state = _read_patch_state()
+                if state and not state.get("app_started") and not state.get("restored_by_guard"):
+                    if is_opencode_running():
+                        now = time.monotonic()
+                        if alive_since is None:
+                            alive_since = now
+                        elif (now - alive_since) >= healthy_seconds:
+                            state["app_started"] = True
+                            state["confirmed_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+                            _write_patch_state(state)
+                            append_log(
+                                f"OpenCode remained alive for {int(healthy_seconds)}s; patch confirmed healthy",
+                                level="info",
+                            )
+                            alive_since = None
+                    else:
+                        alive_since = None
+                else:
+                    alive_since = None
+            except Exception as exc:
+                append_log(f"health watcher error: {exc}", level="debug")
+            time.sleep(1.0)
+
+    threading.Thread(target=_loop, name="kore-asar-health", daemon=True).start()
+
+
+def auto_repatch_on_boot() -> tuple[bool, str]:
+    """Re-apply Kore loader automatically when OpenCode updates and replaces app.asar."""
+    global _AUTO_REPATCHED
+    st = status()
+    if not st["installed"]:
+        return False, "OpenCode não encontrado."
+    if st["patched"] and not st["legacy_patch"]:
+        return False, "Já integrado."
+    if st["integrity_locked"]:
+        append_log("auto-repatch skipped: OpenCode build enforces asar integrity fuse", level="warn")
+        return False, "Build exige integridade assinada do app.asar."
+    if st["restored_by_guard"]:
+        append_log("auto-repatch skipped: previous patch was rolled back by guard", level="warn")
+        return False, "Patch anterior foi revertido pelo guard."
+    if is_opencode_running():
+        return False, "OpenCode em execução."
+    ok, msg, wrote = apply_patch()
+    if ok and wrote:
+        _AUTO_REPATCHED = True
+        append_log(f"auto-repatched OpenCode app.asar ({st['opencode_version']})", level="info")
+        return True, msg
+    return False, msg
+
+
+def _walk_asar_entries(node: dict, data_start: int, total_size: int) -> int:
+    """Verify every file entry in an asar header points inside the file bounds."""
+    count = 0
+    for item in (node.get("files") or {}).values():
+        if not isinstance(item, dict):
+            continue
+        if "files" in item:
+            count += _walk_asar_entries(item, data_start, total_size)
+        elif "offset" in item and "size" in item and not item.get("unpacked"):
+            off = int(item["offset"])
+            sz = int(item["size"])
+            if off < 0 or sz < 0 or (data_start + off + sz) > total_size:
+                raise ValueError(f"Entrada fora dos limites: offset={off}, size={sz}")
+            count += 1
+    return count
+
+
+def _selftest_mark(phase: str, detail: str = "") -> None:
+    """Append phase marker to %LOCALAPPDATA%\\Kore\\logs\\selftest.log."""
+    try:
+        log_path = LOGS_DIR / "selftest.log"
+        suffix = f" {detail}" if detail else ""
+        append_log(f"phase={phase}{suffix}", path=log_path, level="info")
+    except Exception:
+        pass
+
+
+def run_selftest() -> dict[str, Any]:
+    """Run non-destructive 5-step injection & auth selftest without touching the real app.asar."""
+    import tempfile
+    import urllib.error
+    import urllib.request
+
+    results: list[dict[str, Any]] = []
+    exit_code = 0
+    _selftest_mark("start", f"pid={os.getpid()}")
+
+    def record(code: int, name: str, ok: bool, detail: str) -> None:
+        nonlocal exit_code
+        results.append({"code": code, "name": name, "ok": ok, "detail": detail})
+        if not ok and exit_code == 0:
+            exit_code = code
+
+    # 1. Discover OpenCode Desktop exe + app.asar
+    _selftest_mark("discover")
+    exe = find_opencode_desktop()
+    asar = find_opencode_asar()
+    if exe and asar:
+        record(11, "discover_opencode", True, f"exe={exe} asar={asar}")
+    else:
+        record(11, "discover_opencode", False, f"OpenCode Desktop/app.asar não encontrado (exe={exe})")
+        _selftest_mark("done", f"exit_code={exit_code}")
+        return {"ok": False, "exit_code": exit_code, "items": results}
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix="kore-selftest-"))
+    tmp_asar = tmp_dir / "app.asar"
+    try:
+        shutil.copy2(asar, tmp_asar)
+
+        # 2. Inject kore-loader on temporary copy and verify reread HTML hash
+        _selftest_mark("inject")
+        try:
+            orig_html = _read_index_html(tmp_asar)
+            injected_html = _inject_html(orig_html, enable=True)
+            expected_hash = hashlib.sha256(injected_html.encode("utf-8")).hexdigest()
+            _rewrite_asar(tmp_asar, injected_html)
+            reread_html = _read_index_html(tmp_asar)
+            reread_hash = hashlib.sha256(reread_html.encode("utf-8")).hexdigest()
+            ok2 = (f'id="{LOADER_MARKER}"' in reread_html) and (reread_hash == expected_hash)
+            record(12, "inject_copy_and_hash", ok2, f"sha256={reread_hash[:16]} marker={LOADER_MARKER in reread_html}")
+        except Exception as exc:
+            record(12, "inject_copy_and_hash", False, str(exc))
+
+        # 3. Validate all header entries & byte-for-byte index.html
+        try:
+            total_sz = tmp_asar.stat().st_size
+            with tmp_asar.open("rb") as fh:
+                hdr, data_start = _read_header(fh)
+                entry_count = _walk_asar_entries(hdr, data_start, total_sz)
+                idx_entry = _get_entry(hdr, INDEX_PATH)
+                fh.seek(data_start + int(idx_entry["offset"]))
+                raw_idx = fh.read(int(idx_entry["size"]))
+            ok3 = raw_idx == injected_html.encode("utf-8") and entry_count > 0
+            record(13, "header_integrity", ok3, f"entries={entry_count} index_bytes={len(raw_idx)}")
+        except Exception as exc:
+            record(13, "header_integrity", False, str(exc))
+
+        # 4. Restore (enable=False) on temporary copy and verify marker removed
+        _selftest_mark("restore")
+        try:
+            cur_html = _read_index_html(tmp_asar)
+            restored_html = _inject_html(cur_html, enable=False)
+            _rewrite_asar(tmp_asar, restored_html)
+            after_restore = _read_index_html(tmp_asar)
+            ok4 = f'id="{LOADER_MARKER}"' not in after_restore
+            record(14, "restore_copy", ok4, f"marker_removed={ok4}")
+        except Exception as exc:
+            record(14, "restore_copy", False, str(exc))
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    # 5. Verify daemon_token() + /health auth (200 with token, 403 without)
+    _selftest_mark("auth")
+    try:
+        tok = daemon_token(create=True)
+        if not tok:
+            raise RuntimeError("daemon_token vazio")
+        base_url = f"http://{DAEMON_HOST}:{DAEMON_PORT}"
+        ephemeral = None
+        try:
+            urllib.request.urlopen(f"{base_url}/health", timeout=1.0)
+        except urllib.error.HTTPError:
+            pass  # Daemon is running and responded (e.g. 403)
+        except Exception:
+            # Daemon not running on 41990: spin up an ephemeral in-process handler to verify auth logic
+            from http.server import ThreadingHTTPServer
+            from kore_daemon import _KoreHandler
+            ephemeral = ThreadingHTTPServer((DAEMON_HOST, 0), _KoreHandler)
+            base_url = f"http://{DAEMON_HOST}:{ephemeral.server_port}"
+            threading.Thread(target=ephemeral.serve_forever, daemon=True).start()
+
+        try:
+            no_tok_code = 0
+            try:
+                with urllib.request.urlopen(f"{base_url}/health", timeout=3.0) as r:
+                    no_tok_code = r.status
+            except urllib.error.HTTPError as e:
+                no_tok_code = e.code
+
+            req_ok = urllib.request.Request(f"{base_url}/health", headers={"X-Kore-Token": tok})
+            with urllib.request.urlopen(req_ok, timeout=3.0) as r:
+                ok_code = r.status
+
+            ok5 = (no_tok_code == 403) and (ok_code == 200)
+            record(15, "daemon_auth", ok5, f"no_token={no_tok_code} with_token={ok_code}")
+        finally:
+            if ephemeral is not None:
+                ephemeral.shutdown()
+                ephemeral.server_close()
+    except Exception as exc:
+        record(15, "daemon_auth", False, str(exc))
+
+    _selftest_mark("done", f"exit_code={exit_code}")
+    return {"ok": exit_code == 0, "exit_code": exit_code, "items": results}
+
+
+def restore_original() -> tuple[bool, str]:
+    asar = find_opencode_asar()
+    if not asar:
+        return True, "OpenCode Desktop não está instalado."
+    if is_opencode_running():
+        return False, "Feche o OpenCode Desktop antes de restaurar o original."
+    bak = _best_backup_for(asar)
+    if bak and bak.is_file():
+        shutil.copy2(bak, asar)
+        PATCH_STATE_FILE.unlink(missing_ok=True)
+        append_log(f"restored app.asar from backup {bak}")
+        return True, "OpenCode Desktop restaurado a partir do backup original."
+    try:
+        html = _read_index_html(asar)
+        cleaned = _inject_html(html, enable=False)
+        if cleaned != html:
+            _rewrite_asar(asar, cleaned)
+        PATCH_STATE_FILE.unlink(missing_ok=True)
+        return True, "Hook do Kore removido do OpenCode Desktop."
+    except Exception as exc:
+        return False, f"Não foi possível restaurar o app.asar: {exc}"
