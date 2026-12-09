@@ -294,9 +294,23 @@ class _KoreHandler(BaseHTTPRequestHandler):
 
 
 def _acquire_daemon_mutex() -> int | None:
-    """Acquire named Win32 mutex Local\\Kore-Daemon. Returns handle or None if already held."""
+    """Single-instance guard: Win32 mutex on Windows, exclusive flock on Linux.
+
+    Returns a handle (Windows handle int or lock file fd) if newly owned, else None.
+    """
     if os.name != "nt":
-        return 1
+        import fcntl
+        lock_path = KORE_DIR / "run" / "daemon.lock"
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(lock_path), os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(fd)
+            return None
+        os.ftruncate(fd, 0)
+        os.write(fd, str(os.getpid()).encode())
+        return fd
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
     kernel32.CreateMutexW.restype = ctypes.c_void_p
@@ -314,7 +328,13 @@ def _acquire_daemon_mutex() -> int | None:
 
 
 def _release_daemon_mutex(handle: int | None) -> None:
-    if os.name != "nt" or not handle:
+    if handle is None:
+        return
+    if os.name != "nt":
+        try:
+            os.close(handle)
+        except OSError:
+            pass
         return
     try:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)

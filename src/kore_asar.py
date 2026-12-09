@@ -32,6 +32,7 @@ from kore_common import (
     find_opencode_desktop,
     is_opencode_running,
 )
+from ouc_common import SHADOW_ASAR, SHADOW_DESKTOP_LAUNCHER
 
 INDEX_PATH = ("out", "renderer", "index.html")
 LOADER_MARKER = "kore-loader"
@@ -57,6 +58,118 @@ _LEGACY_TAG_RE = re.compile(
 
 def _has_legacy_tags(html: str) -> bool:
     return bool(_LEGACY_TAG_RE.search(html))
+
+
+_ELECTRON_RE = re.compile(rb"/nix/store/[a-z0-9.\-]+-electron[^'\"\\\s]*/bin/electron")
+_NIX_BIN_RE = re.compile(rb"/nix/store/[a-z0-9.\-]+[a-zA-Z0-9._/+\-]*")
+
+
+def _electron_bin(desktop_exe: Path | None) -> Path | None:
+    """Discover the electron/runtime binary behind a nix-style launcher wrapper.
+
+    Wrappers either exec an external electron (makeCWrapper '<electron>') or the
+    package's own electron runtime (e.g. libexec/opencode2-desktop/ai.opencode).
+    """
+    if desktop_exe is not None:
+        try:
+            data = Path(desktop_exe).read_bytes()
+        except OSError:
+            data = b""
+        m = _ELECTRON_RE.search(data)
+        if m:
+            p = Path(m.group(0).decode("ascii", "ignore"))
+            if p.is_file():
+                return p
+        # Fall back to any store binary in the same package that has resources/ beside it.
+        asar = find_opencode_asar(skip_shadow=True)
+        for m in _NIX_BIN_RE.finditer(data):
+            p = Path(m.group(0).decode("ascii", "ignore"))
+            if p.is_file() and os.access(p, os.X_OK) and (p.parent / "resources" / "app.asar").is_file():
+                if asar is None or str(asar).startswith(str(p.parent)):
+                    return p
+    found = shutil.which("electron")
+    return Path(found) if found else None
+
+
+def _asar_writable(p: Path) -> bool:
+    try:
+        with p.open("r+b"):
+            return True
+    except OSError:
+        return False
+
+
+def _remove_shadow() -> None:
+    try:
+        SHADOW_DESKTOP_LAUNCHER.unlink(missing_ok=True)
+        if SHADOW_ASAR.parent.is_dir():
+            shutil.rmtree(SHADOW_ASAR.parent)
+    except OSError:
+        pass
+
+
+def _shim_launcher() -> Path | None:
+    """Launcher 'opencode-desktop-kore' do flake nix (shim Electron), se no PATH.
+
+    Diferente do shadow launcher (~/.local/share/Kore/bin, cópia patcheada):
+    o shim não modifica o app.asar — injeta o loader em runtime.
+    """
+    try:
+        found = shutil.which("opencode-desktop-kore")
+    except Exception:
+        return None
+    if not found:
+        return None
+    p = Path(found)
+    try:
+        if p.resolve() == SHADOW_DESKTOP_LAUNCHER.resolve():
+            return None
+    except OSError:
+        if str(p) == str(SHADOW_DESKTOP_LAUNCHER):
+            return None
+    return p
+
+
+def integration_mode() -> str:
+    """Como o Kore se integra ao OpenCode Desktop nesta máquina."""
+    if os.name == "nt":
+        return "patch"
+    if _shim_launcher():
+        return "shim"
+    return "patch"
+
+
+def _ensure_shadow(original_asar: Path, desktop_exe: Path | None) -> tuple[Path | None, str]:
+    """Create (or rebuild) a writable shadow copy of app.asar plus a launcher for it.
+
+    Needed when the installed app.asar is read-only (nix store, system dirs):
+    the Kore loader tag embeds the per-machine daemon token, so the patched
+    asar must be produced at runtime on the user's machine.
+    """
+    electron = _electron_bin(desktop_exe)
+    if not electron:
+        return None, "Não encontrei o binário do Electron para criar a cópia integrada do OpenCode."
+    try:
+        SHADOW_ASAR.parent.mkdir(parents=True, exist_ok=True)
+        unpacked = original_asar.parent / "app.asar.unpacked"
+        link = SHADOW_ASAR.parent / "app.asar.unpacked"
+        if link.is_symlink() or link.is_file():
+            link.unlink()
+        elif link.is_dir():
+            shutil.rmtree(link)
+        if unpacked.is_dir():
+            os.symlink(unpacked, link)
+        shutil.copy2(original_asar, SHADOW_ASAR)
+        os.chmod(SHADOW_ASAR, 0o644)
+        SHADOW_DESKTOP_LAUNCHER.parent.mkdir(parents=True, exist_ok=True)
+        SHADOW_DESKTOP_LAUNCHER.write_text(
+            "#!/usr/bin/env bash\nexec '" + str(electron) + "' '" + str(SHADOW_ASAR) + "' \"$@\"\n",
+            encoding="utf-8",
+        )
+        os.chmod(SHADOW_DESKTOP_LAUNCHER, 0o755)
+    except OSError as exc:
+        return None, f"Falha ao criar a cópia integrada do OpenCode: {exc}"
+    return SHADOW_ASAR, ""
 
 
 def _sha256_file(path: Path) -> str:
@@ -288,6 +401,24 @@ def _rewrite_asar(asar_path: Path, new_html: str) -> None:
 
 
 def status() -> dict[str, Any]:
+    mode = integration_mode()
+    shim = _shim_launcher() if mode == "shim" else None
+    if shim is not None:
+        pstate = _read_patch_state()
+        return {
+            "installed": True,
+            "patched": True,
+            "legacy_patch": False,
+            "backup_exists": BACKUP_ASAR.is_file(),
+            "asar_path": "",
+            "shim_launcher": str(shim),
+            "shadow_leftover": SHADOW_ASAR.is_file() or SHADOW_DESKTOP_LAUNCHER.is_file(),
+            "integrity_locked": False,
+            "restored_by_guard": bool(pstate.get("restored_by_guard", False)),
+            "auto_repatch": _AUTO_REPATCHED,
+            "opencode_version": "",
+            "mode": mode,
+        }
     asar = find_opencode_asar()
     pstate = _read_patch_state()
     restored_by_guard = bool(pstate.get("restored_by_guard", False))
@@ -302,6 +433,7 @@ def status() -> dict[str, Any]:
             "restored_by_guard": restored_by_guard,
             "auto_repatch": _AUTO_REPATCHED,
             "opencode_version": "",
+            "mode": mode,
         }
     patched = False
     legacy_patch = False
@@ -324,6 +456,7 @@ def status() -> dict[str, Any]:
         "restored_by_guard": restored_by_guard,
         "auto_repatch": _AUTO_REPATCHED,
         "opencode_version": ver_tag,
+        "mode": mode,
     }
 
 
@@ -331,14 +464,51 @@ def apply_patch() -> tuple[bool, str, bool]:
     """Patch app.asar with kore-loader and strip legacy OpenNexus blocks.
 
     Returns (ok, message, wrote) where wrote is True only when app.asar was actually rewritten.
+    On read-only installs (nix store, system dirs) a writable shadow copy under
+    the Kore data dir is patched instead, with its own launcher.
     """
-    asar = find_opencode_asar()
-    if not asar:
+    original = find_opencode_asar(skip_shadow=True)
+    if not original:
+        if _shim_launcher():
+            return True, "Kore integrado via launcher Kore (opencode-desktop-kore).", False
         return False, "OpenCode Desktop não encontrado neste computador.", False
+    if os.name != "nt" and _shim_launcher():
+        # Modo shim: o launcher do Kore injeta a UI em runtime, sem modificar o asar.
+        if SHADOW_ASAR.is_file() or SHADOW_DESKTOP_LAUNCHER.is_file():
+            if not is_opencode_running():
+                _remove_shadow()
+                append_log("removed stale shadow app.asar (shim launcher in use)")
+        return True, "Kore integrado via launcher Kore (opencode-desktop-kore); o app.asar original não é modificado.", False
     if asar_integrity_enforced():
         return False, "Esta build do OpenCode exige integridade assinada do app.asar.", False
     if is_opencode_running():
         return False, "Feche o OpenCode Desktop antes de aplicar o Kore.", False
+
+    pstate = _read_patch_state()
+    asar = original
+    orig_sha: str | None = None
+    if os.name != "nt":
+        if _asar_writable(original):
+            # Writable install: patch in place and drop any now-stale shadow copy.
+            if SHADOW_ASAR.is_file() or SHADOW_DESKTOP_LAUNCHER.is_file():
+                _remove_shadow()
+        else:
+            orig_sha = _sha256_file(original)
+            up_to_date = (
+                SHADOW_ASAR.is_file()
+                and SHADOW_DESKTOP_LAUNCHER.is_file()
+                and pstate.get("path") == str(SHADOW_ASAR)
+                and pstate.get("source_sha256") == orig_sha
+            )
+            if not up_to_date:
+                exe = find_opencode_desktop(skip_shadow=True)
+                shadow, err = _ensure_shadow(original, Path(exe) if exe else None)
+                if err or not shadow:
+                    return False, err or "Falha ao criar a cópia integrada do OpenCode.", False
+                append_log(f"created shadow app.asar from {original}")
+                # A freshly copied asar is unpatched; reset stale launch tracking.
+                pstate = {}
+            asar = SHADOW_ASAR
 
     BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
     ver_tag = _opencode_version_tag(asar)
@@ -364,7 +534,7 @@ def apply_patch() -> tuple[bool, str, bool]:
     try:
         _rewrite_asar(asar, new_html)
         patched_sha = _sha256_file(asar)
-        _write_patch_state({
+        state = {
             "path": str(asar),
             "opencode_version": ver_tag,
             "sha256": patched_sha,
@@ -372,7 +542,11 @@ def apply_patch() -> tuple[bool, str, bool]:
             "launches": 0,
             "app_started": False,
             "restored_by_guard": False,
-        })
+        }
+        if orig_sha is not None:
+            state["source_path"] = str(original)
+            state["source_sha256"] = orig_sha
+        _write_patch_state(state)
         append_log(f"patched OpenCode app.asar ({ver_tag}) at {asar}")
         return True, "Kore integrado ao OpenCode Desktop com sucesso.", True
     except Exception as exc:
@@ -649,6 +823,22 @@ def run_selftest() -> dict[str, Any]:
 
 
 def restore_original() -> tuple[bool, str]:
+    if os.name != "nt" and _shim_launcher():
+        # Modo shim: nada foi modificado no OpenCode; remover o pacote Kore (nix)
+        # já devolve o app original. Limpa sobras do antigo modo shadow.
+        if not is_opencode_running() and (SHADOW_ASAR.is_file() or SHADOW_DESKTOP_LAUNCHER.is_file()):
+            _remove_shadow()
+        PATCH_STATE_FILE.unlink(missing_ok=True)
+        append_log("shim mode: nothing to restore in OpenCode")
+        return True, "Integração via launcher Kore — o app.asar original nunca foi modificado; nada a restaurar."
+    if os.name != "nt" and (SHADOW_ASAR.is_file() or SHADOW_DESKTOP_LAUNCHER.is_file()):
+        # Shadow-copy mode: deleting the shadow restores the pristine read-only install.
+        if is_opencode_running():
+            return False, "Feche o OpenCode Desktop antes de restaurar o original."
+        _remove_shadow()
+        PATCH_STATE_FILE.unlink(missing_ok=True)
+        append_log("removed Kore shadow desktop copy")
+        return True, "Cópia integrada removida; o OpenCode Desktop original volta a ser usado."
     asar = find_opencode_asar()
     if not asar:
         return True, "OpenCode Desktop não está instalado."

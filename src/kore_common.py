@@ -15,7 +15,7 @@ import time
 from typing import Any
 
 APP_NAME = "Kore"
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 
 DAEMON_HOST = "127.0.0.1"
 DAEMON_PORT = int(os.environ.get("KORE_DAEMON_PORT") or 41990)
@@ -28,8 +28,13 @@ REGISTRY_URLS: tuple[str, ...] = (
 OPENCODE_DOWNLOAD_URL = "https://opencode.ai/download"
 WARP_DOWNLOAD_URL = "https://1.1.1.1/"
 
-LOCAL_APPDATA = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-APPDATA = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+# State root: %LOCALAPPDATA%\Kore on Windows, ~/.local/share/Kore on Linux (XDG).
+if os.name == "nt":
+    LOCAL_APPDATA = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    APPDATA = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+else:
+    LOCAL_APPDATA = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share"))
+    APPDATA = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
 
 KORE_DIR = LOCAL_APPDATA / "Kore"
 LOGS_DIR = KORE_DIR / "logs"
@@ -173,10 +178,10 @@ def is_port_open(host: str, port: int, timeout: float = 0.35) -> bool:
         return False
 
 
-def find_opencode_desktop() -> Path | None:
+def find_opencode_desktop(skip_shadow: bool = False) -> Path | None:
     try:
         import ouc_common
-        found = ouc_common.find_opencode_desktop()
+        found = ouc_common.find_opencode_desktop(skip_shadow=skip_shadow)
         if found:
             p = Path(found)
             if p.is_file():
@@ -196,12 +201,42 @@ def find_opencode_desktop() -> Path | None:
     return None
 
 
-def find_opencode_asar() -> Path | None:
-    exe = find_opencode_desktop()
+def find_opencode_asar(skip_shadow: bool = False) -> Path | None:
+    # 0. Explicit override (used by tests and the nix build).
+    env_asar = os.environ.get("KORE_ASAR_PATH", "").strip()
+    if env_asar:
+        p = Path(env_asar)
+        if p.is_file():
+            return p
+    exe = find_opencode_desktop(skip_shadow=skip_shadow)
     if not exe:
         return None
+    # 1. Kore's shadow copy (patched app.asar for read-only nix installs) wins when present.
+    if not skip_shadow:
+        shadow = KORE_DIR / "desktop" / "resources" / "app.asar"
+        if shadow.is_file():
+            return shadow
     asar = exe.parent / "resources" / "app.asar"
-    return asar if asar.is_file() else None
+    if asar.is_file():
+        return asar
+    # 2. nix/flox layout: launcher in bin/, resources in opt/<app>/resources.
+    try:
+        root = Path(os.path.realpath(exe)).parent.parent
+        for cand in (
+            root / "opt" / "opencode-desktop" / "resources" / "app.asar",
+            root / "libexec" / "opencode-desktop" / "resources" / "app.asar",
+            root / "libexec" / "opencode2-desktop" / "resources" / "app.asar",
+            root / "lib" / "opencode-desktop" / "resources" / "app.asar",
+            root / "resources" / "app.asar",
+        ):
+            if cand.is_file():
+                return cand
+        for cand in sorted(root.glob("opt/*/resources/app.asar")) + \
+                    sorted(root.glob("libexec/*/resources/app.asar")):
+            return cand
+    except OSError:
+        pass
+    return None
 
 
 def find_opencode_cli() -> str | None:
@@ -245,12 +280,36 @@ def find_warp_cli() -> str | None:
     return None
 
 
+def _opencode_process_names() -> tuple[str, ...]:
+    if os.name == "nt":
+        return ("opencode.exe", "opencode desktop.exe")
+    # Linux: the Electron desktop binary may be 'ai.opencode' (deb/rpm, nix libexec)
+    # or 'opencode' (AppImage); 'opencode-desktop'/'opencode2-desktop' are the launchers.
+    return ("opencode", "opencode-desktop", "opencode2-desktop", "ai.opencode")
+
+
+def _is_opencode_cmdline(parts: list[str] | tuple[str, ...]) -> bool:
+    """True when a process command line looks like the OpenCode Desktop runtime.
+
+    Electron launches as 'electron <app.asar>': the process name alone doesn't
+    mention OpenCode, so the command line is checked for an app.asar belonging
+    to OpenCode or to Kore's shadow copy.
+    """
+    low = " ".join(parts).casefold()
+    if "app.asar" not in low:
+        return False
+    return "kore" in low or "opencode" in low
+
+
 def is_opencode_running() -> bool:
     try:
         import psutil
-        for proc in psutil.process_iter(["name"]):
+        wanted = _opencode_process_names()
+        for proc in psutil.process_iter(["name", "cmdline"]):
             name = (proc.info.get("name") or "").casefold()
-            if name in ("opencode.exe", "opencode desktop.exe"):
+            if name in wanted:
+                return True
+            if _is_opencode_cmdline(proc.info.get("cmdline") or []):
                 return True
     except Exception:
         pass
@@ -262,11 +321,13 @@ def stop_opencode_desktop(timeout: float = 6.0) -> bool:
         import psutil
         oc_exe = find_opencode_desktop()
         oc_dir = str(oc_exe.parent.resolve()).casefold() if oc_exe else ""
+        wanted = _opencode_process_names() + ("opencode-cli",)
         procs = []
-        for proc in psutil.process_iter(["name", "pid", "exe"]):
+        for proc in psutil.process_iter(["name", "pid", "exe", "cmdline"]):
             name = (proc.info.get("name") or "").casefold()
             exe = (proc.info.get("exe") or "").casefold()
-            if name in ("opencode.exe", "opencode desktop.exe", "opencode-cli.exe") or (oc_dir and exe.startswith(oc_dir)):
+            if name in wanted or (oc_dir and exe.startswith(oc_dir)) or \
+                    _is_opencode_cmdline(proc.info.get("cmdline") or []):
                 procs.append(proc)
         for p in procs:
             try:
@@ -287,7 +348,46 @@ def stop_opencode_desktop(timeout: float = 6.0) -> bool:
         return False
 
 
-def set_windows_autostart(enable: bool, target_cmd: str) -> tuple[bool, str]:
+def _autostart_desktop_path() -> Path:
+    base = Path(os.environ["XDG_CONFIG_HOME"]) if os.environ.get("XDG_CONFIG_HOME") else (Path.home() / ".config")
+    return base / "autostart" / "kore.desktop"
+
+
+def _linux_autostart(enable: bool, target_cmd: str) -> tuple[bool, str]:
+    desktop = _autostart_desktop_path()
+    try:
+        if not enable:
+            desktop.unlink(missing_ok=True)
+            return True, "Autostart atualizado."
+        desktop.parent.mkdir(parents=True, exist_ok=True)
+        desktop.write_text(
+            "[Desktop Entry]\n"
+            "Type=Application\n"
+            "Version=1.0\n"
+            f"Name={APP_NAME}\n"
+            "Comment=Kore background daemon\n"
+            f"Exec={target_cmd}\n"
+            "Terminal=false\n"
+            "X-GNOME-Autostart-enabled=true\n",
+            encoding="utf-8",
+        )
+        return True, "Autostart atualizado."
+    except OSError as exc:
+        return False, str(exc)
+
+
+def set_autostart(enable: bool, target_cmd: str) -> tuple[bool, str]:
+    """Start the daemon on login: HKCU Run key on Windows, XDG autostart on Linux."""
+    if os.name == "nt":
+        return _windows_autostart(enable, target_cmd)
+    return _linux_autostart(enable, target_cmd)
+
+
+# Kept for compatibility with existing callers (and the Windows registry path).
+set_windows_autostart = set_autostart
+
+
+def _windows_autostart(enable: bool, target_cmd: str) -> tuple[bool, str]:
     if os.name != "nt":
         return False, "Autostart disponível apenas no Windows."
     try:
@@ -317,13 +417,26 @@ def daemon_launch_command() -> str:
     return f'"{py}" "{script}" --daemon'
 
 
-def spawn_detached(args: list[str]) -> subprocess.Popen:
-    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    return subprocess.Popen(
-        args,
+def spawn_detached(args: list[str], pdeathsig: bool = False) -> subprocess.Popen:
+    kwargs: dict = dict(
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         stdin=subprocess.DEVNULL,
-        creationflags=flags,
         close_fds=True,
     )
+    if os.name == "nt":
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        kwargs["creationflags"] = flags
+    else:
+        kwargs["start_new_session"] = True
+        # Only for workers that must die with the daemon (like the Windows Job Object).
+        # Generic detached spawns (the daemon itself, OpenCode) must outlive the parent.
+        if pdeathsig:
+            try:
+                import win_job
+                fn = win_job.preexec_fn()
+                if fn:
+                    kwargs["preexec_fn"] = fn
+            except Exception:
+                pass
+    return subprocess.Popen(args, **kwargs)

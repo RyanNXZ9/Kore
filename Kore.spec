@@ -1,9 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
 from pathlib import Path
+import sys
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 ROOT = Path(SPECPATH).resolve()
 SRC = ROOT / 'src'
+IS_WINDOWS = sys.platform == 'win32'
 
 datas = []
 binaries = []
@@ -36,19 +38,34 @@ a = Analysis(
 
 pyz = PYZ(a.pure)
 
-exe = EXE(
+exe_kwargs = dict(
     pyz,
     a.scripts,
-    a.binaries,
-    a.datas,
-    [],
     name='KoreSetup',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
     console=False,
-    uac_admin=False,
-    icon=str(ROOT / 'app.ico'),
-    version=str(ROOT / 'version_info.txt'),
+    exclude_binaries=True,
 )
+if IS_WINDOWS:
+    # onefile GUI exe with version resource + icon
+    exe_kwargs = dict(
+        pyz,
+        a.scripts,
+        a.binaries,
+        a.datas,
+        [],
+        name='KoreSetup',
+        debug=False,
+        bootloader_ignore_signals=False,
+        strip=False,
+        upx=False,
+        console=False,
+        uac_admin=False,
+        icon=str(ROOT / 'app.ico'),
+        version=str(ROOT / 'version_info.txt'),
+    )
+
+exe = EXE(**exe_kwargs)

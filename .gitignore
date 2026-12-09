@@ -21,6 +21,7 @@ venv/
 node_modules/
 .turbo/
 .vite/
+.flox
 packages/*/dist/
 packages/*/out/
 Opencode/opencode-dev/dist/
@@ -35,3 +36,4 @@ Opencode/kore-entrega/
 PROMPT_*.md
 .DS_Store
 Thumbs.db
+result

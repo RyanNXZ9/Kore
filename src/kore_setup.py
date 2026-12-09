@@ -9,6 +9,7 @@ import ctypes
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import time
 import webbrowser
@@ -28,17 +29,37 @@ from kore_common import (
     append_log,
     daemon_launch_command,
     ensure_dirs,
+    find_opencode_cli,
     find_opencode_desktop,
     is_opencode_running,
     is_port_open,
     load_settings,
-    set_windows_autostart,
+    set_autostart,
     spawn_detached,
     stop_opencode_desktop,
 )
 
 
 def _msgbox(title: str, text: str, flags: int = 0x40) -> int:
+    if os.name != "nt":
+        # Linux: no Win32 MessageBox. Prefer a desktop dialog (zenity/kdialog);
+        # fall back to the terminal so the user always sees the message.
+        full = f"{title}\n\n{text}"
+        try:
+            for argv in (
+                ["zenity", "--question" if (flags & 0x4) else "--info", f"--title={title}", f"--text={full}"],
+                ["kdialog", "--title", title, "--yesno" if (flags & 0x4) else "--msgbox", full],
+            ):
+                if shutil.which(argv[0]):
+                    res = subprocess.run(argv, capture_output=True, timeout=120)
+                    return 6 if res.returncode == 0 else 7
+        except Exception:
+            pass
+        try:
+            print(f"\n=== {title} ===\n{text}\n", file=sys.stderr, flush=True)
+        except Exception:
+            pass
+        return 0
     try:
         return int(ctypes.windll.user32.MessageBoxW(0, str(text), str(title), int(flags)))
     except Exception:
@@ -75,7 +96,11 @@ def _stop_running_kore_daemons() -> None:
                 continue
             name = (proc.info.get("name") or "").casefold()
             cmd = " ".join(proc.info.get("cmdline") or []).lower()
-            if name in ("kore.exe", "koresetup.exe") and ("--daemon" in cmd or "--worker" in cmd):
+            if "kore_setup.py" in cmd or "koresetup" in name:
+                is_kore_proc = True
+            else:
+                is_kore_proc = name in ("kore.exe", "koresetup.exe")
+            if is_kore_proc and ("--daemon" in cmd or "--worker" in cmd):
                 targets.append(proc)
         for p in targets:
             try:
@@ -94,19 +119,80 @@ def _stop_running_kore_daemons() -> None:
         pass
 
 
+def _lane_shim_script() -> str:
+    """Bash wrapper that routes the opencode CLI through the Kore lane (proxy/rotation)."""
+    zen = Path(__file__).resolve().parent / "zen_lane.py"
+    py = Path(sys.executable)
+    return (
+        "#!/usr/bin/env bash\n"
+        "# Kore lane shim: wraps the real opencode CLI with the Kore proxy/rotation lane.\n"
+        f'exec "{py}" "{zen}" "$@"\n'
+    )
+
+
+def _install_cli_shim() -> tuple[bool, str]:
+    """Install the lane shim into Kore/bin and symlink it into ~/.local/bin when safe."""
+    from ouc_common import BIN_DIR, ensure_dirs as ouc_ensure_dirs
+
+    ouc_ensure_dirs()
+    shim = BIN_DIR / "opencode"
+    try:
+        shim.write_text(_lane_shim_script(), encoding="utf-8")
+        shim.chmod(0o755)
+    except OSError as exc:
+        return False, str(exc)
+
+    local_bin = Path.home() / ".local" / "bin"
+    link = local_bin / "opencode"
+    try:
+        if link.is_symlink() and "Kore/bin" in str(link.resolve()):
+            link.unlink()
+        if not link.exists() and not link.is_symlink():
+            local_bin.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(shim)
+            return True, f"shim instalado: {link} -> {shim}"
+        # Existing entry points at us already (fresh link) or belongs to the user: leave it.
+        if link.is_symlink() and "Kore/bin" in str(link.resolve()):
+            return True, f"shim ativo: {link}"
+        return True, f"shim em {shim} (adicione-o ao PATH; ~/.local/bin/opencode já existia)"
+    except OSError as exc:
+        return True, f"shim em {shim} (não foi possível criar o link em ~/.local/bin: {exc})"
+
+
+def _remove_cli_shim() -> None:
+    from ouc_common import BIN_DIR
+
+    try:
+        (BIN_DIR / "opencode").unlink(missing_ok=True)
+    except OSError:
+        pass
+    link = Path.home() / ".local" / "bin" / "opencode"
+    try:
+        if link.is_symlink() and "Kore/bin" in str(link.resolve()):
+            link.unlink()
+    except OSError:
+        pass
+
+
 def install_and_launch(silent: bool = True) -> tuple[bool, str]:
     ensure_dirs()
     opencode_exe = find_opencode_desktop()
+    cli_mode = False
     if not opencode_exe:
-        msg = (
-            "OpenCode Desktop não foi encontrado neste computador.\n\n"
-            "Deseja abrir a página oficial de download do OpenCode agora?"
-        )
-        if not silent:
-            # MB_YESNO | MB_ICONINFORMATION = 0x04 | 0x40
-            if _msgbox(f"{APP_NAME} v{VERSION}", msg, 0x44) == 6:
-                webbrowser.open(OPENCODE_DOWNLOAD_URL)
-        return False, "OpenCode Desktop não encontrado."
+        # No OpenCode Desktop (Electron): still integrate in CLI-only mode when the
+        # opencode CLI exists — daemon, workers, gateway, autostart and lane shim.
+        if find_opencode_cli():
+            cli_mode = True
+        else:
+            msg = (
+                "Nem o OpenCode Desktop nem o CLI do OpenCode foram encontrados.\n\n"
+                "Deseja abrir a página oficial de download do OpenCode agora?"
+            )
+            if not silent:
+                # MB_YESNO | MB_ICONINFORMATION = 0x04 | 0x40
+                if _msgbox(f"{APP_NAME} v{VERSION}", msg, 0x44) == 6:
+                    webbrowser.open(OPENCODE_DOWNLOAD_URL)
+            return False, "OpenCode Desktop/CLI não encontrado."
 
     _stop_running_kore_daemons()
 
@@ -119,22 +205,38 @@ def install_and_launch(silent: bool = True) -> tuple[bool, str]:
             except OSError as exc:
                 append_log(f"copy Kore.exe skipped: {exc}")
 
-    st = kore_asar.status()
-    if not st["patched"] or st.get("legacy_patch"):
-        if is_opencode_running():
-            stop_opencode_desktop(timeout=6.0)
-            time.sleep(0.8)
-        ok, msg, _ = kore_asar.apply_patch()
-        if not ok:
-            if not silent:
-                _msgbox(f"{APP_NAME} v{VERSION}", msg, 0x10)
-            return False, msg
+    if not cli_mode:
+        st = kore_asar.status()
+        if not st["patched"] or st.get("legacy_patch"):
+            if is_opencode_running():
+                stop_opencode_desktop(timeout=6.0)
+                time.sleep(0.8)
+            ok, msg, _ = kore_asar.apply_patch()
+            if not ok:
+                if not silent:
+                    _msgbox(f"{APP_NAME} v{VERSION}", msg, 0x10)
+                return False, msg
 
     cfg = load_settings()
     if cfg.get("start_with_windows", True):
-        set_windows_autostart(True, daemon_launch_command())
+        set_autostart(True, daemon_launch_command())
 
     _ensure_daemon_running()
+
+    if cli_mode:
+        if os.name != "nt":
+            ok, shim_msg = _install_cli_shim()
+            if not ok:
+                append_log(f"lane shim install failed: {shim_msg}")
+        append_log("Kore integrated in CLI-only mode (no OpenCode Desktop)")
+        msg = (
+            "Kore integrado em modo CLI: daemon, workers, gateway e lane ativos.\n"
+            "O 'opencode' no PATH passa pelo lane do Kore (proxy/rotação de IP).\n"
+            "Instale o OpenCode Desktop para a interface completa (temas, skills, plugins)."
+        )
+        if not silent:
+            _msgbox(f"{APP_NAME} v{VERSION}", msg, 0x40)
+        return True, msg
 
     try:
         spawn_detached([str(opencode_exe)])
@@ -157,7 +259,8 @@ def uninstall_kore(wait_for_close: bool = False) -> tuple[bool, str]:
         stop_opencode_desktop(timeout=6.0)
         time.sleep(0.8)
     ok, msg = kore_asar.restore_original()
-    set_windows_autostart(False, "")
+    set_autostart(False, "")
+    _remove_cli_shim()
     return ok, msg
 
 

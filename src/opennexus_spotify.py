@@ -1,14 +1,21 @@
-"""Local Spotify, Spicetify, and SoundCloud controls through Windows media sessions and per-app audio."""
+"""Local Spotify, Spicetify, and SoundCloud controls.
+
+Windows: media sessions (WinRT) and per-app audio sessions.
+Linux: MPRIS2 players over the session D-Bus and PulseAudio sink inputs.
+"""
 from __future__ import annotations
 
+import base64
 import json
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import threading
 import time
+import urllib.request
 
 from opennexus_spotify_audio import media_audio, process_names_for_app
 from ouc_common import DEST_DIR, append_log
@@ -20,8 +27,13 @@ _VALID_SOURCES = ('auto', 'spotify', 'soundcloud')
 
 
 def _has_spicetify() -> bool:
-    appdata = Path(os.environ.get('APPDATA', Path.home() / 'AppData' / 'Roaming'))
-    local = Path(os.environ.get('LOCALAPPDATA', Path.home() / 'AppData' / 'Local'))
+    home = Path.home()
+    if (home / '.config' / 'spicetify' / 'config-xpui.ini').is_file():
+        return True
+    if os.name != 'nt' and (home / '.spicetify').is_dir():
+        return True
+    appdata = Path(os.environ.get('APPDATA', home / 'AppData' / 'Roaming'))
+    local = Path(os.environ.get('LOCALAPPDATA', home / 'AppData' / 'Local'))
     if (appdata / 'spicetify' / 'config-xpui.ini').is_file():
         return True
     if (local / 'spicetify' / 'spicetify.exe').is_file():
@@ -35,6 +47,28 @@ def _clean_source(value: object) -> str:
 
 
 def _open_player(source: str) -> None:
+    if os.name != 'nt':
+        import shutil as _sh
+        import subprocess as _sp
+        if source == 'soundcloud':
+            for exe in ('soundcloud-desktop', 'soundcloud', 'auryo', 'soundnode'):
+                found = _sh.which(exe)
+                if found:
+                    _sp.Popen([found], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, start_new_session=True)
+                    return
+            _sp.Popen(['xdg-open', 'https://soundcloud.com'], stdin=subprocess.DEVNULL,
+                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        for exe in ('spotify', 'spotify-adblock', 'spotify-launcher'):
+            found = _sh.which(exe)
+            if found:
+                _sp.Popen([found], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL, start_new_session=True)
+                return
+        _sp.Popen(['xdg-open', 'https://open.spotify.com'], stdin=subprocess.DEVNULL,
+                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return
     if source == 'soundcloud':
         local = Path(os.environ.get('LOCALAPPDATA', Path.home() / 'AppData' / 'Local'))
         for candidate in (
@@ -184,7 +218,175 @@ try {
 '''
 
 
+_MPRIS_BROWSER_RE = re.compile(r'(?i)(chrome|msedge|brave|firefox|opera|vivaldi|arc|zen|chromium)')
+_MPRIS_SOUNDCLOUD_RE = re.compile(r'(?i)(soundcloud|auryo|soundnode|nuclear)')
+_MPRIS_SPOTIFY_RE = re.compile(r'(?i)(spotify|spicetify)')
+
+
+def _dbus_send(*args: str, timeout: float = 5.0) -> str:
+    exe = shutil.which('dbus-send')
+    if not exe:
+        raise OSError('dbus-send não encontrado.')
+    res = subprocess.run([exe, '--session', '--print-reply', *args],
+                         capture_output=True, text=True, errors='replace', timeout=timeout)
+    if res.returncode != 0:
+        raise OSError((res.stderr or 'dbus-send falhou').strip()[:200])
+    return res.stdout
+
+
+def _dbus_send_dest(dest: str, path: str, member: str, *extra: str, timeout: float = 5.0) -> str:
+    return _dbus_send(f'--dest={dest}', path, member, *extra, timeout=timeout)
+
+
+def _mpris_players() -> list[str]:
+    out = _dbus_send('--dest=org.freedesktop.DBus', '/', 'org.freedesktop.DBus.ListNames')
+    return [ln.split('"')[1] for ln in out.splitlines() if 'org.mpris.MediaPlayer2.' in ln and '"' in ln]
+
+
+def _pick_player(players: list[str], wanted_source: str, sc_window: bool) -> str:
+    """Pick an MPRIS bus name: playing Spotify/Spicetify first, then SoundCloud-ish, then browsers."""
+    scored: list[tuple[int, int, str]] = []
+    for bus in players:
+        low = bus.lower()
+        kind = ''
+        priority = 99
+        if _MPRIS_SPOTIFY_RE.search(low):
+            kind, priority = 'spotify', 1
+        elif _MPRIS_SOUNDCLOUD_RE.search(low):
+            kind, priority = 'soundcloud', 1
+        elif _MPRIS_BROWSER_RE.search(low):
+            if wanted_source == 'soundcloud' or sc_window:
+                kind, priority = 'soundcloud', 2
+        if not kind:
+            continue
+        if wanted_source != 'auto' and kind != wanted_source:
+            continue
+        playing_rank = 1
+        try:
+            res = _dbus_send_dest(bus, '/org/mpris/MediaPlayer2', 'org.freedesktop.DBus.Properties.Get',
+                                  'string:org.mpris.MediaPlayer2.Player', 'string:PlaybackStatus', timeout=3.0)
+            playing_rank = 0 if 'Playing' in res else 1
+        except Exception:
+            pass
+        scored.append((playing_rank, priority, bus))
+    scored.sort()
+    return scored[0][2] if scored else ''
+
+
+def _fetch_art_data_url(art_url: str) -> str:
+    if not art_url or not art_url.startswith(('http://', 'https://')):
+        return ''
+    try:
+        req = urllib.request.Request(art_url, headers={'User-Agent': 'Mozilla/5.0'})
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            data = resp.read(262145)
+        if not data or len(data) > 262144:
+            return ''
+        if data[:3] == b'\xff\xd8\xff':
+            mime = 'image/jpeg'
+        elif data[:8] == b'\x89PNG\r\n\x1a\n':
+            mime = 'image/png'
+        elif data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+            mime = 'image/webp'
+        else:
+            return ''
+        return 'data:' + mime + ';base64,' + base64.b64encode(data).decode('ascii')
+    except Exception:
+        return ''
+
+
+def _media_linux(action: str = 'status', position: float | None = None, source: str = 'auto') -> dict:
+    """MPRIS2 implementation of the Windows media-session query/control."""
+    empty_title = 'Abra o SoundCloud' if source == 'soundcloud' else 'Abra o Spotify ou SoundCloud'
+    empty_artist = ('Inicie uma faixa no SoundCloud (app ou navegador) para controlar por aqui.'
+                    if source == 'soundcloud' else 'Inicie uma música no Spotify, Spicetify ou SoundCloud.')
+    players = _mpris_players()
+    sc_window = any(_MPRIS_SOUNDCLOUD_RE.search(p.lower()) for p in players)
+    bus = _pick_player(players, source, sc_window)
+    if not bus:
+        return {'ok': True, 'available': False, 'playing': False,
+                'source': ('spotify' if source == 'auto' else source), 'app_id': '',
+                'title': empty_title, 'artist': empty_artist, 'cover': '',
+                'position': 0, 'duration': 0, 'can_seek': False,
+                'can_next': False, 'can_previous': False, 'can_toggle': False}
+
+    if action in ('play_pause', 'next', 'previous'):
+        member = {'play_pause': 'PlayPause', 'next': 'Next', 'previous': 'Previous'}[action]
+        _dbus_send_dest(bus, '/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player.' + member)
+    elif action == 'seek' and position is not None:
+        meta_probe = _dbus_send_dest(bus, '/org/mpris/MediaPlayer2', 'org.freedesktop.DBus.Properties.Get',
+                                     'string:org.mpris.MediaPlayer2.Player', 'string:Metadata')
+        trackid_m = re.search(r'object path "([^"]+)"', meta_probe)
+        trackid = trackid_m.group(1) if trackid_m else '/org/mpris/MediaPlayer2/TrackList/NoTrack'
+        target_us = int(max(0, position) * 1_000_000)
+        _dbus_send_dest(bus, '/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player.SetPosition',
+                        f'objpath:{trackid}', f'int64:{target_us}')
+
+    status_out = _dbus_send_dest(bus, '/org/mpris/MediaPlayer2', 'org.freedesktop.DBus.Properties.Get',
+                                 'string:org.mpris.MediaPlayer2.Player', 'string:PlaybackStatus')
+    playing = 'Playing' in status_out
+    meta_out = _dbus_send_dest(bus, '/org/mpris/MediaPlayer2', 'org.freedesktop.DBus.Properties.Get',
+                               'string:org.mpris.MediaPlayer2.Player', 'string:Metadata')
+
+    def _meta_str(key: str) -> str:
+        m = re.search(rf'"{re.escape(key)}"\s*:\s*(?:variant\s+)?string\s+"([^"]*)"', meta_out, re.S)
+        return m.group(1) if m else ''
+
+    art_url = ''
+    m = re.search(r'"mpris:artUrl"\s*:\s*(?:variant\s+)?string\s+"([^"]*)"', meta_out, re.S)
+    if m:
+        art_url = m.group(1)
+    length_us = 0.0
+    m = re.search(r'"mpris:length"\s*:\s*(?:variant\s+)?(?:uint64|int64)\s+(\d+)', meta_out)
+    if m:
+        length_us = float(m.group(1))
+    position_us = 0.0
+    try:
+        pos_out = _dbus_send_dest(bus, '/org/mpris/MediaPlayer2', 'org.freedesktop.DBus.Properties.Get',
+                                  'string:org.mpris.MediaPlayer2.Player', 'string:Position')
+        m = re.search(r'(?:variant\s+)?(?:uint64|int64)\s+(\d+)', pos_out)
+        if m:
+            position_us = float(m.group(1))
+    except Exception:
+        pass
+
+    can_seek = can_next = can_previous = False
+    for prop, target in (('CanSeek', 'can_seek'), ('CanGoNext', 'can_next'), ('CanGoPrevious', 'can_previous')):
+        try:
+            out = _dbus_send_dest(bus, '/org/mpris/MediaPlayer2', 'org.freedesktop.DBus.Properties.Get',
+                                  'string:org.mpris.MediaPlayer2.Player', f'string:{prop}')
+            val = 'true' in out.lower()
+            if target == 'can_seek':
+                can_seek = val
+            elif target == 'can_next':
+                can_next = val
+            else:
+                can_previous = val
+        except Exception:
+            pass
+
+    app_id = bus.replace('org.mpris.MediaPlayer2.', '')
+    low_id = app_id.lower()
+    if _MPRIS_SPOTIFY_RE.search(low_id):
+        active_source = 'spotify'
+    elif _MPRIS_SOUNDCLOUD_RE.search(low_id) or _MPRIS_BROWSER_RE.search(low_id):
+        active_source = 'soundcloud'
+    else:
+        active_source = 'spotify'
+    artist = _meta_str('xesam:artist').strip("[]'")
+    return {
+        'ok': True, 'available': True, 'playing': playing, 'source': active_source, 'app_id': app_id,
+        'title': _meta_str('xesam:title'), 'artist': artist,
+        'album': _meta_str('xesam:album'), 'cover': _fetch_art_data_url(art_url),
+        'position': max(0.0, position_us / 1_000_000), 'duration': max(0.0, length_us / 1_000_000),
+        'can_seek': bool(can_seek), 'can_next': bool(can_next), 'can_previous': bool(can_previous),
+        'can_toggle': True,  # every MPRIS player implements PlayPause
+    }
+
+
 def _media(action='status', position=None, source='auto') -> dict:
+    if os.name != 'nt':
+        return _media_linux(action, position, _clean_source(source))
     system = Path(os.environ.get('SystemRoot', r'C:\Windows'))
     shell = system / 'System32/WindowsPowerShell/v1.0/powershell.exe'
     src = _clean_source(source)
@@ -212,8 +414,6 @@ def dispatch(action='state', payload=None) -> dict:
     payload = payload if isinstance(payload, dict) else {}
     if action not in ('state', 'play_pause', 'next', 'previous', 'seek', 'volume', 'mute', 'open'):
         return {'ok': False, 'error': 'Comando do player inválido.'}
-    if os.name != 'nt':
-        return {'ok': False, 'error': 'Os controles locais de mídia precisam do Windows.'}
     requested_source = _clean_source(payload.get('source'))
     try:
         with _LOCK:

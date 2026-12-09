@@ -36,6 +36,7 @@ DEFAULT_MODELS = (
 PROBE_WAIT = 20.0          # seconds per probe; short enough to keep the guard responsive
 MAX_PROBES = 4             # alternatives tried per address (the quota is per model: 10 free models today)
 DISCOVER_TTL = 3600.0      # the free list is re-read from OpenCode at most once an hour
+DISCOVER_EMPTY_TTL = 600.0  # when the CLI lists nothing, retry at most every 10 min (keeps /health cheap)
 _DISCOVERED: dict = {"at": 0.0, "models": []}
 _DRAFTS = (
     Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "ai.opencode.desktop" / "drafts.sqlite",
@@ -69,6 +70,8 @@ def discover_free_models() -> list[str]:
     now = time.time()
     if _DISCOVERED["models"] and now - _DISCOVERED["at"] < DISCOVER_TTL:
         return list(_DISCOVERED["models"])
+    if not _DISCOVERED["models"] and _DISCOVERED["at"] and now - _DISCOVERED["at"] < DISCOVER_EMPTY_TTL:
+        return []
     try:
         import re
         import subprocess
@@ -80,8 +83,9 @@ def discover_free_models() -> list[str]:
                              stdin=subprocess.DEVNULL)
         text = re.sub(r"\x1b\[[0-9;]*m", "", res.stdout.decode("utf-8", errors="replace"))
         found = [ln.strip() for ln in text.splitlines() if _is_free(ln.strip())]
-        if found:
-            _DISCOVERED.update(at=now, models=sorted(set(found)))
+        # Cache both outcomes: the discovered list (1h) and the empty one (10 min), so
+        # hot paths like the gateway /health never re-run the CLI on every request.
+        _DISCOVERED.update(at=now, models=sorted(set(found)))
     except Exception as exc:
         append_log(LOG_FILE, f"couldn't list the free models: {exc}")
     return list(_DISCOVERED["models"])

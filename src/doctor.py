@@ -1,8 +1,7 @@
-"""Doctor for Windows: health check for WARP tunnel, background tasks, and lane shim."""
+"""Doctor: health check for WARP tunnel, background workers, and lane shim (Windows and Linux)."""
 
 from __future__ import annotations
 
-import ctypes
 import json
 import shutil
 import socket
@@ -12,6 +11,7 @@ from pathlib import Path
 from ouc_common import (
     BIN_DIR,
     GUARD_STATE_FILE,
+    IS_WINDOWS,
     MUTEX_GUARD,
     MUTEX_KEEPER,
     VERSION,
@@ -23,6 +23,7 @@ from ouc_common import (
     get_egress_v6,
     get_warp_local_v6,
     is_cloudflare_v6,
+    is_mutex_held,
     normalize_v6_64,
     run_hidden,
     warp_status,
@@ -43,22 +44,24 @@ def _bad(msg: str) -> None:
 
 
 def _is_mutex_held(name: str) -> bool:
-    kernel32 = ctypes.windll.kernel32
-    kernel32.OpenMutexW.restype = ctypes.c_void_p
-    SYNCHRONIZE = 0x00100000
-    handle = kernel32.OpenMutexW(SYNCHRONIZE, False, f"Local\\{name}")
-    if handle:
-        kernel32.CloseHandle(ctypes.c_void_p(handle))
-        return True
-    return False
+    return is_mutex_held(name)
 
 
 def _task_exists(task_name: str) -> bool:
+    if not IS_WINDOWS:
+        return False
     try:
         res = run_hidden(["schtasks", "/Query", "/TN", task_name], timeout=6.0)
         return res.returncode == 0
     except Exception:
         return False
+
+
+def _worker_installed_hint(role: str) -> str:
+    """What to tell the user when a worker is down, per platform."""
+    if IS_WINDOWS:
+        return f"run: schtasks /Run /TN {TASK_KEEPER if role == 'keeper' else TASK_GUARD}"
+    return "start OpenCode (the Kore daemon respawns workers automatically)"
 
 
 def main() -> int:
@@ -81,7 +84,7 @@ def main() -> int:
     elif _task_exists(TASK_KEEPER):
         _bad(f"warp-keeper down (task installed) — run: schtasks /Run /TN {TASK_KEEPER}")
     else:
-        _bad("warp-keeper not running & scheduled task missing — re-run install.ps1")
+        _bad("warp-keeper not running — " + _worker_installed_hint("keeper"))
 
     # 2. Egress Mode Check (WARP, Tor, or Custom Proxy)
     mode = "warp"
@@ -181,7 +184,7 @@ def main() -> int:
     elif _task_exists(TASK_GUARD):
         _bad(f"zen-guard down (task installed) — run: schtasks /Run /TN {TASK_GUARD}")
     else:
-        _bad("zen-guard not running & scheduled task missing — re-run install.ps1")
+        _bad("zen-guard not running — " + _worker_installed_hint("guard"))
 
     if GUARD_STATE_FILE.is_file():
         try:
@@ -202,8 +205,10 @@ def main() -> int:
     # 6. Firewall kill-switch (optional admin rule)
     if is_killswitch_installed():
         _ok("firewall kill-switch (leak blocker): installed")
-    else:
+    elif IS_WINDOWS:
         _warn("firewall kill-switch not installed (proxy still fails closed via WARP IPv6 bind; run install.bat as Admin to add firewall rule)")
+    else:
+        _warn("firewall leak blocker not installed (iptables cgroup rules; proxy still fails closed via the lane shim)")
 
     # 7. Real opencode binary + PATH shim check
     real_oc = find_opencode_cli()
@@ -250,13 +255,14 @@ def main() -> int:
             _bad(f"relay unavailable: {relay.get('error', 'unknown error')}")
 
     which_oc = shutil.which("opencode")
-    expected_shim = str(BIN_DIR / "opencode.cmd").lower()
+    shim_name = "opencode.cmd" if IS_WINDOWS else "opencode"
+    expected_shim = str(BIN_DIR / shim_name).lower()
     if which_oc and which_oc.lower() == expected_shim:
         _ok(f"opencode on PATH -> lane ({which_oc})")
     elif which_oc:
-        _warn(f"opencode on PATH resolves to {which_oc} instead of {BIN_DIR / 'opencode.cmd'} — open a new terminal or move {BIN_DIR} earlier in PATH")
+        _warn(f"opencode on PATH resolves to {which_oc} instead of {BIN_DIR / shim_name} — open a new terminal or move {BIN_DIR} earlier in PATH")
     else:
-        _warn(f"opencode not on PATH — add {BIN_DIR} to User PATH")
+        _warn(f"opencode not on PATH — add {BIN_DIR} to {'User PATH' if IS_WINDOWS else 'PATH'}")
 
     print("")
     print("  all [OK] = ready. run `opencode` from a fresh terminal.")

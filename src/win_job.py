@@ -1,13 +1,16 @@
-"""Windows Job Object helper (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE) for Kore child workers.
+"""Child-worker lifetime helper.
 
-Binds spawned worker processes (keeper, guard) to the daemon's lifetime so terminating
-the daemon automatically cleans up its children on Windows. No-op on non-Windows.
+Windows: binds spawned worker processes (keeper, guard) to a Job Object with
+JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, so terminating the daemon cleans up its children.
+Linux: children get PR_SET_PDEATHSIG(SIGKILL) at spawn time (kernel kills them when
+the daemon dies) and are tracked in a registry so terminate_all() can reap them too.
 """
 from __future__ import annotations
 
 import ctypes as ct
 from ctypes import wintypes as wt
 import os
+import signal
 import threading
 from typing import Any
 
@@ -56,10 +59,46 @@ class _JOBOBJECT_EXTENDED_LIMIT_INFORMATION(ct.Structure):
     ]
 
 
-if ct.sizeof(ct.c_void_p) == 8:
+if os.name == "nt" and ct.sizeof(ct.c_void_p) == 8:
     assert ct.sizeof(_JOBOBJECT_BASIC_LIMIT_INFORMATION) == 64
     assert ct.sizeof(_IO_COUNTERS) == 48
     assert ct.sizeof(_JOBOBJECT_EXTENDED_LIMIT_INFORMATION) == 144
+
+
+# ---------------------------------------------------------------------------
+# Linux: registry + PR_SET_PDEATHSIG
+# ---------------------------------------------------------------------------
+
+_LINUX_LOCK = threading.Lock()
+_LINUX_ASSIGNED: set[int] = set()
+
+
+def _pdeathsig_preexec() -> None:
+    """Child-side setup: die with the parent (used as preexec_fn for new workers)."""
+    try:
+        libc = ct.CDLL("libc.so.6", use_errno=True)
+        libc.prctl(1, signal.SIGKILL)  # PR_SET_PDEATHSIG
+    except Exception:
+        pass
+
+
+def preexec_fn() -> "callable | None":
+    """preexec_fn to pass to Popen on Linux so children die with the daemon; None elsewhere."""
+    if os.name == "nt":
+        return None
+    return _pdeathsig_preexec
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
 
 
 def _kernel32():
@@ -109,10 +148,15 @@ def _ensure_job() -> int:
 
 def is_in_job(proc: Any) -> bool:
     """Return True if proc (Popen or PID) is currently assigned to Kore's Job Object."""
-    if os.name != "nt" or proc is None or not _JOB_HANDLE:
+    if proc is None:
         return False
     pid = int(proc.pid if hasattr(proc, "pid") else proc)
     if pid <= 0:
+        return False
+    if os.name != "nt":
+        with _LINUX_LOCK:
+            return pid in _LINUX_ASSIGNED and _alive(pid)
+    if not _JOB_HANDLE:
         return False
     k32 = _kernel32()
     ph = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
@@ -128,12 +172,22 @@ def is_in_job(proc: Any) -> bool:
 
 
 def assign(proc: Any) -> bool:
-    """Assign a subprocess.Popen (or integer PID) to Kore's kill-on-close Job Object."""
-    if os.name != "nt" or proc is None:
+    """Assign a subprocess.Popen (or integer PID) to Kore's kill-on-close Job Object.
+
+    On Linux the process is only tracked; the parent-death linkage must be set at
+    spawn time via preexec_fn().
+    """
+    if proc is None:
         return False
     pid = int(proc.pid if hasattr(proc, "pid") else proc)
     if pid <= 0:
         return False
+    if os.name != "nt":
+        if not _alive(pid):
+            return False
+        with _LINUX_LOCK:
+            _LINUX_ASSIGNED.add(pid)
+        return True
     job = _ensure_job()
     if not job:
         return False
@@ -151,6 +205,27 @@ def terminate_all() -> None:
     """Terminate every worker assigned to the Job Object and close the job handle."""
     global _JOB_HANDLE
     if os.name != "nt":
+        with _LINUX_LOCK:
+            pids = list(_LINUX_ASSIGNED)
+            _LINUX_ASSIGNED.clear()
+        for pid in pids:
+            try:
+                if _alive(pid):
+                    os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+        if pids:
+            try:
+                import time
+                deadline = time.monotonic() + 2.0
+                for pid in pids:
+                    while _alive(pid) and time.monotonic() < deadline:
+                        time.sleep(0.05)
+                for pid in pids:
+                    if _alive(pid):
+                        os.kill(pid, signal.SIGKILL)
+            except Exception:
+                pass
         return
     with _LOCK:
         job = _JOB_HANDLE

@@ -174,7 +174,7 @@ def ensure_workers_running() -> dict[str, bool]:
     for role in ("keeper", "guard"):
         if not _worker_running(role):
             try:
-                proc = spawn_detached(_worker_cmd(role))
+                proc = spawn_detached(_worker_cmd(role), pdeathsig=True)
                 assigned = win_job.assign(proc)
                 started[role] = True
                 append_log(f"spawned Kore worker: {role} (pid={proc.pid}, job={assigned})")

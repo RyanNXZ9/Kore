@@ -77,6 +77,42 @@ Ele instala diretamente em `%LOCALAPPDATA%\Programs\Kore`, atualiza sozinho pelo
 3. O Kore será instalado em `%LOCALAPPDATA%\Programs\Kore` e criará o atalho automaticamente.
 4. Na primeira abertura, siga o **Tutorial Interativo** (ou refaça depois em **Configurações → Kore → Tutorial**).
 
+## Instalação (Linux x86_64)
+
+O Kore é multiplataforma: todo o funcional do Windows roda no Linux (daemon, gateway local com TLS impersonation, WARP/Tor/Proxy/VPN, zen-guard, skills, plugins, temas, mídia via MPRIS/PulseAudio).
+
+1. Instale o OpenCode Desktop (`.deb`/`.rpm`/AppImage) e, se quiser WARP, o `warp-cli`; para Tor basta `tor` no PATH (ou deixe o Kore baixar o bundle).
+2. Rode a partir do código-fonte:
+   ```bash
+   pip install -r requirements.txt
+   python3 src/doctor.py            # diagnóstico
+   python3 src/kore_setup.py        # integra, sobe o daemon e abre o OpenCode
+   ```
+
+   **Modo CLI**: se só o CLI do OpenCode estiver instalado (sem o Desktop), o Kore integra mesmo assim — daemon, workers, gateway, autostart e um shim `opencode` em `~/.local/bin` que roteia o CLI pelo lane (proxy/rotação de IP). Instale o OpenCode Desktop (`.deb`/`.rpm`/AppImage) quando quiser a interface completa (temas, skills, plugins no app).
+3. Ou gere o binário:
+   ```bash
+   ./build_kore.sh                  # gera dist/KoreSetup (PyInstaller)
+   ```
+4. Estado e logs ficam em `~/.local/share/Kore/` (equivalente ao `%LOCALAPPDATA%\Kore` no Windows). O autostart usa o XDG (`~/.config/autostart/kore.desktop`).
+
+### NixOS / flox
+
+Há um flake na raiz (nixpkgs 25.11, só cache binário — nada compila do código-fonte):
+
+```bash
+nix run .#                        # integra o Kore e abre o OpenCode Desktop integrado
+nix run .#opencode-desktop-kore   # abre o OpenCode Desktop com a UI do Kore (shim)
+nix run .#kore-doctor             # diagnóstico
+nix develop                       # shell de dev (python + psutil/curl-cffi/pillow + pytest)
+```
+
+**Como a integração funciona no NixOS:** o flake instala o launcher `opencode-desktop-kore`, que descobre a instalação real do OpenCode Desktop em runtime (nix store, perfil nix, flox, `.deb`/`.rpm`) e a inicia através de um **shim Electron** (`kore_shim/`). O shim carrega o app real **sem modificar nada** (nem o app.asar do nix store, que é read-only) e injeta o loader do Kore nos renderers, lendo o token do daemon do disco a cada boot — log em `~/.local/share/Kore/logs/shim.log`. Esse é o mesmo padrão do nixpkgs para patchear apps Electron (ex.: OpenAsar no Discord), mas sem substituir o asar: nada fica desatualizado quando o OpenCode atualiza.
+
+O `opencode-desktop` em si não vem do flake — instale pelo seu ambiente (flox, perfil do nix ou NixOS config); o launcher o detecta no PATH. Em instalações **sem nix** (writable), o Kore patcheia o `app.asar` diretamente, como no Windows; e em installs read-only sem o launcher do flake, ele usa uma cópia integrada em `~/.local/share/Kore/desktop/` (modo shadow, com fallback automático). Desinstalar (`kore-setup --uninstall`) reverte tudo.
+
+Requisitos opcionais por recurso: `xdotool` (auto-resume), `dbus-send` + `pactl` (controle de mídia), `iptables` com `xt_cgroup` + `systemd` (leak blocker), `warp-cli` (WARP).
+
 ---
 
 ## Como Publicar Seu Próprio Plugin

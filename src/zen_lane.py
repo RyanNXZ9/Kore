@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -184,6 +185,17 @@ def main() -> int:
     cmd = [target, *launch_args]
     if target.lower().endswith((".cmd", ".bat")):
         cmd = [os.environ.get("COMSPEC", "cmd.exe"), "/c", *cmd]
+
+    # With the leak blocker installed, opencode must run inside the kore-opencode
+    # cgroup scope so the iptables cgroup rules can fail it closed (Linux only).
+    if sys.platform.startswith("linux"):
+        try:
+            from ouc_firewall import is_killswitch_installed
+            if is_killswitch_installed() and shutil.which("systemd-run"):
+                cmd = ["systemd-run", "--user", "--scope",
+                       "--unit=kore-opencode", "--quiet", *cmd]
+        except Exception:
+            pass
 
     try:
         proc = subprocess.run(cmd, env=env)

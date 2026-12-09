@@ -54,30 +54,40 @@ def test_socks5_alive(port: int, host: str = "127.0.0.1", timeout: float = 1.2) 
 
 
 def find_tor_exe() -> Path | None:
-    """Locate portable or installed tor.exe across system and portable paths."""
+    """Locate portable or installed tor across system and portable paths."""
+    tor_name = "tor.exe" if sys.platform == "win32" else "tor"
     candidates = [
-        TOR_DIR / "tor" / "tor.exe",
-        TOR_DIR / "Tor" / "tor.exe",
-        TOR_DIR / "tor.exe",
-        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
-        Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
-        Path.home() / "Desktop" / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
-        Path.home() / "OneDrive" / "Desktop" / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
-        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
+        TOR_DIR / "tor" / tor_name,
+        TOR_DIR / "Tor" / tor_name,
+        TOR_DIR / tor_name,
     ]
+    if sys.platform == "win32":
+        candidates += [
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
+            Path.home() / "Desktop" / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
+            Path.home() / "OneDrive" / "Desktop" / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
+        ]
+    else:
+        candidates += [
+            Path("/usr/bin/tor"),
+            Path("/usr/local/bin/tor"),
+            Path("/bin/tor"),
+        ]
     for c in candidates:
-        if c.is_file():
+        if c.is_file() and (sys.platform == "win32" or os.access(c, os.X_OK)):
             return c
 
     # System PATH lookup
-    system_tor = shutil.which("tor.exe") or shutil.which("tor")
+    system_tor = shutil.which(tor_name)
     if system_tor and os.path.isfile(system_tor):
         return Path(system_tor)
 
     # Recursive search if unzipped in custom subfolder
     if TOR_DIR.is_dir():
-        for p in TOR_DIR.rglob("tor.exe"):
-            if p.is_file():
+        for p in TOR_DIR.rglob(tor_name):
+            if p.is_file() and (sys.platform == "win32" or os.access(p, os.X_OK)):
                 return p
     return None
 
@@ -93,6 +103,7 @@ def get_active_tor_target() -> tuple[str, int] | None:
 
 def fetch_tor_bundle_url() -> list[str]:
     """Get list of mirror download URLs for Tor Expert Bundle."""
+    bundle_os = "windows-x86_64" if sys.platform == "win32" else "linux-x86_64"
     urls = []
     api_url = "https://aus1.torproject.org/torbrowser/update_3/release/downloads.json"
     req = urllib.request.Request(api_url, headers={"User-Agent": "Mozilla/5.0"})
@@ -101,16 +112,16 @@ def fetch_tor_bundle_url() -> list[str]:
             data = json.loads(resp.read().decode("utf-8"))
             version = data.get("version")
             if version:
-                urls.append(f"https://dist.torproject.org/torbrowser/{version}/tor-expert-bundle-windows-x86_64-{version}.tar.gz")
-                urls.append(f"https://archive.org/download/tor-expert-bundle-{version}/tor-expert-bundle-windows-x86_64-{version}.tar.gz")
+                urls.append(f"https://dist.torproject.org/torbrowser/{version}/tor-expert-bundle-{bundle_os}-{version}.tar.gz")
+                urls.append(f"https://archive.org/download/tor-expert-bundle-{version}/tor-expert-bundle-{bundle_os}-{version}.tar.gz")
     except Exception:
         pass
 
     urls.extend([
-        "https://archive.org/download/tor-expert-bundle-14.0.7/tor-expert-bundle-windows-x86_64-14.0.7.tar.gz",
-        "https://tor.calyxinstitute.org/dist/torbrowser/14.0.7/tor-expert-bundle-windows-x86_64-14.0.7.tar.gz",
-        "https://tor.eff.org/dist/torbrowser/14.0.7/tor-expert-bundle-windows-x86_64-14.0.7.tar.gz",
-        "https://dist.torproject.org/torbrowser/14.0.7/tor-expert-bundle-windows-x86_64-14.0.7.tar.gz",
+        f"https://tor.calyxinstitute.org/dist/torbrowser/14.0.7/tor-expert-bundle-{bundle_os}-14.0.7.tar.gz",
+        f"https://tor.eff.org/dist/torbrowser/14.0.7/tor-expert-bundle-{bundle_os}-14.0.7.tar.gz",
+        f"https://dist.torproject.org/torbrowser/14.0.7/tor-expert-bundle-{bundle_os}-14.0.7.tar.gz",
+        f"https://archive.org/download/tor-expert-bundle-14.0.7/tor-expert-bundle-{bundle_os}-14.0.7.tar.gz",
     ])
     return urls
 
@@ -169,6 +180,11 @@ def download_and_extract_tor() -> tuple[bool, str]:
 
     exe = find_tor_exe()
     if exe and exe.is_file():
+        if sys.platform != "win32":
+            try:
+                exe.chmod(exe.stat().st_mode | 0o111)
+            except OSError:
+                pass
         return True, L(f"Tor installed at {exe}", f"Tor instalado en {exe}")
     return False, L("Tor was unpacked but tor.exe wasn't found.", "Tor se descomprimió pero no aparece tor.exe.")
 

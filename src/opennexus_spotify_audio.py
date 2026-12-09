@@ -8,17 +8,17 @@ import uuid
 import psutil
 
 _APP_PROCESS_HINTS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ('spotify', ('spotify.exe',)),
-    ('spicetify', ('spotify.exe',)),
-    ('soundcloud', ('soundcloud.exe', 'soundcloud desktop.exe', 'auryo.exe', 'soundnode.exe')),
-    ('msedge', ('msedge.exe',)),
-    ('chrome', ('chrome.exe',)),
-    ('brave', ('brave.exe',)),
-    ('firefox', ('firefox.exe',)),
-    ('opera', ('opera.exe',)),
-    ('vivaldi', ('vivaldi.exe',)),
-    ('zen', ('zen.exe',)),
-    ('arc', ('arc.exe',)),
+    ('spotify', ('spotify.exe', 'spotify', 'spotify-adblock', 'spotify-launcher')),
+    ('spicetify', ('spotify.exe', 'spotify', 'spotify-adblock')),
+    ('soundcloud', ('soundcloud.exe', 'soundcloud', 'auryo.exe', 'auryo', 'soundnode.exe', 'soundnode')),
+    ('msedge', ('msedge.exe', 'msedge')),
+    ('chrome', ('chrome.exe', 'chrome')),
+    ('brave', ('brave.exe', 'brave', 'brave-browser')),
+    ('firefox', ('firefox.exe', 'firefox')),
+    ('opera', ('opera.exe', 'opera')),
+    ('vivaldi', ('vivaldi.exe', 'vivaldi-stable', 'vivaldi')),
+    ('zen', ('zen.exe', 'zen', 'zen-browser')),
+    ('arc', ('arc.exe', 'arc')),
 )
 
 
@@ -28,8 +28,10 @@ def process_names_for_app(app_id: str = '', source: str = 'spotify') -> tuple[st
         if token in low:
             return names
     if (source or '').casefold() == 'soundcloud':
-        return ('soundcloud.exe', 'soundcloud desktop.exe', 'chrome.exe', 'msedge.exe', 'brave.exe', 'firefox.exe', 'opera.exe', 'vivaldi.exe')
-    return ('spotify.exe',)
+        return ('soundcloud.exe', 'soundcloud desktop.exe', 'soundcloud', 'auryo', 'soundnode',
+                'chrome.exe', 'chrome', 'msedge.exe', 'msedge', 'brave', 'brave-browser',
+                'firefox', 'opera', 'vivaldi')
+    return ('spotify.exe', 'spotify', 'spotify-adblock')
 
 
 class Guid(ct.Structure):
@@ -60,7 +62,7 @@ def _query(pointer, iid, references):
 def media_audio(volume: float | None = None, muted: bool | None = None,
                 app_names: tuple[str, ...] | list[str] | None = None) -> dict:
     if os.name != 'nt':
-        return {'can_volume': False, 'volume': 0, 'muted': False}
+        return _media_audio_linux(volume=volume, muted=muted, app_names=app_names)
     wanted = {name.casefold() for name in (app_names or ('spotify.exe',)) if name}
     targets = {process.info['pid'] for process in psutil.process_iter(['pid', 'name'])
                if (process.info['name'] or '').casefold() in wanted}
@@ -135,4 +137,83 @@ def media_audio(volume: float | None = None, muted: bool | None = None,
 
 
 def spotify_audio(volume: float | None = None, muted: bool | None = None) -> dict:
-    return media_audio(volume=volume, muted=muted, app_names=('spotify.exe',))
+    return media_audio(volume=volume, muted=muted, app_names=('spotify.exe', 'spotify', 'spotify-adblock'))
+
+
+# ---------------------------------------------------------------------------
+# Linux: per-app volume through PulseAudio/PipeWire sink inputs (pactl).
+# Targets the app's own stream, never the device master volume.
+# ---------------------------------------------------------------------------
+
+def _pactl(*args: str, timeout: float = 6.0) -> str:
+    import shutil as _sh
+    import subprocess as _sp
+    exe = _sh.which('pactl')
+    if not exe:
+        raise OSError('pactl não encontrado (instale pulseaudio-utils).')
+    res = _sp.run([exe, *args], capture_output=True, text=True, errors='replace', timeout=timeout)
+    if res.returncode != 0:
+        raise OSError((res.stderr or res.stdout or 'pactl falhou').strip()[:200])
+    return res.stdout
+
+
+def _sink_inputs() -> list[dict]:
+    """Parse `pactl list sink-inputs` into [{'index', 'binary', 'volume', 'muted'}]."""
+    out = _pactl('list', 'sink-inputs')
+    inputs: list[dict] = []
+    cur: dict = {}
+    for raw_line in out.splitlines():
+        line = raw_line.strip()
+        if line.startswith('Sink Input #'):
+            if cur.get('index') is not None:
+                inputs.append(cur)
+            cur = {'index': int(line.split('#', 1)[1].split()[0])}
+        elif cur:
+            if line.startswith('Volume:'):
+                # "Volume: front-left: 45875 /  70% / -9,29 dB,   front-right: ..."
+                pcts = [seg.split('/')[1].strip().rstrip('%') for seg in line.split(',') if '/' in seg]
+                vals = []
+                for p in pcts:
+                    try:
+                        vals.append(float(p.replace(',', '.')))
+                    except ValueError:
+                        pass
+                if vals:
+                    cur['volume'] = round(sum(vals) / len(vals))
+            elif line.startswith('Mute:'):
+                cur['muted'] = line.split(':', 1)[1].strip().lower() == 'yes'
+            elif 'application.process.binary' in line:
+                cur['binary'] = line.split('=', 1)[1].strip().strip('"')
+            elif 'application.name' in line and 'binary' not in cur:
+                cur['binary'] = line.split('=', 1)[1].strip().strip('"')
+    if cur.get('index') is not None:
+        inputs.append(cur)
+    return inputs
+
+
+def _media_audio_linux(volume: float | None = None, muted: bool | None = None,
+                       app_names: tuple[str, ...] | list[str] | None = None) -> dict:
+    wanted = {name.casefold() for name in (app_names or ('spotify',)) if name}
+    try:
+        targets = [s for s in _sink_inputs()
+                   if (s.get('binary') or '').casefold() in wanted]
+    except OSError:
+        return {'can_volume': False, 'volume': 0, 'muted': False}
+    if not targets:
+        return {'can_volume': False, 'volume': 0, 'muted': False}
+    try:
+        if volume is not None:
+            for s in targets:
+                _pactl('set-sink-input-volume', str(s['index']), f'{int(round(volume))}%')
+        if muted is not None:
+            for s in targets:
+                _pactl('set-sink-input-mute', str(s['index']), '1' if muted else '0')
+        levels = [s for s in _sink_inputs() if (s.get('binary') or '').casefold() in wanted]
+        if not levels:
+            return {'can_volume': True, 'volume': int(volume) if volume is not None else 0,
+                    'muted': bool(muted) if muted is not None else False}
+        return {'can_volume': True,
+                'volume': int(round(sum(s.get('volume', 0) for s in levels) / len(levels))),
+                'muted': all(bool(s.get('muted')) for s in levels)}
+    except OSError:
+        return {'can_volume': False, 'volume': 0, 'muted': False}

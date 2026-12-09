@@ -1045,17 +1045,17 @@ def start_for_mode() -> dict[str, Any]:
         return {"ok": False, "error": st.get("error") or "Falha ao iniciar o gateway local."}
 
     port = int(st["port"])
-    deadline = time.monotonic() + 1.0
+    deadline = time.monotonic() + 3.0
     healthy = False
     while time.monotonic() < deadline:
-        if health_ok(timeout=0.25, port=port):
+        if health_ok(timeout=0.5, port=port):
             healthy = True
             break
         time.sleep(0.05)
 
     if not healthy:
         stop()
-        return {"ok": False, "error": f"Gateway em 127.0.0.1:{port} não respondeu /health em 1 s."}
+        return {"ok": False, "error": f"Gateway em 127.0.0.1:{port} não respondeu /health em 3 s."}
 
     reg = register_provider(port=port)
     if not reg.get("ok"):

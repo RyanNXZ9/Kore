@@ -137,6 +137,8 @@ def test_asar_inject_restore_and_legacy_cleanup(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setattr(kore_asar, "BACKUP_ASAR", tmp_path / "backups" / "app.asar.orig")
     monkeypatch.setattr(kore_asar, "BACKUP_META", tmp_path / "backups" / "asar_backup.json")
     monkeypatch.setattr(kore_asar, "PATCH_STATE_FILE", tmp_path / "asar_patch.json")
+    monkeypatch.setattr(kore_asar, "SHADOW_ASAR", tmp_path / "desktop" / "resources" / "app.asar")
+    monkeypatch.setattr(kore_asar, "SHADOW_DESKTOP_LAUNCHER", tmp_path / "bin" / "opencode-desktop-kore")
     monkeypatch.setattr(kore_asar, "is_opencode_running", lambda: False)
     monkeypatch.setattr(kore_asar, "asar_integrity_enforced", lambda: False)
     monkeypatch.setattr(kore_asar, "_AUTO_REPATCHED", False)
@@ -149,7 +151,7 @@ def test_asar_inject_restore_and_legacy_cleanup(tmp_path: Path, monkeypatch: pyt
         '</body></html>'
     )
     asar_path = _make_synthetic_asar(tmp_path / "app.asar", base_html)
-    monkeypatch.setattr(kore_asar, "find_opencode_asar", lambda: asar_path)
+    monkeypatch.setattr(kore_asar, "find_opencode_asar", lambda skip_shadow=False: asar_path)
 
     # Before patch: patched=False, legacy_patch=True
     st0 = kore_asar.status()
@@ -256,10 +258,13 @@ def test_plugin_permissions_validation(tmp_path: Path, monkeypatch: pytest.Monke
 
 
 def test_win_job_layout_and_invalid_pid() -> None:
-    if ctypes.sizeof(ctypes.c_void_p) == 8:
+    if os.name == "nt" and ctypes.sizeof(ctypes.c_void_p) == 8:
         assert ctypes.sizeof(win_job._JOBOBJECT_BASIC_LIMIT_INFORMATION) == 64
         assert ctypes.sizeof(win_job._IO_COUNTERS) == 48
         assert ctypes.sizeof(win_job._JOBOBJECT_EXTENDED_LIMIT_INFORMATION) == 144
+    else:
+        # Non-Windows uses the PDEATHSIG/registry backend; the Win32 structs are unused.
+        assert win_job.preexec_fn() is not None if os.name != "nt" else win_job.preexec_fn() is None
     assert win_job.assign(-1) is False
     assert win_job.assign(0) is False
     assert win_job.assign(99999999) is False

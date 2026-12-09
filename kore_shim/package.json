@@ -1,0 +1,7 @@
+{
+  "name": "kore-electron-shim",
+  "productName": "Kore",
+  "version": "1.1.0",
+  "description": "Shim Electron do Kore: carrega o app real do OpenCode Desktop sem modificá-lo e injeta o loader Kore nos renderers.",
+  "main": "main.js"
+}
