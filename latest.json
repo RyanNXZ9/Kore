@@ -1,7 +1,7 @@
 ﻿{
-    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.6/Kore-Setup-x64.exe",
-    "notes":  "Corrige o tutorial guiado (renderizado em Portal apos o shell carregar, com blur translucido em vez de fundo preto) e aponta Documentacao do Kore para https://github.com/RyanNXZ9/Kore.",
-    "published_at":  "2026-12-09T15:37:30Z",
-    "version":  "1.0.6",
-    "sha256":  "e3319322d380b1cace10b874178b4ef75a8f3057a5bdcf93d59cba6293fb4ad7"
+    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.7/Kore-Setup-x64.exe",
+    "notes":  "Remove mascotes SVG legados (mantendo apenas os mascotes reais), redireciona o botao Ajuda da tela inicial para https://kore-plugins.vercel.app/ e atualiza o README oficial.",
+    "published_at":  "2026-12-09T15:59:26Z",
+    "version":  "1.0.7",
+    "sha256":  "e08d5392235565b708da9230771fe69e3da00e02e069979d47bf1e0e452c0db5"
 }

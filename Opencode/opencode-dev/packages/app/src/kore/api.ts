@@ -11,7 +11,7 @@ export type KoreAsciiGlyphs = "ascii" | "braille" | "blocks" | "katakana"
 export type KoreAsciiScale = "fine" | "normal" | "chunky"
 export type KoreWallpaperFit = "cover" | "contain" | "tile" | "stretch"
 export type KoreMascotPosition = "bottom-right" | "bottom-left" | "top-right" | "top-left"
-export type KoreMascotId = "none" | "gengar" | "haunter" | "mewtwo" | KorePetId
+export type KoreMascotId = "none" | KorePetId
 export type KoreRelayHandoff = "none" | "antigravity"
 
 export interface KoreRelayConfig {
@@ -115,7 +115,9 @@ function migrateOpacity(value: unknown): number {
 }
 
 function migrateMascot(value: unknown): KoreMascotId {
-  return typeof value === "string" ? (value as KoreMascotId) : "none"
+  if (typeof value !== "string") return "none"
+  if (value === "gengar" || value === "haunter" || value === "mewtwo") return "none"
+  return value as KoreMascotId
 }
 
 export interface KoreBridge {

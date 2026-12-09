@@ -4,7 +4,6 @@ import {
   koreApi,
   readKoreUsage,
   useKoreVisual,
-  type KoreMascotId,
   type KoreUsageStats,
 } from "./api"
 import { KorePetMascot, type KorePetId } from "./mascots"
@@ -281,8 +280,4 @@ export const KoreBottomHud: Component = () => {
       </Show>
     </>
   )
-}
-
-export function isSvgGhostMascot(id: KoreMascotId): boolean {
-  return id === "gengar" || id === "haunter" || id === "mewtwo"
 }

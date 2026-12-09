@@ -1,12 +1,12 @@
-import { createEffect, createSignal, For, onCleanup, onMount, Show, untrack, type Component } from "solid-js"
+import { createEffect, createSignal, onCleanup, onMount, Show, untrack, type Component } from "solid-js"
 import { useTheme } from "@opencode/ui/theme/context"
-import { KORE_DAEMON_BASE, koreApi, useKoreVisual, type KoreMascotId } from "./api"
+import { KORE_DAEMON_BASE, koreApi, useKoreVisual } from "./api"
 import { notifyKoreRelay } from "./relay"
 import { drawAsciiScene } from "./ascii-engine"
 import { applyAsciiPaletteVars } from "./ascii-palette"
 import { ASCII_THEME_BY_ID, DEFAULT_ASCII_SCENE } from "./ascii-themes"
 import { applyCustomThemeVars, buildCustomDesktopTheme } from "./custom-theme"
-import { KoreBottomHud, isSvgGhostMascot } from "./prism-widgets"
+import { KoreBottomHud } from "./prism-widgets"
 import { KoreTutorialOverlay } from "./tutorial"
 import "./kore-bg.css"
 
@@ -25,34 +25,6 @@ const LIMIT_PATTERNS = [
   "limite atingido",
   "limite de taxa",
 ] as const
-
-const GENGAR_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 220" fill="none">
-<defs><linearGradient id="krGhost" x1="50" y1="40" x2="185" y2="190" gradientUnits="userSpaceOnUse"><stop stop-color="#ac79dc"/><stop offset=".55" stop-color="#7044a4"/><stop offset="1" stop-color="#412260"/></linearGradient></defs>
-<path d="m39 100-8-31 23 7-1-49 40 33 16-25 14 22 26-30 4 35 46-35-7 49 22-7-9 37 15 13-19 10 13 27-25 3 1 24-27-5-9 22-26-14-26 15-24-17-24 4 2-25-25-5 15-24-16-15Z" fill="url(#krGhost)" stroke="#352044" stroke-width="4" stroke-linejoin="round"/>
-<path d="m54 85 40 17-7 17c-15 1-28-10-33-34Zm133 0-40 17 7 17c15 1 28-10 33-34Z" fill="#f06584" stroke="#352044" stroke-width="3"/>
-<path d="M60 122q60 28 121-1c-11 37-29 48-60 48-30 0-51-15-61-47Z" fill="#fffbf4" stroke="#352044" stroke-width="4" stroke-linejoin="round"/>
-</svg>`
-
-const HAUNTER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 220" fill="none">
-<defs><linearGradient id="krHaunt" x1="74" y1="41" x2="172" y2="175" gradientUnits="userSpaceOnUse"><stop stop-color="#a58ae6"/><stop offset="1" stop-color="#554484"/></linearGradient></defs>
-<path d="m62 82-11-37 33 15 11-33 26 30 28-22 9 25 39-16-7 36 20 15-23 16 8 18-26 3-4 22-24-7-15 21-22-13-24 12-7-22-26 6 2-27-20-10Z" fill="url(#krHaunt)" stroke="#342b58" stroke-width="3.5" stroke-linejoin="round"/>
-<path d="m75 78 35 17-10 18c-15-2-22-13-25-35Zm101 0-35 17 10 18c15-2 22-13 25-35Z" fill="#f3f0ff" stroke="#342b58" stroke-width="2"/>
-<path d="M76 120q51 20 102-2c-7 28-26 42-52 41-21-1-41-15-50-39Z" fill="#281f43" stroke="#342b58" stroke-width="3"/>
-</svg>`
-
-const MEWTWO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" fill="none">
-<defs>
-<radialGradient id="krPsyField"><stop stop-color="#be8bff" stop-opacity=".5"/><stop offset=".5" stop-color="#8154c8" stop-opacity=".18"/><stop offset="1" stop-color="#8154c8" stop-opacity="0"/></radialGradient>
-<linearGradient id="krPsyArc"><stop stop-color="#d1a6ff" stop-opacity="0"/><stop offset=".5" stop-color="#d1a6ff" stop-opacity=".9"/><stop offset="1" stop-color="#f1a4ed" stop-opacity="0"/></linearGradient>
-<linearGradient id="krMewBody" x1="80" y1="30" x2="180" y2="230" gradientUnits="userSpaceOnUse"><stop stop-color="#efe9fa"/><stop offset=".6" stop-color="#c3b1e0"/><stop offset="1" stop-color="#7c56b8"/></linearGradient>
-</defs>
-<circle cx="130" cy="130" r="118" fill="url(#krPsyField)"/>
-<g stroke="url(#krPsyArc)" stroke-width="2"><ellipse cx="130" cy="132" rx="112" ry="44" transform="rotate(-26 130 132)"/><ellipse cx="130" cy="132" rx="104" ry="40" transform="rotate(34 130 132)"/></g>
-<path d="M108 54c-4-16 4-24 12-12l6 12c6-2 12-2 18 0l6-12c8-12 16-4 12 12 10 10 12 24 4 36 14 14 22 34 18 58-2 12-8 24-16 34 14 6 30 0 42-14 6-6 14 2 6 12-16 20-40 28-64 20-8 14-14 26-22 26s-14-12-22-26c-12-12-20-32-22-52-4-24 4-44 18-58-8-12-6-26 4-36Z" fill="url(#krMewBody)" stroke="#472d75" stroke-width="3" stroke-linejoin="round"/>
-<path d="M114 78l14 6-4 6c-6 0-10-4-10-12Zm32 0-14 6 4 6c6 0 10-4 10-12Z" fill="#a855f7"/>
-<circle cx="72" cy="84" r="3" fill="#f2c9ff"/><circle cx="192" cy="70" r="2.5" fill="#f2c9ff"/><circle cx="186" cy="194" r="3" fill="#e9a8ff"/>
-</svg>`
-
 
 export const KoreBackgroundLayer: Component = () => {
   const visual = useKoreVisual()
@@ -355,11 +327,6 @@ export const KoreBackgroundLayer: Component = () => {
     })
   })
 
-  const ghostMascotSlots = () =>
-    [visual().mascot, visual().mascotSecondary].filter((id): id is Exclude<KoreMascotId, "none"> =>
-      isSvgGhostMascot(id),
-    )
-
   const wallpaperSize = () => {
     const fit = visual().wallpaperFit
     if (fit === "tile") return { size: "auto", repeat: "repeat" }
@@ -392,18 +359,6 @@ export const KoreBackgroundLayer: Component = () => {
         </div>
       </Show>
 
-      <Show when={ghostMascotSlots().length > 0}>
-        <div class="kore-bg-ambient-layer" aria-hidden="true">
-          <div class="kore-mascot-dock" data-pos={visual().mascotPosition}>
-            <For each={ghostMascotSlots()}>
-              {(id) => (
-                <div class="kore-bg-mascot" data-glow={visual().mascotGlow ? "1" : undefined} innerHTML={ghostSvg(id)} />
-              )}
-            </For>
-          </div>
-        </div>
-      </Show>
-
       <KoreBottomHud />
       <KoreTutorialOverlay />
 
@@ -414,11 +369,4 @@ export const KoreBackgroundLayer: Component = () => {
       </Show>
     </>
   )
-}
-
-function ghostSvg(id: KoreMascotId): string {
-  if (id === "gengar") return GENGAR_SVG
-  if (id === "haunter") return HAUNTER_SVG
-  if (id === "mewtwo") return MEWTWO_SVG
-  return ""
 }

@@ -42,9 +42,6 @@ const scaleOptions: Array<{ value: KoreAsciiScale; label: string }> = [
 const mascotOptions: Array<{ value: KoreMascotId; label: string }> = [
   { value: "none", label: "Nenhum" },
   ...KORE_PETS.map((pet) => ({ value: pet.id as KoreMascotId, label: pet.label })),
-  { value: "gengar", label: "Gengar (SVG)" },
-  { value: "haunter", label: "Haunter (SVG)" },
-  { value: "mewtwo", label: "Mewtwo (SVG)" },
 ]
 
 const mascotPositionOptions: Array<{ value: KoreMascotPosition; label: string }> = [

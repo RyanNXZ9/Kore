@@ -314,10 +314,12 @@ export const KoreTutorialOverlay: Component = () => {
 
     window.addEventListener("kore:open-tutorial", onOpen)
     window.addEventListener("resize", onResize)
+    window.addEventListener("scroll", onResize, true)
     window.addEventListener("keydown", onKey)
     onCleanup(() => {
       window.removeEventListener("kore:open-tutorial", onOpen)
       window.removeEventListener("resize", onResize)
+      window.removeEventListener("scroll", onResize, true)
       window.removeEventListener("keydown", onKey)
     })
   })
@@ -353,8 +355,8 @@ export const KoreTutorialOverlay: Component = () => {
   return (
     <Show when={phase() !== "closed"}>
       <Portal>
-        <div class="kore-tour-root" role="dialog" aria-modal="true" aria-label="Tutorial do Kore">
-        {/* Dimmed + blurred backdrop with sharp cutout around the highlighted area */}
+        <div class="kore-tour-root">
+        {/* Only the card is a dialog: the theme paints dialog surfaces opaque. */}
         <Show
           when={phase() === "tour" && rect()}
           fallback={<div class="kore-tour-backdrop-full" />}
@@ -407,7 +409,7 @@ export const KoreTutorialOverlay: Component = () => {
 
         {/* Welcome prompt on first launch */}
         <Show when={phase() === "welcome"}>
-          <div class="kore-tour-card kore-tour-card-center">
+          <div class="kore-tour-card kore-tour-card-center" role="dialog" aria-modal="true" aria-label="Tutorial do Kore" data-floating-overlay>
             <div class="kore-tour-welcome-head">
               <KoreAnimatedMascot size={82} />
               <span class="kore-tour-pill">BEM-VINDO AO KORE</span>
@@ -435,6 +437,10 @@ export const KoreTutorialOverlay: Component = () => {
         <Show when={phase() === "tour"}>
           <div
             class="kore-tour-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label={currentStep().title}
+            data-floating-overlay
             classList={{ "kore-tour-card-center": !rect() }}
             style={cardStyle()}
           >

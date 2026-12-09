@@ -3,21 +3,18 @@
   inset: 0;
   z-index: 9998;
   pointer-events: auto;
+  background: transparent;
 }
 
 .kore-tour-backdrop-full {
   position: fixed;
   inset: 0;
-  background: rgba(4, 10, 18, 0.34);
-  backdrop-filter: blur(3.5px);
-  -webkit-backdrop-filter: blur(3.5px);
+  background: rgba(4, 10, 18, 0.22);
 }
 
 .kore-tour-mask {
   position: fixed;
-  background: rgba(4, 10, 18, 0.38);
-  backdrop-filter: blur(3.5px);
-  -webkit-backdrop-filter: blur(3.5px);
+  background: rgba(4, 10, 18, 0.22);
   transition: top 220ms ease, left 220ms ease, width 220ms ease, height 220ms ease;
 }
 
@@ -38,6 +35,8 @@
   z-index: 10000;
   width: min(430px, calc(100vw - 32px));
   padding: 20px 22px;
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
   border-radius: 16px;
   border: 1px solid color-mix(in srgb, #22c59e 42%, var(--v2-border-border-base));
   background: color-mix(in srgb, var(--v2-background-bg-layer-01) 96%, transparent);
