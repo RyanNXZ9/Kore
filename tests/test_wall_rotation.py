@@ -261,3 +261,65 @@ class _NullCtx:
 
     def __exit__(self, *args):
         return False
+
+
+def test_zen_proxy_direct_fallback_when_warp_not_installed(monkeypatch, tmp_path):
+    """Out-of-the-box users without Cloudflare WARP must not be bricked by 503 loops."""
+    import ouc_common
+    import tor_manager
+    import zen_proxy
+
+    class _FakeWarpState:
+        def get(self, wait_if_rotating=False):
+            return ("", "")
+
+    class _FakeSock:
+        def settimeout(self, _t):
+            pass
+
+    monkeypatch.setattr(zen_proxy, "LANE_DIR", tmp_path)
+    monkeypatch.delenv("OUC_STRICT_PROXY", raising=False)
+    monkeypatch.setattr(ouc_common, "current_warp_scope", lambda: "isolated")
+    monkeypatch.setattr(ouc_common, "find_warp_cli", lambda: None)
+    monkeypatch.setattr(tor_manager, "get_active_tor_target", lambda: None)
+    monkeypatch.setattr(
+        tor_manager,
+        "open_socks5_tunnel",
+        lambda *a, **kw: (_ for _ in ()).throw(ConnectionRefusedError("40000 closed")),
+    )
+
+    called = {}
+
+    def _fake_create_connection(addr, timeout=None):
+        called["addr"] = addr
+        return _FakeSock()
+
+    monkeypatch.setattr(zen_proxy.socket, "create_connection", _fake_create_connection)
+    sock = zen_proxy._open_warp_direct("opencode.ai", 443, _FakeWarpState())
+    assert isinstance(sock, _FakeSock)
+    assert called["addr"] == ("opencode.ai", 443)
+
+
+def test_zen_proxy_strict_mode_blocks_when_warp_down(monkeypatch, tmp_path):
+    """Strict fail-closed mode must still raise NoRealIpError when WARP is unavailable."""
+    import ouc_common
+    import tor_manager
+    import zen_proxy
+
+    class _FakeWarpState:
+        def get(self, wait_if_rotating=False):
+            return ("", "")
+
+    monkeypatch.setattr(zen_proxy, "LANE_DIR", tmp_path)
+    monkeypatch.setenv("OUC_STRICT_PROXY", "1")
+    monkeypatch.setattr(ouc_common, "current_warp_scope", lambda: "isolated")
+    monkeypatch.setattr(ouc_common, "find_warp_cli", lambda: None)
+    monkeypatch.setattr(tor_manager, "get_active_tor_target", lambda: None)
+    monkeypatch.setattr(
+        tor_manager,
+        "open_socks5_tunnel",
+        lambda *a, **kw: (_ for _ in ()).throw(ConnectionRefusedError("40000 closed")),
+    )
+
+    with pytest.raises(zen_proxy.NoRealIpError):
+        zen_proxy._open_warp_direct("opencode.ai", 443, _FakeWarpState())
