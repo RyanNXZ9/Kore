@@ -11,6 +11,7 @@
   StrCpy $sharedInstallDir ""
   ${StdUtils.GetParentPath} $R0 $INSTDIR
   ${If} $INSTDIR == "$R0\${APP_FILENAME}"
+  ${AndIf} $INSTDIR != "$R0\${PRODUCT_NAME}"
     ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
       StrCpy $sharedInstallDir $INSTDIR
       ; The old uninstaller would delete every channel's files from the shared directory, so the
@@ -38,6 +39,7 @@
 ; old executable, so it is pointed at the new one.
 !macro leaveSharedInstall
   ${If} $sharedInstallDir != ""
+  ${AndIf} $sharedInstallDir != $INSTDIR
     Delete "$sharedInstallDir\${APP_EXECUTABLE_FILENAME}"
     Delete "$sharedInstallDir\${UNINSTALL_FILENAME}"
     !insertmacro removeStagedUpdates $sharedInstallDir
@@ -195,6 +197,7 @@
         ; Stage beside the directory the install will use, which customInit moves out of the shared one.
         ${StdUtils.GetParentPath} $R5 $R1
         ${If} $R1 == "$R5\${APP_FILENAME}"
+        ${AndIf} $R1 != "$R5\${PRODUCT_NAME}"
           !insertmacro removeStagedUpdates $R1
           StrCpy $R1 "$R5\${PRODUCT_NAME}"
         ${EndIf}
