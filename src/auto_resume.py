@@ -40,30 +40,57 @@ def set_auto_resume(enable: bool) -> None:
     AUTO_RESUME_FLAG.write_text("1\n" if enable else "0\n", encoding="utf-8")
 
 
-def clear_opencode_free_limit() -> int:
-    """Delete client-side free-limit and go-upsell lockout rows from drafts.sqlite.
+def clear_opencode_free_limit(extra_roots: list[Path] | None = None) -> int:
+    """Delete client-side free-limit and go-upsell lockout rows from all drafts.sqlite stores.
 
-    OpenCode Desktop stores rate limit timestamps in drafts.sqlite (table 'state').
-    Even after IP rotation, the UI blocks user prompts until this timestamp is purged.
+    Scans APPDATA and ~/.config for ai.opencode.desktop* (including .dev) and com.kore.desktop*,
+    plus ~/.local/share/opencode/drafts.sqlite. Uses a short timeout and ignores locked DBs.
     """
-    candidates = [
-        Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "ai.opencode.desktop" / "drafts.sqlite",
-        Path.home() / ".config" / "ai.opencode.desktop" / "drafts.sqlite",
-        Path.home() / ".local" / "share" / "opencode" / "drafts.sqlite",
-    ]
+    appdata = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+    roots = extra_roots if extra_roots is not None else [appdata, Path.home() / ".config"]
+    candidates: list[Path] = []
+    seen: set[str] = set()
+
+    def _add(p: Path) -> None:
+        key = str(p).lower()
+        if key not in seen:
+            seen.add(key)
+            candidates.append(p)
+
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for pattern in ("ai.opencode.desktop*", "com.kore.desktop*"):
+            try:
+                for entry in root.glob(pattern):
+                    if entry.is_dir():
+                        _add(entry / "drafts.sqlite")
+            except OSError:
+                pass
+    _add(Path.home() / ".local" / "share" / "opencode" / "drafts.sqlite")
+
     deleted = 0
     for db_path in candidates:
         if not db_path.is_file():
             continue
+        conn: sqlite3.Connection | None = None
         try:
-            conn = sqlite3.connect(str(db_path), timeout=3.0)
+            conn = sqlite3.connect(str(db_path), timeout=2.0)
             cur = conn.cursor()
-            cur.execute("DELETE FROM state WHERE key IN ('free-limit', 'go-upsell') OR key LIKE '%free%limit%' OR key LIKE '%quota%exceeded%' OR key LIKE '%upsell%'")
-            deleted += cur.rowcount
+            cur.execute(
+                "DELETE FROM state WHERE key IN ('free-limit', 'go-upsell') "
+                "OR key LIKE '%free%limit%' OR key LIKE '%quota%exceeded%' OR key LIKE '%upsell%'"
+            )
+            deleted += max(0, int(cur.rowcount or 0))
             conn.commit()
-            conn.close()
         except Exception:
             pass
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
     return deleted
 
 

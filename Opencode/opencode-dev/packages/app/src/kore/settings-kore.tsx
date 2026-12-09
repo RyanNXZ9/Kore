@@ -700,13 +700,19 @@ export const SettingsKore: Component = () => {
           </div>
         </Show>
 
-        <Show when={daemonOnline() && !net()?.keeper_running && net()?.proxy_running && net()?.keeper_port_owner}>
+        <Show when={daemonOnline() && net()?.proxy_foreign_owner}>
           <div class="kore-status-banner">
             <span>
-              Aviso: a porta :{net()?.proxy_port || 41987} está ocupada por outro processo (PID{" "}
-              {net()?.keeper_port_owner?.pid} · {net()?.keeper_port_owner?.name || "desconhecido"}). O Keeper do Kore
-              não conseguiu assumir a porta.
+              Porta :{net()?.proxy_port || 41987} ocupada por outra cópia (PID {net()?.proxy_foreign_owner?.pid} ·{" "}
+              {net()?.proxy_foreign_owner?.name || net()?.proxy_foreign_owner?.exe || "processo externo"}). Feche essa
+              outra instância para o Kore controlar o proxy e trocar o IP.
             </span>
+          </div>
+        </Show>
+
+        <Show when={daemonOnline() && net()?.last_rotate_ok === false && net()?.last_error}>
+          <div class="kore-status-banner">
+            <span>Última rotação falhou: {net()?.last_error}</span>
           </div>
         </Show>
 

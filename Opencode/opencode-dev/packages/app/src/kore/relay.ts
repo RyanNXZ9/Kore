@@ -2,10 +2,9 @@ import { uuid } from "@opencode/util/uuid"
 import { getKoreBridge, triggerKoreAutoRotate, useKoreVisual } from "./api"
 
 const PROBE_TIMEOUT_MS = 1500
-const DEBOUNCE_MS = 15_000
 const MAX_PROMPT_CHARS = 4000
 
-let lastRelayAt = 0
+const seenWalls = new Map<string, number>()
 
 /**
  * Captures the user's actual pending prompt: prefers an unsent draft in the composer editor,
@@ -28,16 +27,30 @@ export function capturePendingPrompt(): string {
 }
 
 /**
- * Routes a detected provider limit to the local kore-relay (when enabled/reachable), passing the
- * real pending prompt and authenticating via X-Kore-Relay. Falls back to in-app daemon rotation
- * whenever the relay is off or unreachable.
+ * Routes a detected provider limit to the local kore-relay only when explicitly enabled,
+ * otherwise calls the Kore daemon directly (POST /api/rotate). Deduplicates per sessionID + wallAt.
  */
-export function notifyKoreRelay(reason: string, explicitPrompt?: string): void {
+export function notifyKoreRelay(
+  reason: string,
+  explicitPrompt?: string,
+  opts?: { sessionId?: string; wallAt?: number },
+): void {
   const now = Date.now()
-  if (now - lastRelayAt < DEBOUNCE_MS) return
-  lastRelayAt = now
+  const sid = opts?.sessionId?.trim() || "global"
+  const dedupeKey = opts?.wallAt ? `${sid}:${opts.wallAt}` : `${sid}:${Math.floor(now / 10_000)}`
+  if (seenWalls.has(dedupeKey)) return
+  seenWalls.set(dedupeKey, now)
+  if (seenWalls.size > 100) {
+    const oldest = seenWalls.keys().next().value
+    if (oldest) seenWalls.delete(oldest)
+  }
 
   const relayCfg = useKoreVisual()().relay
+  if (!relayCfg.enabled) {
+    triggerKoreAutoRotate(reason, opts)
+    return
+  }
+
   const prompt = (explicitPrompt?.trim() || capturePendingPrompt()).slice(0, MAX_PROMPT_CHARS)
   const jobId = uuid().slice(0, 8)
 
@@ -70,6 +83,6 @@ export function notifyKoreRelay(reason: string, explicitPrompt?: string): void {
     } catch {
       // Relay absent or unreachable: fall through to direct in-app rotation.
     }
-    triggerKoreAutoRotate(reason)
+    triggerKoreAutoRotate(reason, opts)
   })()
 }

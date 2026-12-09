@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -17,6 +18,7 @@ if _SCRIPTS.is_dir() and str(_SCRIPTS) not in sys.path:
     sys.path.append(str(_SCRIPTS))
 
 import account_pool
+import wall_watch
 
 from ouc_common import (
     DEST_DIR,
@@ -38,6 +40,7 @@ from ouc_common import (
     keeper_pause_ctx,
     next_free_reset,
     normalize_v6_64,
+    trace_service_proxy,
     trace_via_socks,
     warp_path_leaking,
 )
@@ -375,61 +378,174 @@ def _prune(state: dict) -> None:
         state[key] = {k: v for k, v in (state.get(key) or {}).items() if float(v or 0) >= cutoff}
 
 
-RESUME_BATCH = 1   # chats that get 'continue' per new address: a shared address has only a few messages left,
-#                    and one agent run uses them all (measured 2026-11-24: 3 parallel runs left none for any)
+RESUME_BATCH = 0  # 0 = resume all pending chats; override via app_settings.json["resume_batch"]
+_RESUME_BACKOFF = (15, 30, 60, 120)
+_MAX_RESUME_RETRIES = 4
+_RESUME_LOCK = threading.Lock()
+_MAX_ROTATE_SECONDS = 120.0
 
 
-def _dispatch_auto_resume(state: dict) -> None:
-    """After a new IP: send 'continue' to every chat (tab) that hit the limit, not just the latest one."""
+def _resume_batch_limit() -> int:
+    try:
+        raw = json.loads((DEST_DIR / "app_settings.json").read_text(encoding="utf-8"))
+        val = raw.get("resume_batch")
+        if isinstance(val, int) and val >= 0:
+            return val
+    except (OSError, ValueError):
+        pass
+    return RESUME_BATCH
+
+
+def _log_wall_incident(
+    session_id: str,
+    ip: str,
+    source: str,
+    attempt: int,
+    result: str,
+) -> None:
+    """Single structured line per rotation incident in guard.log (no secrets)."""
+    sid = (session_id or "none").strip() or "none"
+    addr = (ip or "none").strip() or "none"
+    src = source if source in ("db", "log") else "db"
+    append_log(
+        GUARD_LOG_FILE,
+        f"wall session={sid} ip={addr} source={src} action=rotate attempt={attempt} result={result}",
+    )
+
+
+def _record_resume_dispatched(state: dict, sids: list[str], now: float) -> None:
+    """Track dispatched continues in state so main loop retries durably until confirmed."""
+    attempts = state.setdefault("resume_attempts", {})
+    since_ms = int(now * 1000)
+    for sid in sids:
+        cur = attempts.get(sid) if isinstance(attempts.get(sid), dict) else {}
+        attempts[sid] = {
+            "count": int(cur.get("count", 0) or 0) + 1,
+            "last_at": now,
+            "since_ms": int(cur.get("since_ms", since_ms) or since_ms),
+        }
+
+
+def _retry_pending_resumes(state: dict, now: float) -> None:
+    """Durable retry loop: confirm arrived continues or re-send with exponential backoff."""
     if _egress_mode() == "vpn":
         return
+    last_ok_hop = float(state.get("last_ok_hop", 0) or 0)
+    if last_ok_hop <= 0:
+        return
+    pending = state.get("pending")
+    if not isinstance(pending, dict) or not pending:
+        return
     try:
+        from auto_resume import continue_arrived, is_auto_resume_enabled, resume_active_session
+    except Exception:
+        return
+    if not is_auto_resume_enabled():
+        return
+
+    resumed = state.setdefault("resumed", {})
+    attempts = state.setdefault("resume_attempts", {})
+    changed = False
+
+    for sid in list(pending.keys()):
+        last_resumed = float(resumed.get(sid, 0) or 0)
+        if last_resumed >= last_ok_hop:
+            pending.pop(sid, None)
+            attempts.pop(sid, None)
+            changed = True
+            continue
+
+        entry = attempts.get(sid) if isinstance(attempts.get(sid), dict) else None
+        if entry is None:
+            # Guard crashed before first dispatch completed after a confirmed hop: dispatch now.
+            ok, msg = resume_active_session([sid])
+            append_log(GUARD_LOG_FILE, f"[auto-resume] durable retry #1 for {sid[:12]}: ok={ok} ({msg})")
+            attempts[sid] = {"count": 1, "last_at": now, "since_ms": int(last_ok_hop * 1000)}
+            changed = True
+            continue
+
+        since_ms = float(entry.get("since_ms", last_ok_hop * 1000) or (last_ok_hop * 1000))
+        arrived = continue_arrived(sid, since_ms)
+        if arrived is True:
+            resumed[sid] = now
+            pending.pop(sid, None)
+            attempts.pop(sid, None)
+            append_log(GUARD_LOG_FILE, f"[auto-resume] confirmed continue arrived in {sid[:12]}")
+            changed = True
+            continue
+
+        count = int(entry.get("count", 0) or 0)
+        last_at = float(entry.get("last_at", 0) or 0)
+        if count >= _MAX_RESUME_RETRIES:
+            append_log(GUARD_LOG_FILE, f"[auto-resume] exhausted {_MAX_RESUME_RETRIES} retries for {sid[:12]}")
+            resumed[sid] = now
+            pending.pop(sid, None)
+            attempts.pop(sid, None)
+            changed = True
+            continue
+
+        delay = _RESUME_BACKOFF[min(count - 1, len(_RESUME_BACKOFF) - 1)] if count > 0 else _RESUME_BACKOFF[0]
+        if now - last_at >= delay:
+            ok, msg = resume_active_session([sid])
+            append_log(GUARD_LOG_FILE, f"[auto-resume] retry #{count + 1} for {sid[:12]}: ok={ok} ({msg})")
+            entry["count"] = count + 1
+            entry["last_at"] = now
+            attempts[sid] = entry
+            changed = True
+
+    if changed:
+        _prune(state)
+        _save_state(state)
+
+
+def _dispatch_auto_resume_sync(state: dict) -> None:
+    """Core resume dispatch; runs in background thread so ip_probe never stalls the guard loop."""
+    if not _RESUME_LOCK.acquire(blocking=False):
+        return
+    try:
+        if _egress_mode() == "vpn":
+            return
         from auto_resume import resume_active_session, is_auto_resume_enabled, clear_opencode_free_limit
 
-        # Always clear client-side free-limit locks immediately upon rotation
         clear_opencode_free_limit()
 
         sids = _resumable(state)
-        if len(sids) > RESUME_BATCH:
-            # 21 'continue' at once spent a fresh address's few free messages before any chat could use them.
+        batch = _resume_batch_limit()
+        if batch > 0 and len(sids) > batch:
             pend = state.get("pending") or {}
             sids.sort(key=lambda s: float(pend.get(s, 0) or 0), reverse=True)
-            append_log(GUARD_LOG_FILE, f"{len(sids)} chats are waiting: sending 'continue' to the {RESUME_BATCH} "
-                                       f"newest, the rest wait for the next limit or 'Fix'")
-            sids = sids[:RESUME_BATCH]
+            append_log(
+                GUARD_LOG_FILE,
+                f"{len(sids)} chats are waiting: sending 'continue' to the {batch} newest (resume_batch={batch})",
+            )
+            sids = sids[:batch]
         if is_auto_resume_enabled():
-            time.sleep(3.0)  # the proxy closes OpenCode's old tunnels within ~2 s of the IP change
+            time.sleep(2.0)  # allow proxy to tear down stale tunnels
             verdict = _test_ip_first(state, sids)
             if verdict == "spent":
-                # The chat's own model is spent on this address. Before throwing the address away, check
-                # whether another free model still has quota on it — with a fixed daily reset, a fresh shared
-                # address is usually spent for DeepSeek only, while hy4 / big-pickle still answer.
                 fallback_model, why = _fallback_model(sids)
                 if fallback_model:
-                    append_log(GUARD_LOG_FILE, f"free quota is spent for this chat's model, but {why} — "
-                                               f"continuing with {fallback_model}")
+                    append_log(
+                        GUARD_LOG_FILE,
+                        f"free quota is spent for this chat's model, but {why} — continuing with {fallback_model}",
+                    )
                     resume_active_session(sids or None, model=fallback_model)
                     try:
                         import model_fallback
                         changed = model_fallback.set_session_model(sids, fallback_model)
                         if changed:
-                            append_log(GUARD_LOG_FILE, f"saved {fallback_model} as the model for {changed} "
-                                                       f"chat(s) so the next message uses it")
+                            append_log(
+                                GUARD_LOG_FILE,
+                                f"saved {fallback_model} as the model for {changed} chat(s) so the next message uses it",
+                            )
                     except Exception as exc:
                         append_log(GUARD_LOG_FILE, f"[auto-resume] couldn't save the model switch: {exc}")
                     state["fallback_model"] = fallback_model
                     _count_good_ip(state, verified=True)
-                    now = time.time()
-                    for sid in sids:
-                        state.setdefault("resumed", {})[sid] = now
-                        (state.get("pending") or {}).pop(sid, None)
+                    _record_resume_dispatched(state, sids, time.time())
                     _prune(state)
                     _save_state(state)
                     return
-                # The new IP is already used up: the user's chats get nothing (no pile of 'continue'). They stay
-                # waiting. If this address gets its messages back very soon, wait for it (a new random address
-                # is usually used up too, and this one would be lost); otherwise the main loop looks for the
-                # next address (see _ip_known_spent).
                 if _wait_for_back(state):
                     return
                 append_log(GUARD_LOG_FILE, "trying the next address")
@@ -439,23 +555,36 @@ def _dispatch_auto_resume(state: dict) -> None:
             _count_good_ip(state, verified=verdict == "works")
             tested = ""
             if verdict == "works":
-                state.pop("wait_reset_until", None)   # an address answered: the pool is not dry
-                tested = _probe_model(sids)   # the model this address just answered with
+                state.pop("wait_reset_until", None)
+                tested = _probe_model(sids)
                 if tested:
                     append_log(GUARD_LOG_FILE, f"continuing with {tested}, the model the test just answered with")
             ok, res_msg = resume_active_session(sids or None, model=tested)
             dispatch_status = "request started" if ok else "request not started"
             append_log(GUARD_LOG_FILE, f"[auto-resume] {dispatch_status}: {res_msg}")
+            _record_resume_dispatched(state, sids, time.time())
         else:
             _count_good_ip(state, verified=False)
-        now = time.time()
-        for sid in sids:
-            state.setdefault("resumed", {})[sid] = now
-            (state.get("pending") or {}).pop(sid, None)
+            now = time.time()
+            for sid in sids:
+                state.setdefault("resumed", {})[sid] = now
+                (state.get("pending") or {}).pop(sid, None)
         _prune(state)
         _save_state(state)
     except Exception as exc:
         append_log(GUARD_LOG_FILE, f"[auto-resume] note: {exc}")
+    finally:
+        _RESUME_LOCK.release()
+
+
+def _dispatch_auto_resume(state: dict, *, async_mode: bool = True) -> None:
+    """After a new IP: dispatch 'continue' for all pending chats without blocking the poll loop."""
+    if _egress_mode() == "vpn":
+        return
+    if async_mode:
+        threading.Thread(target=_dispatch_auto_resume_sync, args=(state,), daemon=True).start()
+    else:
+        _dispatch_auto_resume_sync(state)
 
 
 # ---------------------------------------------------------------- test the new IP in opennexus's own chat first
@@ -1071,7 +1200,14 @@ def _switch_account(state: dict, now: int) -> bool:
     return True
 
 
-def _rotate(state: dict, warp_bin: str | None, fresh: bool = False, resume: bool = True) -> None:
+def _rotate(
+    state: dict,
+    warp_bin: str | None,
+    fresh: bool = False,
+    resume: bool = True,
+    wall_source: str = "db",
+    wall_sessions: list[str] | None = None,
+) -> None:
     """Get a new address in the current connection type and send 'continue' to the chats waiting.
 
     fresh=True: we only just switched to this connection type, so the current address never hit the
@@ -1197,75 +1333,102 @@ def _rotate(state: dict, warp_bin: str | None, fresh: bool = False, resume: bool
         _heartbeat()
         time.sleep(1.0)
 
-    old_v6 = get_egress_v6(timeout=8.0) or (get_warp_local_v6() or "")
+    before_trace = trace_service_proxy(timeout=6.0)
+    old_v6 = str(before_trace.get("ip", "") or "") or get_egress_v6(timeout=8.0) or (get_warp_local_v6() or "")
     old_prefix = normalize_v6_64(old_v6)
+    lead_sid = (wall_sessions[0] if wall_sessions else "") or next(iter((state.get("pending") or {}).keys()), "none")
     append_log(GUARD_LOG_FILE, f"wall detected — rotating WARP /64 (was: {old_v6 or '?'})")
-    _blacklist_add(state, old_v6)
+    if old_v6 and not fresh:
+        _blacklist_add(state, old_v6)
     _save_state(state)
 
     new_v6 = ""
-    with keeper_pause_ctx("zen-guard", seconds=300):
+    last_result = "proxy-down"
+    attempts_used = 0
+    rotate_deadline = time.monotonic() + _MAX_ROTATE_SECONDS
+    with keeper_pause_ctx("zen-guard", seconds=180):
         for attempt in range(1, MAX_HOP_TRIES + 1):
+            if time.monotonic() >= rotate_deadline:
+                last_result = "proxy-down"
+                break
+            attempts_used = attempt
             _heartbeat()
-            cand = hop_once(warp_bin)
+            cand = hop_once(warp_bin, max_reg_tries=2)
             if not cand:
                 if warp_path_leaking(max_age=60):
-                    # WARP says Connected but sends traffic out with the user's own IP. More hops won't
-                    # change that, and "continue" would just hit the limit again on the real IP.
+                    last_result = "leak"
                     append_log(
                         GUARD_LOG_FILE,
                         f"try {attempt}: WARP is connected but traffic leaves with your own IP — "
                         f"not rotating further; OpenCode stays blocked until WARP is repaired",
                     )
                     break
+                last_result = "proxy-down"
                 append_log(GUARD_LOG_FILE, f"try {attempt}: tunnel repair failed")
                 continue
-            if old_prefix and normalize_v6_64(cand) == old_prefix:
-                append_log(
-                    GUARD_LOG_FILE,
-                    f"try {attempt}: WARP returned the same address again ({cand}) — not a new IP",
-                )
-                continue
-            if _is_burnt(state, cand):
-                append_log(
-                    GUARD_LOG_FILE,
-                    f"try {attempt}: cloudflare returned a blacklisted /64 ({cand}) — again",
-                )
-                continue
-            new_v6 = cand
-            break
 
-        if not new_v6 and not warp_path_leaking(max_age=60):
-            append_log(GUARD_LOG_FILE, "everything blacklisted — recycling oldest block")
-            cand = hop_once(warp_bin)
-            if cand:
-                new_v6 = cand
+            # Validate through the real service proxy path (:41987) that OpenCode uses.
+            proxy_trace = trace_service_proxy(timeout=6.0)
+            proxy_ip = str(proxy_trace.get("ip", "") or "")
+            proxy_warp = str(proxy_trace.get("warp", "") or "").lower()
+            if not proxy_ip:
+                last_result = "proxy-down"
+                append_log(GUARD_LOG_FILE, f"try {attempt}: service proxy :41987 did not respond after WARP hop")
+                continue
+            if proxy_warp not in ("on", "plus"):
+                last_result = "leak"
+                append_log(GUARD_LOG_FILE, f"try {attempt}: service proxy :41987 reported warp={proxy_warp or 'off'} (leak)")
+                continue
+            if old_prefix and normalize_v6_64(proxy_ip) == old_prefix:
+                last_result = "same"
+                append_log(
+                    GUARD_LOG_FILE,
+                    f"try {attempt}: service proxy :41987 still on same /64 ({proxy_ip}) — not a new IP",
+                )
+                continue
+            if _is_burnt(state, proxy_ip):
+                last_result = "burnt"
+                append_log(
+                    GUARD_LOG_FILE,
+                    f"try {attempt}: service proxy :41987 landed on blacklisted /64 ({proxy_ip})",
+                )
+                continue
+            new_v6 = proxy_ip
+            last_result = "ok"
+            break
 
     state["last_hop"] = now
     same_address = bool(old_prefix) and bool(new_v6) and normalize_v6_64(new_v6) == old_prefix
     if new_v6 and not same_address:
-        state["current"] = new_v6
-        state["hops"] = int(state.get("hops", 0) or 0) + 1
-        _count_new_ip(state)
-        _save_state(state)
-        append_log(GUARD_LOG_FILE, f"rotated #{state['hops']}: {old_v6} -> {new_v6} ✓")
+        bump_egress_epoch()
         try:
-            from ouc_common import LANE_DIR
             (LANE_DIR / "edge_reroll").write_text(str(time.time()), encoding="utf-8")
         except Exception:
             pass
+        state["current"] = new_v6
+        state["verified_ip"] = new_v6
+        state["verified_by"] = "service-proxy"
+        state["last_rotate_ok"] = True
+        state["last_error"] = ""
+        state["hops"] = int(state.get("hops", 0) or 0) + 1
+        _count_new_ip(state)
         state["last_ok_hop"] = time.time()
+        _save_state(state)
+        _log_wall_incident(lead_sid, new_v6, wall_source, attempts_used or 1, "ok")
+        append_log(GUARD_LOG_FILE, f"rotated #{state['hops']}: {old_v6} -> {new_v6} ✓ (via service-proxy)")
         if resume:
             _dispatch_auto_resume(state)
         else:
             _save_state(state)
-    elif same_address:
-        # Don't send "continue" to the same limited IP: that is exactly the loop users were seeing.
+    elif same_address or last_result == "same":
+        state["last_rotate_ok"] = False
+        state["last_error"] = f"WARP returned the same /64 ({old_v6 or '?'})"
         state["last_ok_hop"] = time.time()
         state["hop_counted"] = state["last_ok_hop"]
         state["failed_hops"] = int(state.get("failed_hops", 0) or 0) + 1
         hops_max = _hops_max()
         state["hops_max"] = hops_max
+        _log_wall_incident(lead_sid, old_v6, wall_source, attempts_used or 1, "same")
         if state["failed_hops"] >= TOR_PREFETCH_AT:
             _prefetch_tor(f"WARP returned the same address ({state['failed_hops']} failed hops)")
         if state["failed_hops"] >= hops_max:
@@ -1286,11 +1449,14 @@ def _rotate(state: dict, warp_bin: str | None, fresh: bool = False, resume: bool
                 f"rotation ended on the same address ({new_v6}) — chat left paused instead of looping",
             )
     else:
+        state["last_rotate_ok"] = False
+        state["last_error"] = f"rotation failed ({last_result})"
         state["last_ok_hop"] = time.time()
         state["hop_counted"] = state["last_ok_hop"]
         state["failed_hops"] = int(state.get("failed_hops", 0) or 0) + 1
         hops_max = _hops_max()
         state["hops_max"] = hops_max
+        _log_wall_incident(lead_sid, old_v6, wall_source, attempts_used or 1, last_result)
         if state["failed_hops"] >= TOR_PREFETCH_AT:
             _prefetch_tor(f"WARP rotation failed ({state['failed_hops']} failed hops)")
         if state["failed_hops"] >= hops_max:
@@ -1838,7 +2004,15 @@ def main() -> int:
             # Pause is over and chats are still waiting: try one fresh address by ourselves,
             # instead of waiting for the user to type and hit the limit again just to trigger us.
             _end_pause(state, warp_bin, now)
-            wall, sessions = _read_new_log_bytes(state)
+            _retry_pending_resumes(state, now)
+            wall_db, sessions_db, _ = wall_watch.poll_db_walls(state)
+            wall_log, sessions_log = _read_new_log_bytes(state)
+            wall = wall_db or wall_log
+            sessions = list(dict.fromkeys([*sessions_db, *sessions_log]))
+            wall_source = "db" if wall_db else "log"
+            if wall:
+                state["last_wall_at"] = now
+                _save_state(state)
             if wall and _remember_provider_wait(state, sessions, now):
                 continue
             provider_wait = float(state.get("provider_wait_until", 0) or 0)
@@ -1894,7 +2068,7 @@ def main() -> int:
                 if hunting and age < COOLDOWN_SECONDS:
                     append_log(GUARD_LOG_FILE, "that address was already used up — trying the next one right away")
                 state.pop("probe_spent", None)   # one test result = one limit: a failed rotation waits as before
-                _rotate(state, warp_bin)
+                _rotate(state, warp_bin, wall_source=wall_source, wall_sessions=sessions)
             elif probe_wall:
                 append_log(GUARD_LOG_FILE, f"that address was already used up — trying the next one in "
                                            f"{max(1, HUNT_GAP_SECONDS - age)}s")

@@ -1,7 +1,7 @@
 ﻿{
-    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.10/Kore-Setup-x64.exe",
-    "notes":  "Corrige o roteamento real do WARP/Tor/Proxy no opencode-cli.exe (injeta HTTP_PROXY/HTTPS_PROXY=http://127.0.0.1:41987 no BackgroundService, recicla processos CLI antigos sem proxy e detecta avisos de limite em PT-BR).",
-    "published_at":  "2026-12-09T22:13:28Z",
-    "version":  "1.0.10",
-    "sha256":  "f7cba872fdc14ccc634cd44110a5866d9880b2a8249fbc7191edaca0a82a158d"
+    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.11/Kore-Setup-x64.exe",
+    "notes":  "Troca automática de IP ponta a ponta no limite gratuito: vigia de limite direto no opencode.db (wall_watch), validação real de rotação via proxy 127.0.0.1:41987 antes de confirmar hop, retomada durável de todas as conversas pendentes com backoff exponencial, detecção explícita de processo estranho ocupando a porta 41987, heartbeat dedicado de 5s no keeper e dedupe por sessão no app Electron.",
+    "published_at":  "2026-12-09T23:11:30Z",
+    "version":  "1.0.11",
+    "sha256":  "9355e5ce1ddbe1077bb7cc288a6a2da99c10b82c0e5c0d12c7eb36da762cd59d"
 }

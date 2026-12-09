@@ -750,6 +750,31 @@ def trace_via_socks(host: str, port: int, timeout: float = 10.0) -> dict:
     return {}
 
 
+def trace_service_proxy(timeout: float = 6.0, port: int | None = None) -> dict:
+    """Measure the real exit path OpenCode uses: HTTP(S) proxy at http://127.0.0.1:<SERVICE_PROXY_PORT>.
+
+    Returns {"ip", "warp", "colo", "path": "service-proxy"} or {} when the proxy does not answer.
+    """
+    curl = shutil.which("curl.exe") or shutil.which("curl")
+    if not curl:
+        return {}
+    target_port = int(port or SERVICE_PROXY_PORT)
+    proxy_url = f"http://127.0.0.1:{target_port}"
+    for ep in _TRACE_ENDPOINTS:
+        try:
+            res = run_hidden(
+                [curl, "-x", proxy_url, "-s", "-m", str(max(2, int(timeout))), ep],
+                timeout=timeout + 2.0,
+            )
+        except Exception:
+            continue
+        info = _parse_trace(res.stdout)
+        if info.get("ip"):
+            info["path"] = "service-proxy"
+            return info
+    return {}
+
+
 def get_egress_v6(timeout: float = 6.0) -> str:
     """The IP OpenCode's traffic leaves with (IPv6 preferred; an IPv4 WARP exit is accepted).
 
@@ -954,12 +979,16 @@ def acquire_mutex(name: str) -> int | None:
         os.write(fd, str(os.getpid()).encode())
         _HELD_LOCKS[name] = fd
         return fd
-    kernel32 = ctypes.windll.kernel32
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
     kernel32.CreateMutexW.restype = ctypes.c_void_p
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.restype = ctypes.c_bool
+    ctypes.set_last_error(0)
     handle = kernel32.CreateMutexW(None, False, f"Local\\{name}")
+    err = ctypes.get_last_error()
     if not handle:
         return None
-    err = kernel32.GetLastError()
     ERROR_ALREADY_EXISTS = 183
     if err == ERROR_ALREADY_EXISTS:
         kernel32.CloseHandle(ctypes.c_void_p(handle))
@@ -988,8 +1017,12 @@ def is_mutex_held(name: str) -> bool:
             return True
         finally:
             os.close(fd)
-    kernel32 = ctypes.windll.kernel32
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenMutexW.argtypes = [ctypes.c_uint32, ctypes.c_bool, ctypes.c_wchar_p]
     kernel32.OpenMutexW.restype = ctypes.c_void_p
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.restype = ctypes.c_bool
+    ctypes.set_last_error(0)
     handle = kernel32.OpenMutexW(0x00100000, False, f"Local\\{name}")
     if handle:
         kernel32.CloseHandle(ctypes.c_void_p(handle))

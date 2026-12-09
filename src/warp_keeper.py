@@ -36,6 +36,7 @@ PROXY_WATCH_SECONDS = 3.0
 PATH_CHECK_SECONDS = 20
 PATH_REPAIR_GAP = 120   # don't reconnect WARP more than once per 2 minutes for this
 HEARTBEAT_FILE = KEEPER_LOG_FILE.parent / "heartbeat.txt"
+HEARTBEAT_SECONDS = 5.0
 
 
 def _heartbeat() -> None:
@@ -44,6 +45,13 @@ def _heartbeat() -> None:
         HEARTBEAT_FILE.write_text(str(int(time.time())), encoding="utf-8")
     except Exception:
         pass
+
+
+def _heartbeat_loop() -> None:
+    """Dedicated heartbeat thread independent of the 45 s WARP tick."""
+    while True:
+        _heartbeat()
+        time.sleep(HEARTBEAT_SECONDS)
 
 
 def _port_listening(port: int) -> bool:
@@ -322,6 +330,7 @@ def main() -> int:
     warp_bin = find_warp_cli()
     append_log(KEEPER_LOG_FILE, f"keeper up (tick={TICK_SECONDS}s, warp={'found' if warp_bin else 'none'})")
     _heartbeat()
+    threading.Thread(target=_heartbeat_loop, daemon=True).start()
 
     # 1. ALWAYS keep the desktop/service proxy on port 41987 alive so OpenCode can route in all modes.
     # A watchdog (re)binds it within seconds whenever nothing is listening (e.g. the port was held by

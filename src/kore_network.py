@@ -23,6 +23,8 @@ from ouc_common import (
     DEST_DIR,
     GUARD_STATE_FILE,
     LANE_DIR,
+    MUTEX_GUARD,
+    MUTEX_KEEPER,
     SERVICE_PROXY_PORT,
     bump_egress_epoch,
     current_warp_scope,
@@ -31,7 +33,10 @@ from ouc_common import (
     get_egress_v6,
     get_warp_local_v6,
     hop_once,
+    is_mutex_held,
     keeper_pause_ctx,
+    normalize_v6_64,
+    trace_service_proxy,
     trace_via_socks,
     warp_status as ouc_warp_status,
 )
@@ -43,6 +48,9 @@ import tor_manager
 
 _SETTINGS_FILE = DEST_DIR / "app_settings.json"
 _SERVICE_ENV_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
+HEARTBEAT_MAX_AGE = 90.0
+MAX_ROTATE_ATTEMPTS = 8
+MAX_ROTATE_TOTAL_SECONDS = 120.0
 
 
 def _load_app_settings() -> dict[str, Any]:
@@ -119,33 +127,93 @@ def _find_tcp_listener_pid(port: int) -> int | None:
 
 
 def _find_tcp_listener_owner(port: int) -> dict[str, Any] | None:
-    """Return {'pid', 'name', 'cmdline'} for the process listening on TCP `port`, or None."""
+    """Return {'pid', 'name', 'exe', 'cmdline'} for the process listening on TCP `port`, or None."""
     pid = _find_tcp_listener_pid(port)
     if not pid:
         return None
     name = ""
+    exe = ""
     cmdline = ""
     try:
         import psutil
         proc = psutil.Process(pid)
         name = proc.name() or ""
         try:
+            exe = proc.exe() or ""
+        except (psutil.AccessDenied, psutil.ZombieProcess):
+            exe = ""
+        try:
             cmd = proc.cmdline()
-            cmdline = " ".join(cmd)[:160] if cmd else name
+            cmdline = " ".join(cmd)[:200] if cmd else name
         except (psutil.AccessDenied, psutil.ZombieProcess):
             cmdline = name
     except Exception:
         pass
-    return {"pid": pid, "name": name, "cmdline": cmdline}
+    return {"pid": pid, "name": name, "exe": exe, "cmdline": cmdline}
+
+
+def _is_our_proxy_owner(owner: dict[str, Any] | None) -> bool:
+    """True when the process listening on SERVICE_PROXY_PORT belongs to this Kore install."""
+    if not owner:
+        return False
+    exe_l = str(owner.get("exe") or "").lower()
+    cmd_l = str(owner.get("cmdline") or "").lower()
+    name_l = str(owner.get("name") or "").lower()
+    # Explicit Kore executables in %LOCALAPPDATA%\Kore or Programs\Kore
+    kore_dir_l = str(KORE_DIR).lower()
+    dest_dir_l = str(DEST_DIR).lower()
+    if exe_l and (exe_l.startswith(kore_dir_l) or exe_l.startswith(dest_dir_l)):
+        return True
+    if "programs\\kore\\kore.exe" in exe_l or "programs\\kore\\resources\\kore\\kore.exe" in exe_l:
+        return True
+    if name_l in ("kore.exe", "koresetup.exe") and "--worker keeper" in cmd_l:
+        return True
+    # Dev run from source: python running Kore\src\warp_keeper.py or kore_setup.py --worker keeper
+    if "python" in name_l and ("kore" in cmd_l and ("warp_keeper" in cmd_l or "--worker keeper" in cmd_l)):
+        return True
+    return False
+
+
+def _foreign_proxy_owner(port: int = SERVICE_PROXY_PORT) -> dict[str, Any] | None:
+    """Return owner dict when `port` is bound by a process that is NOT this Kore installation."""
+    if not is_port_open("127.0.0.1", port):
+        return None
+    owner = _find_tcp_listener_owner(port)
+    if owner and not _is_our_proxy_owner(owner):
+        return owner
+    return None
+
+
+def _worker_mutex_name(role: str) -> str:
+    return MUTEX_KEEPER if role == "keeper" else MUTEX_GUARD
 
 
 def _worker_running(role: str) -> bool:
-    hb = (DEST_DIR / ("keeper" if role == "keeper" else "guard") / "heartbeat.txt")
+    # For keeper, never report alive if port 41987 is owned by a foreign process (e.g. another install).
+    if role == "keeper":
+        foreign = _foreign_proxy_owner(SERVICE_PROXY_PORT)
+        if foreign:
+            pid = int(foreign.get("pid") or 0)
+            now = time.time()
+            key = (SERVICE_PROXY_PORT, pid)
+            if now - _PORT_WARN_CACHE.get(key, 0.0) >= 60.0:
+                _PORT_WARN_CACHE[key] = now
+                append_log(
+                    f"port {SERVICE_PROXY_PORT} occupied by foreign process: pid={pid} exe={foreign.get('exe') or foreign.get('name')} cmdline={foreign.get('cmdline')}",
+                    level="warn",
+                )
+            return False
+
+    hb = DEST_DIR / ("keeper" if role == "keeper" else "guard") / "heartbeat.txt"
     try:
-        if hb.is_file() and (time.time() - hb.stat().st_mtime) < 25.0:
+        if hb.is_file() and (time.time() - hb.stat().st_mtime) < HEARTBEAT_MAX_AGE:
             return True
     except OSError:
         pass
+
+    if is_mutex_held(_worker_mutex_name(role)):
+        return True
+
     if role == "keeper" and is_port_open("127.0.0.1", SERVICE_PROXY_PORT):
         owner = _find_tcp_listener_owner(SERVICE_PROXY_PORT)
         pid = int(owner["pid"]) if owner else 0
@@ -172,6 +240,9 @@ def ensure_workers_running() -> dict[str, bool]:
     ouc_ensure_dirs()
     started = {"keeper": False, "guard": False}
     for role in ("keeper", "guard"):
+        # Never spawn a duplicate worker when its named mutex is already held.
+        if is_mutex_held(_worker_mutex_name(role)):
+            continue
         if not _worker_running(role):
             try:
                 proc = spawn_detached(_worker_cmd(role))
@@ -212,9 +283,13 @@ class KoreNetworkEngine:
         self._healing = False
         self._tor_setup = False
         self._ip_cache = ""
+        self._verified_ip = ""
+        self._verified_by = ""
         self._ip_mode = ""
         self._ip_ts = 0.0
         self._last_message = "Pronto."
+        self._last_error = ""
+        self._last_rotate_ok: bool | None = None
 
     def start(self) -> None:
         ensure_workers_running()
@@ -307,23 +382,43 @@ class KoreNetworkEngine:
 
         proxy_open = is_port_open("127.0.0.1", SERVICE_PROXY_PORT)
         keeper_owner = _find_tcp_listener_owner(SERVICE_PROXY_PORT) if proxy_open else None
+        foreign_owner = keeper_owner if (keeper_owner and not _is_our_proxy_owner(keeper_owner)) else None
+        pending_map = gstate.get("pending") if isinstance(gstate.get("pending"), dict) else {}
+        verified_ip = self._verified_ip or str(gstate.get("verified_ip", "") or "")
+        verified_by = self._verified_by or str(gstate.get("verified_by", "") or ("service-proxy" if verified_ip else ""))
+        last_wall_at = int(gstate.get("last_wall_at", 0) or 0)
+        last_error = self._last_error or str(gstate.get("last_error", "") or "")
+        last_rotate_ok = (
+            self._last_rotate_ok
+            if self._last_rotate_ok is not None
+            else (gstate.get("last_rotate_ok") if "last_rotate_ok" in gstate else None)
+        )
         return {
             "ok": True,
             "mode": mode,
             "warp_scope": scope,
             "custom_proxy": str(cfg.get("custom_proxy", "127.0.0.1:10808")),
             "custom_type": str(cfg.get("custom_type", "socks5")),
-            "public_ip": self._ip_cache or str(gstate.get("current", "")),
+            "public_ip": verified_ip or self._ip_cache or str(gstate.get("current", "")),
+            "verified_ip": verified_ip,
+            "verified_by": verified_by,
             "rotating": self._rotating,
             "healing": self._healing,
             "tor_downloading": self._tor_setup,
             "phase": phase,
             "hops": int(gstate.get("hops", 0) or 0),
+            "day_hops": int(gstate.get("day_hops", 0) or 0),
             "failed_hops": int(gstate.get("failed_hops", 0) or 0),
             "backoff_until": backoff_until,
             "last_message": self._last_message,
+            "last_error": last_error,
+            "last_wall_at": last_wall_at,
+            "last_rotate_ok": last_rotate_ok,
+            "pending_chats": len(pending_map),
             "proxy_running": proxy_open,
             "proxy_port": SERVICE_PROXY_PORT,
+            "proxy_owner": keeper_owner,
+            "proxy_foreign_owner": foreign_owner,
             "keeper_running": _worker_running("keeper"),
             "keeper_port_owner": keeper_owner,
             "guard_running": _worker_running("guard"),
@@ -396,51 +491,137 @@ class KoreNetworkEngine:
             mode = str(cfg.get("mode", "warp") or "warp")
             auto_resume.clear_opencode_free_limit()
 
-            if mode == "tor":
-                ok, msg = tor_manager.rotate_tor_circuit()
-                target = tor_manager.get_active_tor_target()
-                ip = str(trace_via_socks(target[0], target[1], timeout=7.0).get("ip", "") or "") if target else ""
-                if ok:
-                    bump_egress_epoch()
-                    self._ip_cache = ip
-                    self._ip_mode = "tor"
-                    self._ip_ts = time.time()
-                self._last_message = f"Tor rotacionado ({ip or '?'})." if ok else f"Falha no Tor: {msg}"
-                return {"ok": ok, "ip": ip, "message": self._last_message}
-
-            if mode == "custom":
-                ok, msg = proxy_chain.rotate_custom_proxy()
-                if ok:
-                    bump_egress_epoch()
-                self._last_message = msg
-                return {"ok": ok, "message": msg}
-
             if mode == "vpn":
+                self._last_error = ""
+                self._last_rotate_ok = True
                 self._last_message = "Modo VPN: troque o servidor no app da sua VPN."
                 return {"ok": True, "message": self._last_message}
 
+            foreign = _foreign_proxy_owner(SERVICE_PROXY_PORT)
+            if foreign:
+                owner_desc = f"PID {foreign.get('pid')} ({foreign.get('name') or foreign.get('exe') or 'processo externo'})"
+                self._last_rotate_ok = False
+                self._last_error = f"Porta {SERVICE_PROXY_PORT} ocupada por outra cópia: {owner_desc}. Feche-a para o Kore controlar o proxy."
+                self._last_message = self._last_error
+                return {"ok": False, "error": self._last_error, "message": self._last_message, "proxy_foreign_owner": foreign}
+
+            if mode == "tor":
+                before_trace = trace_service_proxy(timeout=6.0)
+                old_ip = str(before_trace.get("ip", "") or "")
+                ok, msg = tor_manager.rotate_tor_circuit()
+                after_trace = trace_service_proxy(timeout=8.0)
+                ip = str(after_trace.get("ip", "") or "")
+                if not ok or not ip or (old_ip and ip == old_ip):
+                    self._last_rotate_ok = False
+                    self._last_error = f"Tor não confirmou novo IP no proxy :{SERVICE_PROXY_PORT} ({msg or 'sem resposta'})."
+                    self._last_message = self._last_error
+                    return {"ok": False, "ip": ip, "error": self._last_error, "message": self._last_message}
+                bump_egress_epoch()
+                self._verified_ip = ip
+                self._verified_by = "service-proxy"
+                self._ip_cache = ip
+                self._ip_mode = "tor"
+                self._ip_ts = time.time()
+                self._last_error = ""
+                self._last_rotate_ok = True
+                self._last_message = f"Tor rotacionado ({ip}) via :{SERVICE_PROXY_PORT}."
+                return {"ok": True, "ip": ip, "verified_by": "service-proxy", "message": self._last_message}
+
+            if mode == "custom":
+                before_trace = trace_service_proxy(timeout=6.0)
+                old_ip = str(before_trace.get("ip", "") or "")
+                ok, msg = proxy_chain.rotate_custom_proxy()
+                if not ok:
+                    self._last_rotate_ok = False
+                    self._last_error = msg
+                    self._last_message = msg
+                    return {"ok": False, "error": msg, "message": msg}
+                bump_egress_epoch()
+                after_trace = trace_service_proxy(timeout=8.0)
+                ip = str(after_trace.get("ip", "") or "")
+                self._verified_ip = ip
+                self._verified_by = "service-proxy" if ip else ""
+                if ip:
+                    self._ip_cache = ip
+                    self._ip_mode = "custom"
+                    self._ip_ts = time.time()
+                self._last_error = ""
+                self._last_rotate_ok = True
+                self._last_message = f"{msg} ({old_ip or '?'} -> {ip or '?'})"
+                return {"ok": True, "ip": ip, "verified_by": self._verified_by, "message": self._last_message}
+
             warp_bin = find_warp_cli()
             if not warp_bin:
-                self._last_message = "Cloudflare WARP (warp-cli) não instalado."
-                return {"ok": False, "message": self._last_message}
+                self._last_rotate_ok = False
+                self._last_error = "Cloudflare WARP (warp-cli) não instalado."
+                self._last_message = self._last_error
+                return {"ok": False, "error": self._last_error, "message": self._last_message}
 
-            with keeper_pause_ctx("kore-ui-hop", seconds=300):
-                new_v6 = hop_once(warp_bin, max_reg_tries=4)
-            if not new_v6:
-                self._last_message = "Não foi possível obter um novo IP no WARP agora."
-                return {"ok": False, "message": self._last_message}
+            before_trace = trace_service_proxy(timeout=6.0)
+            old_ip = str(before_trace.get("ip", "") or "")
+            old_prefix = normalize_v6_64(old_ip)
+            gstate = self._read_guard_state()
+            blacklist = {str(x) for x in (gstate.get("blacklist") or []) if x}
+            burnt_until = gstate.get("burnt_until") if isinstance(gstate.get("burnt_until"), dict) else {}
+            now_ts = time.time()
+            active_blacklist = {
+                p for p in blacklist
+                if float(burnt_until.get(p, now_ts + 1) or 0) > now_ts
+            }
+
+            confirmed_ip = ""
+            fail_reason = "proxy-down"
+            deadline = time.monotonic() + MAX_ROTATE_TOTAL_SECONDS
+            with keeper_pause_ctx("kore-ui-hop", seconds=180):
+                for attempt in range(1, MAX_ROTATE_ATTEMPTS + 1):
+                    if time.monotonic() >= deadline:
+                        fail_reason = "timeout"
+                        break
+                    cand = hop_once(warp_bin, max_reg_tries=2)
+                    if not cand:
+                        fail_reason = "warp-hop-failed"
+                        continue
+                    after_trace = trace_service_proxy(timeout=6.0)
+                    proxy_ip = str(after_trace.get("ip", "") or "")
+                    proxy_warp = str(after_trace.get("warp", "") or "").lower()
+                    if not proxy_ip:
+                        fail_reason = f"proxy :{SERVICE_PROXY_PORT} não respondeu após hop"
+                        continue
+                    if proxy_warp not in ("on", "plus"):
+                        fail_reason = f"leak (warp={proxy_warp or 'off'} no proxy :{SERVICE_PROXY_PORT})"
+                        continue
+                    new_prefix = normalize_v6_64(proxy_ip)
+                    if old_prefix and new_prefix == old_prefix:
+                        fail_reason = f"mesmo /64 ({proxy_ip}) após tentativa {attempt}"
+                        continue
+                    if new_prefix and new_prefix in active_blacklist:
+                        fail_reason = f"/64 na blacklist ({proxy_ip})"
+                        continue
+                    confirmed_ip = proxy_ip
+                    break
+
+            if not confirmed_ip:
+                self._last_rotate_ok = False
+                self._last_error = f"Rotação WARP não confirmada via :{SERVICE_PROXY_PORT}: {fail_reason}."
+                self._last_message = self._last_error
+                append_log(f"rotate_now failed: {self._last_error}", level="warn")
+                return {"ok": False, "error": self._last_error, "message": self._last_message}
 
             try:
                 (LANE_DIR / "edge_reroll").write_text(str(time.time()), encoding="utf-8")
             except OSError:
                 pass
             bump_egress_epoch()
-            self._record_hop(new_v6)
-            self._ip_cache = new_v6
+            self._record_hop(confirmed_ip)
+            self._verified_ip = confirmed_ip
+            self._verified_by = "service-proxy"
+            self._ip_cache = confirmed_ip
             self._ip_mode = mode
             self._ip_ts = time.time()
-            self._last_message = f"Novo IP WARP: {new_v6}"
-            return {"ok": True, "ip": new_v6, "message": self._last_message}
+            self._last_error = ""
+            self._last_rotate_ok = True
+            self._last_message = f"Novo IP WARP confirmado via :{SERVICE_PROXY_PORT}: {confirmed_ip}"
+            return {"ok": True, "ip": confirmed_ip, "verified_by": "service-proxy", "message": self._last_message}
         finally:
             with self._lock:
                 self._rotating = False
