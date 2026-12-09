@@ -135,6 +135,44 @@ bwrap --unshare-net --unshare-pid --dev-bind /dev /dev --proc /proc \
       --bind / / -- sh -c 'ip addr 2>/dev/null || true'
 ```
 
+## Temas e cores (paridade Windows)
+
+No Windows, temas, paletas ASCII e fontes são aplicados nativamente pelo app
+Kore em `Opencode/opencode-dev/packages/app/src/kore/`. No Linux/NixOS, o
+OpenCode Desktop é o pacote stock e a UI do Kore entra por injeção: o loader
+(`kore_loader.js`) carrega `/kore.js` do daemon e o `THEME_JS` aplica o CSS.
+
+Fluxo:
+
+```text
+Ctrl+Shift+K → Aparência & Temas → POST /api/themes/*
+  → ~/.local/share/Kore/desktop_theme.json
+  → GET /appearance?rev=<revision> (alias: /themes/state)
+  → THEME_JS.paint() → <style> + data-tc-theme + data-color-scheme
+  → #nx-ascii-bg (cena ASCII) / #nx-wp-bg (wallpaper)
+```
+
+O estado fica em `desktop_theme.json`; o cache do renderer em
+`localStorage['opennexus.desktop.theme.v2']`. Trocar de tema leva até 2 s
+(poll do daemon). `catalog_state()['ready']` considera o modo de integração:
+no flake, o shim Electron conta como integrado (`KORE_DESKTOP_ENTRY` /
+`~/.nix-profile/bin/opencode-desktop-kore`).
+
+Diagnóstico:
+
+```bash
+curl -s http://127.0.0.1:41990/appearance | head -c 200
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:41990/themes/state
+kore-doctor
+tail -f ~/.local/share/Kore/logs/shim.log
+```
+
+Se o modal abrir mas as cores não mudarem, confirme que o daemon em execução é
+o build atual (`nix profile install .#` e rode `kore-setup` de novo): as rotas
+`/themes/state`, `/themes/wallpaper` e `/themes/ascii_scenes.js` só existem na
+versão corrigida. Erros `libEGL.so.1` no log vêm do Chromium em fallback de GPU
+(`--use-gl=disabled`); o canvas 2D continua funcionando em software.
+
 ## Troubleshooting
 
 - **`bubblewrap (bwrap) não encontrado`**: use o wrapper do flake

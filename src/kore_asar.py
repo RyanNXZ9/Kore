@@ -121,24 +121,41 @@ def _shim_launcher() -> Path | None:
     o shim não modifica o app.asar — injeta o loader em runtime.
     """
     override = os.environ.get("KORE_DESKTOP_SHIM", "").strip()
-    if override:
-        p = Path(override)
-        if p.is_file() and os.access(p, os.X_OK):
-            return p
+    candidates = [override] if override else []
+    # Wrappers do flake exportam estas envs; o daemon as herda do kore-setup,
+    # mas o autostart pode subir o kore-daemon sem elas.
+    for name in ("KORE_DESKTOP_ENTRY", "KORE_DESKTOP_RUNTIME"):
+        value = os.environ.get(name, "").strip()
+        if value:
+            candidates.append(value)
+    candidates.extend([
+        str(Path.home() / ".nix-profile" / "bin" / "opencode-desktop-kore"),
+        "/run/current-system/sw/bin/opencode-desktop-kore",
+    ])
+    for candidate in candidates:
+        p = Path(candidate)
+        if not (p.is_file() and os.access(p, os.X_OK)):
+            continue
+        try:
+            if p.resolve() == SHADOW_DESKTOP_LAUNCHER.resolve():
+                continue
+        except OSError:
+            if str(p) == str(SHADOW_DESKTOP_LAUNCHER):
+                continue
+        return p
     try:
         found = shutil.which("opencode-desktop-kore")
     except Exception:
-        return None
-    if not found:
-        return None
-    p = Path(found)
-    try:
-        if p.resolve() == SHADOW_DESKTOP_LAUNCHER.resolve():
-            return None
-    except OSError:
-        if str(p) == str(SHADOW_DESKTOP_LAUNCHER):
-            return None
-    return p
+        found = ""
+    if found:
+        p = Path(found)
+        try:
+            if p.resolve() != SHADOW_DESKTOP_LAUNCHER.resolve():
+                return p
+        except OSError:
+            if str(p) != str(SHADOW_DESKTOP_LAUNCHER):
+                return p
+    return None
 
 
 def integration_mode() -> str:

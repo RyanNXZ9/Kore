@@ -627,61 +627,55 @@ _KORE_NATIVE_UI_JS = r'''
         ${inner}
       `;
       body.querySelectorAll('#krThemeSub button').forEach(b => { b.onclick = () => { themeSub = b.dataset.sub; render(); }; });
-      body.querySelectorAll('[data-pick-theme]').forEach(b => {
-        b.onclick = async () => {
-          themeCatalog = await api('/api/themes/select', { method: 'POST', body: { id: b.dataset.pickTheme } });
-          toast('Tema aplicado!');
+      const themeApi = async (path, body, okMsg) => {
+        try {
+          themeCatalog = await api(path, { method: 'POST', body });
+          if (okMsg) toast(okMsg);
           render();
-        };
+        } catch (e) {
+          toast('Erro ao aplicar tema: ' + (e && e.message ? e.message : e));
+        }
+      };
+      body.querySelectorAll('[data-pick-theme]').forEach(b => {
+        b.onclick = () => themeApi('/api/themes/select', { id: b.dataset.pickTheme }, 'Tema aplicado!');
       });
       if (body.querySelector('#krAsciiSearch')) {
         body.querySelector('#krAsciiSearch').oninput = e => { asciiSearch = e.target.value; render(); };
-        const pushAscii = async patch => { themeCatalog = await api('/api/themes/ascii', { method: 'POST', body: patch }); render(); };
+        const pushAscii = patch => themeApi('/api/themes/ascii', patch);
         body.querySelector('#krAsciiPause').onclick = () => pushAscii({ paused: !ao.paused });
         body.querySelector('#krAsciiGlyph').onchange = e => pushAscii({ glyphs: e.target.value });
         body.querySelector('#krAsciiScale').onchange = e => pushAscii({ scale: e.target.value });
         body.querySelector('#krAsciiInt').onchange = e => pushAscii({ intensity: Number(e.target.value) });
       }
       if (body.querySelector('#krApplyCustom')) {
-        body.querySelector('#krApplyCustom').onclick = async () => {
-          themeCatalog = await api('/api/themes/custom', {
-            method: 'POST',
-            body: {
-              bg: body.querySelector('#krCuBg').value,
-              panel: body.querySelector('#krCuPanel').value,
-              accent: body.querySelector('#krCuAccent').value,
-              text: body.querySelector('#krCuText').value,
-              scheme: body.querySelector('#krCuScheme').value,
-            },
-          });
-          toast('Tema personalizado aplicado!');
-          render();
-        };
+        body.querySelector('#krApplyCustom').onclick = () => themeApi('/api/themes/custom', {
+          bg: body.querySelector('#krCuBg').value,
+          panel: body.querySelector('#krCuPanel').value,
+          accent: body.querySelector('#krCuAccent').value,
+          text: body.querySelector('#krCuText').value,
+          scheme: body.querySelector('#krCuScheme').value,
+        }, 'Tema personalizado aplicado!');
       }
       if (body.querySelector('#krWpFile')) {
         body.querySelector('#krWpFile').onchange = e => {
           const f = e.target.files && e.target.files[0];
           if (!f) return;
           const reader = new FileReader();
-          reader.onload = async () => {
-            themeCatalog = await api('/api/themes/wallpaper', { method: 'POST', body: { data_url: reader.result, name: f.name } });
-            toast('Wallpaper aplicado!');
-            render();
-          };
+          reader.onload = () => themeApi('/api/themes/wallpaper', { data_url: reader.result, name: f.name }, 'Wallpaper aplicado!');
           reader.readAsDataURL(f);
         };
-        const pushWp = async patch => { themeCatalog = await api('/api/themes/wallpaper', { method: 'POST', body: patch }); render(); };
+        const pushWp = patch => themeApi('/api/themes/wallpaper', patch);
         body.querySelector('#krWpOp').onchange = e => pushWp({ opacity: Number(e.target.value) });
         body.querySelector('#krWpBlur').onchange = e => pushWp({ blur: Number(e.target.value) });
         body.querySelector('#krWpDim').onchange = e => pushWp({ dim: Number(e.target.value) });
-        if (body.querySelector('#krWpClear')) body.querySelector('#krWpClear').onclick = async () => { themeCatalog = await api('/api/themes/wallpaper-clear', { method: 'POST', body: {} }); toast('Wallpaper removido.'); render(); };
+        if (body.querySelector('#krWpClear')) body.querySelector('#krWpClear').onclick = () => themeApi('/api/themes/wallpaper-clear', {}, 'Wallpaper removido.');
       }
       body.querySelectorAll('[data-pr]').forEach(el => {
-        el.onchange = async () => { themeCatalog = await api('/api/themes/prism', { method: 'POST', body: { [el.dataset.pr]: el.checked } }); render(); };
+        el.onchange = () => themeApi('/api/themes/prism', { [el.dataset.pr]: el.checked });
       });
       if (body.querySelector('#krPet1')) {
-        body.querySelector('#krPet1').onchange = async e => { themeCatalog = await api('/api/themes/prism', { method: 'POST', body: { mascot_primary: e.target.value } }); };
-        body.querySelector('#krPet2').onchange = async e => { themeCatalog = await api('/api/themes/prism', { method: 'POST', body: { mascot_secondary: e.target.value } }); };
+        body.querySelector('#krPet1').onchange = e => themeApi('/api/themes/prism', { mascot_primary: e.target.value });
+        body.querySelector('#krPet2').onchange = e => themeApi('/api/themes/prism', { mascot_secondary: e.target.value });
       }
       return;
     }

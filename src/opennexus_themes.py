@@ -625,6 +625,15 @@ def _appearance_current() -> dict:
     wp_active = bool(wp.get('enabled') and wp.get('file'))
     css = stylesheet(key, st['custom'], wp)
     mascot = MASCOTS.get(key, '')
+    if key == 'default':
+        scheme = 'dark'
+    elif key == 'custom':
+        scheme = _custom_theme_obj(st['custom'])['scheme']
+    elif key.startswith('ascii:'):
+        t = _ascii_theme_obj(key[6:])
+        scheme = t['scheme'] if t else 'dark'
+    else:
+        scheme = BY_ID.get(key, {}).get('scheme', 'dark')
     ascii_payload = None
     if not wp_active and key.startswith('ascii:') and key[6:] in ASCII_BY_ID:
         ascii_payload = {
@@ -643,14 +652,14 @@ def _appearance_current() -> dict:
         }
     prism_payload = st['prism']
     rev_src = (
-        key + css + mascot
+        key + css + mascot + scheme
         + json.dumps(ascii_payload or {}, sort_keys=True)
         + json.dumps(wp_payload or {}, sort_keys=True)
         + json.dumps(prism_payload or {}, sort_keys=True)
     )
     revision = hashlib.sha256(rev_src.encode()).hexdigest()[:16]
     return {
-        'ok': True, 'id': key, 'css': css, 'mascot': mascot,
+        'ok': True, 'id': key, 'css': css, 'mascot': mascot, 'scheme': scheme,
         'ascii': ascii_payload, 'wallpaper': wp_payload, 'prism': prism_payload, 'revision': revision,
     }
 
@@ -666,7 +675,7 @@ def catalog_state() -> dict:
     import kore_asar
     st = _read_state()
     info = kore_asar.status()
-    ready = bool(info.get('patched'))
+    ready = kore_asar.integration_mode() != 'patch' or bool(info.get('patched'))
     note = 'As trocas aplicam ao vivo no OpenCode em até 2 segundos.' if ready else 'Integre o Kore ao OpenCode para aplicar os temas.'
     wp = dict(st['wallpaper'])
     wp['has_image'] = bool(wp.get('file'))
@@ -728,10 +737,13 @@ def save_ascii(scene_id: str | None, opts: dict | None) -> dict:
         if clean_id not in ASCII_BY_ID:
             return {'ok': False, 'error': 'Cena ASCII desconhecida.'}
         key = 'ascii:' + clean_id
+    merged = dict(cur['ascii_opts'])
+    if isinstance(opts, dict):
+        merged.update(opts)
     wp = dict(cur['wallpaper'])
     if wp.get('enabled'):
         wp['enabled'] = False
-    return _write_state(key, cur['custom'], _clean_ascii_opts(opts if opts is not None else cur['ascii_opts']), wp)
+    return _write_state(key, cur['custom'], _clean_ascii_opts(merged), wp)
 
 
 def set_wallpaper_file(src_path: str) -> dict:
@@ -762,6 +774,50 @@ def set_wallpaper_file(src_path: str) -> dict:
         return _write_state(cur['id'], cur['custom'], cur['ascii_opts'], wp)
     except OSError as exc:
         return {'ok': False, 'error': str(exc)}
+
+
+def save_wallpaper_data_url(data_url: str, name: str = 'wallpaper.png') -> dict:
+    """Save a renderer data: URL using the same validation as a file upload."""
+    try:
+        match = re.match(r'^data:([^;,]+);base64,(.*)$', str(data_url or ''), re.S)
+        if not match:
+            return {'ok': False, 'error': 'Imagem inválida.'}
+        mime = match.group(1).lower()
+        ext = next((e for e, m in WALLPAPER_EXTS.items() if m == mime), '')
+        if not ext:
+            return {'ok': False, 'error': 'Formato não suportado. Use PNG, JPG, WEBP, GIF ou BMP.'}
+        raw = base64.b64decode(match.group(2).strip(), validate=True)
+        if not raw or len(raw) > MAX_WALLPAPER_BYTES:
+            return {'ok': False, 'error': 'A imagem deve ter até 25 MB.'}
+        rev = hashlib.sha256(raw).hexdigest()[:12]
+        tmp = WALLPAPER_DIR / ('.upload-' + rev + ext)
+        with LOCK:
+            WALLPAPER_DIR.mkdir(parents=True, exist_ok=True)
+            tmp.write_bytes(raw)
+        try:
+            res = set_wallpaper_file(str(tmp))
+        finally:
+            tmp.unlink(missing_ok=True)
+        if res.get('ok'):
+            cur = _read_state()
+            wp = dict(cur['wallpaper'])
+            wp['name'] = Path(name).name[:140]
+            res = _write_state(cur['id'], cur['custom'], cur['ascii_opts'], wp)
+        return res
+    except (OSError, ValueError) as exc:
+        return {'ok': False, 'error': str(exc)}
+
+
+def set_custom(cfg: dict) -> dict:
+    return save_custom(cfg)
+
+
+def set_ascii_opts(opts: dict | None) -> dict:
+    return save_ascii(None, opts)
+
+
+def set_wallpaper(opts: dict | None) -> dict:
+    return save_wallpaper_opts(opts)
 
 
 def save_wallpaper_opts(opts: dict | None) -> dict:
@@ -848,7 +904,7 @@ THEME_JS = r'''
   bgCanvas.style.display = 'none';
   document.body.insertBefore(bgCanvas, wpBox.nextSibling);
   const bgCtx = bgCanvas.getContext('2d');
-  let asciiCfg = null, engineLoading = false, raf = 0, lastTick = 0, elapsed = 0, winBlurred = false;
+  let asciiCfg = null, raf = 0, lastTick = 0, elapsed = 0, winBlurred = false;
   let wpRevLoaded = '', wpBlobUrl = '';
 
   function releaseWallpaperBlob() {
@@ -878,7 +934,7 @@ THEME_JS = r'''
     const rev = wp.rev || '1';
     if (wpRevLoaded === rev && wpBlobUrl) return;
     wpRevLoaded = rev;
-    fetch('http://127.0.0.1:__PORT__/themes/wallpaper?v=' + encodeURIComponent(rev), {
+    fetch('http://127.0.0.1:__PORT__/wallpaper/image?v=' + encodeURIComponent(rev), {
       headers: {'X-OpenNexus': '1'}, cache: 'no-store'
     }).then(r => r.ok ? r.blob() : null).then(blob => {
       if (!blob || disposed) return;
@@ -889,22 +945,9 @@ THEME_JS = r'''
   }
 
   function ensureEngine() {
-    if (typeof window.drawAsciiScene === 'function' || engineLoading) return;
-    engineLoading = true;
-    fetch('http://127.0.0.1:__PORT__/themes/ascii_scenes.js', { headers: {'X-OpenNexus': '1'}, cache: 'force-cache' })
-      .then(r => r.ok ? r.text() : '')
-      .then(code => {
-        if (!code || disposed) return;
-        const blob = new Blob([code], { type: 'application/javascript' });
-        const url = URL.createObjectURL(blob);
-        const s = document.createElement('script');
-        s.src = url;
-        s.onload = () => { URL.revokeObjectURL(url); if (asciiCfg && !disposed) startLoop(); };
-        s.onerror = () => URL.revokeObjectURL(url);
-        document.head.appendChild(s);
-      })
-      .catch(() => {})
-      .finally(() => { engineLoading = false; });
+    // O engine vem inlined no bundle servido por /kore.js (kore_ui_js.py:31).
+    // Nao ha endpoint dedicado ao engine; nada a carregar aqui.
+    return;
   }
 
   function resizeBg() {
@@ -973,6 +1016,8 @@ THEME_JS = r'''
     style.textContent = data.css;
     if (data.id === 'default') document.documentElement.removeAttribute('data-tc-theme');
     else document.documentElement.setAttribute('data-tc-theme', data.id);
+    if (data.scheme === 'light' || data.scheme === 'dark') document.documentElement.setAttribute('data-color-scheme', data.scheme);
+    else document.documentElement.removeAttribute('data-color-scheme');
     mascot.innerHTML = data.mascot || '';
     applyWallpaper(data.wallpaper || null);
     window.__opennexusLastPrism = data.prism || null;
@@ -992,7 +1037,7 @@ THEME_JS = r'''
     controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 2500);
     try {
-      const response = await fetch('http://127.0.0.1:__PORT__/themes/state?revision=' + encodeURIComponent(revision), {
+      const response = await fetch('http://127.0.0.1:__PORT__/appearance?rev=' + encodeURIComponent(revision), {
         headers: {'X-OpenNexus': '1'}, cache: 'no-store', signal: controller.signal
       });
       if (response.ok) { const data = await response.json(); if (!disposed) paint(data); }
@@ -1012,6 +1057,7 @@ THEME_JS = r'''
     window.removeEventListener('focus', onWinFocus);
     wpBox.remove(); bgCanvas.remove(); style.remove(); mascot.remove();
     document.documentElement.removeAttribute('data-tc-theme');
+    document.documentElement.removeAttribute('data-color-scheme');
     document.documentElement.removeAttribute('data-tc-wp');
   }};
 })();

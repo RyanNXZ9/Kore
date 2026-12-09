@@ -8,6 +8,8 @@ import json
 import os
 from pathlib import Path
 import sys
+import threading
+import time
 import urllib.parse
 import webbrowser
 from typing import Any
@@ -27,7 +29,7 @@ from kore_common import (
     set_windows_autostart,
     spawn_detached,
 )
-from kore_network import KoreNetworkEngine
+from kore_network import KoreNetworkEngine, ensure_workers_running
 import kore_plugins
 from kore_ui_js import build_kore_bundle_js
 import opennexus_gateway
@@ -138,11 +140,20 @@ class _KoreHandler(BaseHTTPRequestHandler):
         if path == "/appearance":
             rev = (qs.get("rev") or [""])[0]
             return self._send_json(200, opennexus_themes.appearance(rev))
-        if path == "/wallpaper/image":
-            raw, mime = opennexus_themes.wallpaper_bytes()
+        if path in ("/wallpaper/image", "/themes/wallpaper"):
+            result = opennexus_themes.wallpaper_bytes()
+            raw, mime = result if result else (None, None)
             if not raw:
                 return self._send_json(404, {"ok": False})
             return self._send_bytes(200, mime or "application/octet-stream", raw)
+        if path == "/themes/state":
+            rev = (qs.get("revision") or qs.get("rev") or [""])[0]
+            return self._send_json(200, opennexus_themes.appearance(rev))
+        if path == "/themes/ascii_scenes.js":
+            # Compatibilidade com bundles em cache: o engine atual vem em /kore.js.
+            return self._send_bytes(
+                200, "application/javascript; charset=utf-8", opennexus_themes.ascii_scenes_bytes()
+            )
         if path == "/usage/stats":
             force = (qs.get("force") or [""])[0] == "1"
             return self._send_json(200, opennexus_usage.stats(force=force))
@@ -364,6 +375,19 @@ def run_daemon() -> int:
         except Exception as exc:
             append_log(f"asar boot guard error: {exc}", level="warn")
         _NET.start()
+
+        # Watchdog: o keeper (:41987) pode morrer (ex.: túnel WARP isolado cai).
+        # Sem isso, o lane fica fora para sempre — só o boot do daemon recriaria
+        # os workers. Reavalia a cada 15s; ensure_workers_running é idempotente.
+        def _workers_watchdog() -> None:
+            while True:
+                time.sleep(15)
+                try:
+                    ensure_workers_running()
+                except Exception as exc:  # noqa: BLE001
+                    append_log(f"workers watchdog error: {exc}", level="warn")
+
+        threading.Thread(target=_workers_watchdog, daemon=True, name="kore-workers-watchdog").start()
         try:
             if load_settings().get("gateway_enabled"):
                 opennexus_gateway.start_for_mode()

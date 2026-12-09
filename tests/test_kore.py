@@ -1,6 +1,7 @@
 """Automated test suite for Kore (fully isolated via tmp_path, never touches real app.asar or %LOCALAPPDATA%\\Kore)."""
 from __future__ import annotations
 
+import base64
 import ctypes
 from http.server import ThreadingHTTPServer
 import io
@@ -25,6 +26,8 @@ import kore_asar
 import kore_common
 import kore_daemon
 import kore_plugins
+import opennexus_themes
+from kore_ui_js import build_kore_bundle_js
 import ouc_migrate
 import proxy_chain
 import win_job
@@ -142,6 +145,10 @@ def test_asar_inject_restore_and_legacy_cleanup(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setattr(kore_asar, "is_opencode_running", lambda: False)
     monkeypatch.setattr(kore_asar, "asar_integrity_enforced", lambda: False)
     monkeypatch.setattr(kore_asar, "_AUTO_REPATCHED", False)
+    for name in ("KORE_DESKTOP_ENTRY", "KORE_DESKTOP_RUNTIME", "KORE_DESKTOP_SHIM"):
+        monkeypatch.setenv(name, "")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(kore_asar.shutil, "which", lambda name: None)
 
     base_html = (
         '<!doctype html><html><head>'
@@ -268,3 +275,156 @@ def test_win_job_layout_and_invalid_pid() -> None:
     assert win_job.assign(-1) is False
     assert win_job.assign(0) is False
     assert win_job.assign(99999999) is False
+
+
+def _theme_sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Isolate theme files, wallpaper and daemon token in tmp_path."""
+    monkeypatch.setattr(opennexus_themes, "STATE_FILE", tmp_path / "desktop_theme.json")
+    monkeypatch.setattr(opennexus_themes, "WALLPAPER_DIR", tmp_path / "wallpaper")
+    monkeypatch.setattr(kore_common, "DAEMON_TOKEN_FILE", tmp_path / "daemon.token")
+    monkeypatch.setattr(kore_daemon._KoreHandler, "_cached_token", None)
+    monkeypatch.setattr(kore_asar, "PATCH_STATE_FILE", tmp_path / "asar_patch.json")
+    monkeypatch.setenv("KORE_DESKTOP_ENTRY", "")
+    monkeypatch.setenv("KORE_DESKTOP_RUNTIME", "")
+    monkeypatch.setenv("KORE_DESKTOP_SHIM", "")
+    monkeypatch.setenv("KORE_REAL_APP", "")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(kore_asar.shutil, "which", lambda name: None)
+
+
+def _theme_server() -> ThreadingHTTPServer:
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), kore_daemon._KoreHandler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def _post_json(base: str, path: str, body: dict, token: str) -> dict:
+    req = urllib.request.Request(
+        base + path,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", "X-Kore-Token": token},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=3) as resp:
+        return json.loads(resp.read())
+
+
+def test_theme_state_route_returns_payload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    srv = _theme_server()
+    try:
+        base = f"http://127.0.0.1:{srv.server_port}"
+        with urllib.request.urlopen(base + "/themes/state", timeout=3) as resp:
+            data = json.loads(resp.read())
+        assert resp.status == 200
+        assert data["ok"] is True and isinstance(data["id"], str)
+        assert isinstance(data["css"], str) and "data-tc-theme" in data["css"]
+        assert data["scheme"] in ("dark", "light") and isinstance(data["revision"], str)
+        with urllib.request.urlopen(base + "/themes/state?revision=" + data["revision"], timeout=3) as resp2:
+            unchanged = json.loads(resp2.read())
+        assert unchanged.get("unchanged") is True
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_theme_wallpaper_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    srv = _theme_server()
+    try:
+        base = f"http://127.0.0.1:{srv.server_port}"
+        for path in ("/themes/wallpaper", "/wallpaper/image"):
+            with pytest.raises(urllib.error.HTTPError) as exc:
+                urllib.request.urlopen(base + path, timeout=3)
+            assert exc.value.code == 404
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_theme_bundle_uses_live_routes() -> None:
+    js = build_kore_bundle_js()
+    assert "/themes/state" not in js
+    assert "/themes/wallpaper?v=" not in js
+    assert "/themes/ascii_scenes.js" not in js
+    assert "/appearance?rev=" in js and "/wallpaper/image?v=" in js
+    assert "__PORT__" not in js
+    assert "setAttribute('data-color-scheme', data.scheme)" in js
+
+
+def test_theme_post_actions_call_existing_functions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    srv = _theme_server()
+    try:
+        base = f"http://127.0.0.1:{srv.server_port}"
+        token = kore_common.daemon_token(create=True)
+        assert _post_json(base, "/api/themes/custom", {
+            "bg": "#101010", "panel": "#202020", "accent": "#00ffcc",
+            "text": "#ffffff", "scheme": "dark",
+        }, token)["ok"] is True
+        assert json.loads((tmp_path / "desktop_theme.json").read_text())["id"] == "custom"
+        assert _post_json(base, "/api/themes/ascii", {"glyphs": "braille", "scale": "chunky"}, token)["ok"] is True
+        assert _post_json(base, "/api/themes/wallpaper-clear", {}, token)["ok"] is True
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_save_wallpaper_data_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from PIL import Image
+
+    _theme_sandbox(tmp_path, monkeypatch)
+    buf = io.BytesIO()
+    Image.new("RGB", (1, 1), (1, 2, 3)).save(buf, format="PNG")
+    data_url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+    res = opennexus_themes.save_wallpaper_data_url(data_url, "foto.png")
+    assert res["ok"] is True, res
+    assert (tmp_path / "wallpaper" / "custom.png").is_file()
+    raw, mime = opennexus_themes.wallpaper_bytes()
+    assert raw and mime == "image/png"
+    assert opennexus_themes._read_state()["wallpaper"]["name"] == "foto.png"
+    assert opennexus_themes.save_wallpaper_data_url("data:image/x-icon;base64,AAAA")["ok"] is False
+    assert opennexus_themes.save_wallpaper_data_url("nao-e-data-url")["ok"] is False
+    assert opennexus_themes.save_wallpaper_data_url("data:image/png;base64,!!!")["ok"] is False
+    monkeypatch.setattr(opennexus_themes, "MAX_WALLPAPER_BYTES", 10)
+    assert opennexus_themes.save_wallpaper_data_url(data_url)["ok"] is False
+
+
+def test_catalog_ready_in_shim_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    shim = tmp_path / "opencode-desktop-kore"
+    shim.write_text("#!/bin/sh\n", encoding="utf-8")
+    shim.chmod(0o755)
+    monkeypatch.setenv("KORE_DESKTOP_ENTRY", str(shim))
+    assert kore_asar.integration_mode() == "shim"
+    catalog = opennexus_themes.catalog_state()
+    assert catalog["ready"] is True
+    assert "até 2 segundos" in catalog["message"]
+    monkeypatch.delenv("KORE_DESKTOP_ENTRY", raising=False)
+    monkeypatch.setattr(kore_asar, "_shim_launcher", lambda: None)
+    assert opennexus_themes.catalog_state()["ready"] is False
+
+
+def test_appearance_has_scheme_and_canvas_hooks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    assert opennexus_themes.select("ascii:aurora")["ok"] is True
+    data = opennexus_themes.appearance()
+    assert data["scheme"] == "dark"
+    assert 'html[data-tc-theme="ascii:aurora"]' in data["css"]
+    assert "#nx-ascii-bg" in data["css"]
+    assert data["ascii"]["theme"]["id"] == "aurora"
+    assert opennexus_themes.select("opennexus-light")["ok"] is True
+    light = opennexus_themes.appearance()
+    assert light["scheme"] == "light" and light["ascii"] is None
+    assert opennexus_themes.select("default")["ok"] is True
+    assert opennexus_themes.appearance()["scheme"] == "dark"
+
+
+def test_ascii_partial_patch_preserves_other_options(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    assert opennexus_themes.save_ascii(None, {
+        "glyphs": "braille", "scale": "chunky", "intensity": 37, "paused": True,
+    })["ok"] is True
+    assert opennexus_themes.save_ascii(None, {"glyphs": "blocks"})["ok"] is True
+    opts = opennexus_themes._read_state()["ascii_opts"]
+    assert opts == {"glyphs": "blocks", "scale": "chunky", "intensity": 37, "paused": True}

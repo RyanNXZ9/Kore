@@ -39,3 +39,6 @@ PROMPT_*.md
 .DS_Store
 Thumbs.db
 result
+
+# Nix build symlinks (locais, apontam para /nix/store)
+result-*

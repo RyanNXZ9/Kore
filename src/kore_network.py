@@ -75,7 +75,6 @@ def _worker_cmd(role: str) -> list[str]:
     return [py, str(script), "--worker", role]
 
 
-_PORT_WARN_CACHE: dict[tuple[int, int], float] = {}
 _AF_INET = 2
 _TCP_TABLE_OWNER_PID_LISTENER = 3
 _ERROR_INSUFFICIENT_BUFFER = 122
@@ -147,22 +146,14 @@ def _worker_running(role: str) -> bool:
     except OSError:
         pass
     if role == "keeper" and is_port_open("127.0.0.1", SERVICE_PROXY_PORT):
-        owner = _find_tcp_listener_owner(SERVICE_PROXY_PORT)
-        pid = int(owner["pid"]) if owner else 0
-        now = time.time()
-        key = (SERVICE_PROXY_PORT, pid)
-        if now - _PORT_WARN_CACHE.get(key, 0.0) >= 60.0:
-            _PORT_WARN_CACHE[key] = now
-            if owner:
-                append_log(
-                    f"port {SERVICE_PROXY_PORT} occupied with stale keeper heartbeat: pid={owner['pid']} cmdline={owner['cmdline']}",
-                    level="warn",
-                )
-            else:
-                append_log(
-                    f"port {SERVICE_PROXY_PORT} occupied with stale keeper heartbeat (owner unknown)",
-                    level="warn",
-                )
+        # O tick do heartbeat do keeper é 45s — maior que o limiar acima —,
+        # então um keeper saudável sempre pareceria "stale" aqui e o
+        # ensure_workers_running spawnaria um duplicado (que morre no mutex,
+        # gerando o spam "stale keeper heartbeat"). Se a porta está servida,
+        # o keeper está fazendo o trabalho dele: considere-o vivo. Um keeper
+        # travado continuaria segurando a porta de qualquer forma — spawn não
+        # resolveria (mutex + bind ocupado).
+        return True
     return False
 
 

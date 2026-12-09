@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.1.1 — paridade visual Linux/NixOS
+
+### Corrigido
+
+- **Temas e cores do menu Kore**: o `THEME_JS` consultava rotas antigas
+  (`/themes/state`, `/themes/wallpaper`, `/themes/ascii_scenes.js`) que o daemon
+  não serve; agora usa `/appearance` e `/wallpaper/image`, com aliases no daemon
+  para compatibilidade. O estado era salvo e o toast aparecia, mas nada mudava
+  na tela.
+- **Paletas / Personalizar / Wallpaper**: `set_custom`, `set_ascii_opts`,
+  `set_wallpaper` e `save_wallpaper_data_url` implementados; uploads por data URL
+  passam pela mesma validação de arquivo (MIME / 25 MB).
+- **Modo de integração**: o shim do flake é detectado por `KORE_DESKTOP_ENTRY` /
+  `KORE_DESKTOP_RUNTIME` e pelos perfis Nix, então a UI mostra “trocas ao vivo”
+  em vez de “integre o Kore”.
+- **Paridade nativa**: `data-color-scheme` acompanha o tema (como no app Kore
+  Windows) e erros de API viram toast na aba de temas.
+- **Testes**: 8 regressões cobrindo rotas, payload, upload, aliases e modo shim.
+
+### Windows
+
+- Nenhuma mudança; a implementação nativa permanece intacta.
+
 ## 1.1.0 — Linux/NixOS rootless
 
 ### Linux/NixOS

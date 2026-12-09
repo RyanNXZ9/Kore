@@ -102,13 +102,44 @@ export KORE_SHIM_LOG="$LOG_DIR/shim.log"
 # kore_setup._desktop_env aplica. Deve casar com ouc_common.SERVICE_PROXY_PORT
 # (41987). Sem o proxy no ar, segue só com a UI e registra o aviso.
 PROXY_PORT="${KORE_PROXY_PORT:-41987}"
+DAEMON_PORT="${KORE_DAEMON_PORT:-41990}"
 proxy_up() {
   (exec 3<>"/dev/tcp/127.0.0.1/$PROXY_PORT") 2>/dev/null
 }
+daemon_up() {
+  (exec 3<>"/dev/tcp/127.0.0.1/$DAEMON_PORT") 2>/dev/null
+}
 if ! proxy_up; then
-  # O setup pode ainda estar subindo o daemon/lane; espera curta.
+  # Kore instalado (token existe) merece espera longa: o keeper pode levar
+  # ~1 min para subir o WARP. Sem instalação, espera curta e segue.
+  max_wait=4
+  [ -f "$KORE_TOKEN_FILE" ] && max_wait=60
+  # Sem daemon no ar, tenta subir o nosso (embutido no flake, ao lado do
+  # launcher); o daemon é quem gera o keeper/proxy do lane.
+  if ! daemon_up; then
+    LAUNCHER_DIR="$(dirname "$(readlink -f "$0")")"
+    if [ -x "$LAUNCHER_DIR/kore-daemon" ]; then
+      echo "kore: daemon do Kore não está no ar; subindo…"
+      log_shim "daemon ausente; iniciando kore-daemon para o lane"
+      # Preferir systemd-run: o daemon sobrevive ao fim da sessão do launcher
+      # e reinicia sozinho em crash (um daemon morto = lane morta = requests
+      # do desktop com ECONNREFUSED). setsid é o fallback sem systemd user.
+      if command -v systemd-run >/dev/null 2>&1 && [ -d "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/systemd" ]; then
+        systemctl --user reset-failed kore-daemon 2>/dev/null || true
+        systemd-run --user --unit=kore-daemon \
+          --property=Restart=on-failure --property=RestartSec=3 \
+          "$LAUNCHER_DIR/kore-daemon" >/dev/null 2>&1 \
+          || setsid "$LAUNCHER_DIR/kore-daemon" >/dev/null 2>&1 </dev/null &
+      else
+        setsid "$LAUNCHER_DIR/kore-daemon" >/dev/null 2>&1 </dev/null &
+      fi
+    fi
+  fi
+  if [ "$max_wait" -gt 4 ]; then
+    echo "kore: aguardando o lane do Kore (WARP) subir em 127.0.0.1:$PROXY_PORT…"
+  fi
   i=0
-  while [ "$i" -lt 8 ] && ! proxy_up; do
+  while [ "$i" -lt $((max_wait * 2)) ] && ! proxy_up; do
     sleep 0.5
     i=$((i + 1))
   done
@@ -121,12 +152,12 @@ if proxy_up; then
   NO_PROXY="127.0.0.1,localhost,::1"
   no_proxy="$NO_PROXY"
   export HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
-  printf '[%s] lane do Kore ativo em 127.0.0.1:%s (proxy env aplicado)\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROXY_PORT" >>"$LOG_DIR/shim.log"
+  msg="lane do Kore ativo em 127.0.0.1:$PROXY_PORT (proxy env aplicado)"
 else
-  printf '[%s] AVISO: lane do Kore (127.0.0.1:%s) inacessível; tráfego sem proxy/rotação\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PROXY_PORT" >>"$LOG_DIR/shim.log"
+  msg="AVISO: lane do Kore (127.0.0.1:$PROXY_PORT) inacessível; tráfego sem proxy/rotação (reset de limite free NÃO vai funcionar)"
 fi
+printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$msg" >>"$LOG_DIR/shim.log"
+echo "kore: $msg"
 
 # Passa o diretório do shim como app path: o Electron carrega main.js do Kore,
 # que por sua vez carrega o app real sem modificar o asar.

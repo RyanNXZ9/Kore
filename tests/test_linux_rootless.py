@@ -325,3 +325,26 @@ def test_desktop_env_sets_proxy_without_windows_flags() -> None:
     env = kore_setup._desktop_env()
     assert env["HTTPS_PROXY"] == "http://127.0.0.1:41987"
     assert env["NO_PROXY"].startswith("127.0.0.1")
+
+
+def test_integration_mode_detects_flake_shim(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    if IS_WINDOWS:
+        pytest.skip("Windows always uses the asar patch")
+    for name in ("KORE_DESKTOP_ENTRY", "KORE_DESKTOP_RUNTIME", "KORE_DESKTOP_SHIM"):
+        monkeypatch.delenv(name, raising=False)
+    launcher = tmp_path / "opencode-desktop-kore"
+    launcher.write_text("#!/bin/sh\n", encoding="utf-8")
+    launcher.chmod(0o755)
+    monkeypatch.setenv("KORE_DESKTOP_ENTRY", str(launcher))
+    monkeypatch.delenv("KORE_DESKTOP_SHIM", raising=False)
+    assert kore_asar._shim_launcher() == launcher
+    assert kore_asar.integration_mode() == "shim"
+    monkeypatch.delenv("KORE_DESKTOP_ENTRY", raising=False)
+    real_app = tmp_path / "app.asar"
+    real_app.write_text("asar", encoding="utf-8")
+    monkeypatch.setenv("KORE_REAL_APP", str(real_app))
+    monkeypatch.setattr(kore_asar.shutil, "which", lambda name: None)
+    monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
+    # KORE_REAL_APP alone is not an executable launcher: it must not fake 'shim'.
+    assert kore_asar._shim_launcher() is None
+    assert kore_asar.integration_mode() == "patch"
