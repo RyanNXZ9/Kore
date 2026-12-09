@@ -35,6 +35,8 @@ const [selectedId, setSelectedId] = createSignal<string>("")
 const [hubBusy, setHubBusy] = createSignal(false)
 const [hubNote, setHubNote] = createSignal("")
 
+export { registeredPanels }
+
 const executedScripts = new Map<string, string>()
 let activePluginIdForRegister = ""
 
@@ -45,6 +47,7 @@ export function notifyKorePluginsChanged(): void {
 }
 
 export function openKorePluginsHub(pluginId?: string): void {
+  if (pluginId && !installedPlugins().some((p) => p.id === pluginId && p.enabled)) return
   if (pluginId) setSelectedId(pluginId)
   setHubOpen(true)
   void syncKorePlugins(true)
@@ -62,7 +65,7 @@ function hashText(input: string): string {
 function registerPanelInternal(panel: Omit<KoreRegisteredPanel, "pluginId"> & { pluginId?: string }) {
   const id = String(panel.id || activePluginIdForRegister || "panel").trim()
   const pluginId = String(panel.pluginId || activePluginIdForRegister || id).trim()
-  if (!id) return
+  if (!id || !installedPlugins().some((p) => p.id === pluginId && p.enabled)) return
   const entry: KoreRegisteredPanel = {
     id,
     pluginId,
@@ -111,15 +114,15 @@ export async function syncKorePlugins(force = false): Promise<void> {
         css?: string
         scripts?: Array<{ id: string; js: string; permissions?: string[] }>
       }>("/api/plugins/bundle"),
-      koreApi<{ plugins?: KorePluginInfo[] }>("/api/plugins/installed").catch(() => ({ plugins: [] })),
+      koreApi<{ plugins?: KorePluginInfo[] }>("/api/plugins"),
     ])
 
-    const list = Array.isArray(inst?.plugins) ? inst.plugins : []
+    const list = Array.isArray(inst?.plugins) ? inst.plugins.filter((p) => p.installed) : []
     setInstalledPlugins(list)
 
     const enabledIds = new Set(list.filter((p) => p.enabled).map((p) => p.id))
     // Drop panels belonging to plugins that were uninstalled or disabled
-    setRegisteredPanels((prev) => prev.filter((p) => enabledIds.size === 0 || enabledIds.has(p.pluginId)))
+    setRegisteredPanels((prev) => prev.filter((p) => enabledIds.has(p.pluginId)))
 
     let styleEl = document.getElementById("kore-plugins-style") as HTMLStyleElement | null
     if (!styleEl) {
@@ -131,6 +134,7 @@ export async function syncKorePlugins(force = false): Promise<void> {
 
     const activeScripts = new Set<string>()
     for (const item of bundle.scripts ?? []) {
+      if (!enabledIds.has(item.id)) continue
       activeScripts.add(item.id)
       const sig = hashText(item.js || "")
       if (!force && executedScripts.get(item.id) === sig) continue
@@ -177,7 +181,7 @@ export async function syncKorePlugins(force = false): Promise<void> {
 
         const scopedSdk: KorePluginsSdk = {
           ...sdk,
-          registerPanel: (panel) => registerPanelInternal({ ...panel, pluginId: panel.pluginId || item.id }),
+          registerPanel: (panel) => registerPanelInternal({ ...panel, pluginId: item.id }),
         }
 
         activePluginIdForRegister = item.id
@@ -197,13 +201,14 @@ export async function syncKorePlugins(force = false): Promise<void> {
         executedScripts.delete(id)
       }
     }
-  } catch {
-    // Daemon offline or starting up — retry handled by host lifecycle
+    setHubNote("")
+  } catch (err) {
+    setHubNote(`Não foi possível atualizar os plugins: ${err instanceof Error ? err.message : String(err)}`)
   }
 }
 
 export const KorePluginHost: Component = () => {
-  let mountContainer: HTMLDivElement | undefined
+  const [mountContainer, setMountContainer] = createSignal<HTMLDivElement>()
   let cleanupRender: (() => void) | undefined
 
   onMount(() => {
@@ -270,14 +275,15 @@ export const KorePluginHost: Component = () => {
   })
 
   const selectedPlugin = createMemo(() => installedPlugins().find((p) => p.id === selectedId()) ?? null)
-  const selectedPanel = createMemo(
-    () => registeredPanels().find((p) => p.pluginId === selectedId() || p.id === selectedId()) ?? null,
+  const selectedPanel = createMemo(() =>
+    selectedPlugin()?.enabled ? (registeredPanels().find((p) => p.pluginId === selectedId()) ?? null) : null,
   )
 
   // Mount plugin's custom panel inside the hub canvas
   createEffect(() => {
     const open = hubOpen()
     const panel = selectedPanel()
+    const container = mountContainer()
     if (cleanupRender) {
       try {
         cleanupRender()
@@ -286,13 +292,13 @@ export const KorePluginHost: Component = () => {
       }
       cleanupRender = undefined
     }
-    if (!open || !panel?.render || !mountContainer) return
-    mountContainer.innerHTML = ""
+    if (!open || !panel?.render || !container) return
+    container.innerHTML = ""
     try {
-      const teardown = panel.render(mountContainer)
+      const teardown = panel.render(container)
       if (typeof teardown === "function") cleanupRender = teardown
     } catch (err) {
-      mountContainer.textContent = `Erro ao renderizar painel do plugin: ${err instanceof Error ? err.message : String(err)}`
+      container.textContent = `Erro ao renderizar painel do plugin: ${err instanceof Error ? err.message : String(err)}`
     }
   })
 
@@ -342,18 +348,21 @@ export const KorePluginHost: Component = () => {
       <Portal>
         <div
           class="kore-hub-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Seus Plugins"
           onClick={(e) => {
             if (e.target === e.currentTarget) setHubOpen(false)
           }}
         >
-          <div class="kore-hub-modal">
+          <div
+            class="kore-hub-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Plugins instalados"
+            data-floating-overlay
+          >
             <aside class="kore-hub-sidebar">
               <div class="kore-hub-sidebar-head">
                 <div>
-                  <h2 class="kore-hub-title">Seus Plugins</h2>
+                  <h2 class="kore-hub-title">Plugins instalados</h2>
                   <span class="kore-hub-sub">{installedPlugins().length} instalado(s)</span>
                 </div>
                 <Button size="small" variant="contrast" onClick={openPluginsStore}>
@@ -364,23 +373,12 @@ export const KorePluginHost: Component = () => {
               <div class="kore-hub-nav">
                 <For
                   each={installedPlugins()}
-                  fallback={
-                    <div class="kore-hub-empty-nav">
-                      Nenhum plugin instalado ainda.
-                    </div>
-                  }
+                  fallback={<div class="kore-hub-empty-nav">Nenhum plugin instalado ainda.</div>}
                 >
                   {(pl) => {
-                    const hasPanel = () =>
-                      registeredPanels().some((p) => p.pluginId === pl.id || p.id === pl.id)
+                    const hasPanel = () => registeredPanels().some((p) => p.pluginId === pl.id || p.id === pl.id)
                     const kindLabel = () =>
-                      hasPanel()
-                        ? "Catálogo / UI"
-                        : pl.entry_js
-                          ? "Script"
-                          : pl.entry_css
-                            ? "Tema CSS"
-                            : "Plugin"
+                      hasPanel() ? "Painel" : pl.entry_js ? "Script" : pl.entry_css ? "Tema CSS" : "Plugin"
                     return (
                       <button
                         type="button"
@@ -402,12 +400,7 @@ export const KorePluginHost: Component = () => {
               </div>
 
               <div class="kore-hub-sidebar-foot">
-                <Button
-                  size="small"
-                  variant="ghost"
-                  disabled={hubBusy()}
-                  onClick={() => void syncKorePlugins(true)}
-                >
+                <Button size="small" variant="ghost" disabled={hubBusy()} onClick={() => void syncKorePlugins(true)}>
                   Recarregar plugins
                 </Button>
               </div>
@@ -420,9 +413,7 @@ export const KorePluginHost: Component = () => {
                     {selectedPanel()?.title || selectedPlugin()?.name || "Central de Plugins do Kore"}
                   </h3>
                   <Show when={selectedPanel()?.subtitle || selectedPlugin()?.description}>
-                    <span class="kore-hub-sub">
-                      {selectedPanel()?.subtitle || selectedPlugin()?.description}
-                    </span>
+                    <span class="kore-hub-sub">{selectedPanel()?.subtitle || selectedPlugin()?.description}</span>
                   </Show>
                 </div>
                 <div class="kore-hub-main-actions">
@@ -448,19 +439,16 @@ export const KorePluginHost: Component = () => {
                       </>
                     )}
                   </Show>
-                  <button
-                    type="button"
-                    class="kore-hub-close"
-                    aria-label="Fechar"
-                    onClick={() => setHubOpen(false)}
-                  >
+                  <button type="button" class="kore-hub-close" aria-label="Fechar" onClick={() => setHubOpen(false)}>
                     ×
                   </button>
                 </div>
               </div>
 
               <Show when={hubNote()}>
-                <div class="kore-hub-note">{hubNote()}</div>
+                <div class="kore-hub-note" role="status">
+                  {hubNote()}
+                </div>
               </Show>
 
               <div class="kore-hub-content">
@@ -485,9 +473,15 @@ export const KorePluginHost: Component = () => {
                       {(pl) => (
                         <div class="kore-hub-detail-card">
                           <div class="kore-hub-detail-meta">
-                            <span>Autor: <strong>{pl().author || "comunidade"}</strong></span>
-                            <span>Versão: <strong>v{pl().version}</strong></span>
-                            <span>Status: <strong>{pl().enabled ? "Ativo" : "Desativado"}</strong></span>
+                            <span>
+                              Autor: <strong>{pl().author || "comunidade"}</strong>
+                            </span>
+                            <span>
+                              Versão: <strong>v{pl().version}</strong>
+                            </span>
+                            <span>
+                              Status: <strong>{pl().enabled ? "Ativo" : "Desativado"}</strong>
+                            </span>
                           </div>
                           <Show when={pl().description}>
                             <p class="kore-hub-detail-desc">{pl().description}</p>
@@ -507,12 +501,7 @@ export const KorePluginHost: Component = () => {
                             </div>
                           </Show>
                           <Show when={pl().repo}>
-                            <a
-                              class="kore-hub-repo-link"
-                              href={pl().repo}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
+                            <a class="kore-hub-repo-link" href={pl().repo} target="_blank" rel="noopener noreferrer">
                               {pl().repo}
                             </a>
                           </Show>
@@ -521,7 +510,7 @@ export const KorePluginHost: Component = () => {
                     </Show>
                   }
                 >
-                  <div ref={mountContainer} class="kore-hub-plugin-canvas" />
+                  <div ref={setMountContainer} class="kore-hub-plugin-canvas" />
                 </Show>
               </div>
             </main>

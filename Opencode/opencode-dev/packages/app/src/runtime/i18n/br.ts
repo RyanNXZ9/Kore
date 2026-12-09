@@ -778,7 +778,7 @@ export const dict = {
   "command.session.background": "Mover para segundo plano",
   "settings.tab.preferences": "Preferências",
   "settings.tab.kore": "Kore",
-  "settings.tab.plugins": "Plugins",
+  "settings.tab.plugins": "Loja de plugins",
   "settings.tab.skills": "Skills",
   "settings.tab.notifications": "Notificações",
   "settings.tab.projects": "Projetos",

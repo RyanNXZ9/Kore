@@ -1,7 +1,7 @@
 ﻿{
-    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.9/Kore-Setup-x64.exe",
-    "notes":  "Adiciona o botao Seus Plugins abaixo de Ajuda na tela inicial com hub unificado para qualquer plugin (painel/catalogo, temas CSS e scripts), SDK window.KorePlugins e hot-reload imediato ao instalar ou ativar plugins.",
-    "published_at":  "2026-12-09T16:49:43Z",
-    "version":  "1.0.9",
-    "sha256":  "167f92c632c9459ec7fc6a4b4f8ec6596ab7982596f2df119e58028d4b9f0968"
+    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.10/Kore-Setup-x64.exe",
+    "notes":  "Corrige o roteamento real do WARP/Tor/Proxy no opencode-cli.exe (injeta HTTP_PROXY/HTTPS_PROXY=http://127.0.0.1:41987 no BackgroundService, recicla processos CLI antigos sem proxy e detecta avisos de limite em PT-BR).",
+    "published_at":  "2026-12-09T22:13:28Z",
+    "version":  "1.0.10",
+    "sha256":  "f7cba872fdc14ccc634cd44110a5866d9880b2a8249fbc7191edaca0a82a158d"
 }

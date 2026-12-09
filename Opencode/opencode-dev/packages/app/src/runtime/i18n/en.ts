@@ -1000,7 +1000,7 @@ export const dict = {
   "settings.search.refine": "Narrow your search to see more specific results.",
   "settings.tab.preferences": "Preferences",
   "settings.tab.kore": "Kore",
-  "settings.tab.plugins": "Plugins",
+  "settings.tab.plugins": "Plugin store",
   "settings.tab.skills": "Skills",
   "settings.tab.shortcuts": "Shortcuts",
   "settings.tab.notifications": "Notifications",

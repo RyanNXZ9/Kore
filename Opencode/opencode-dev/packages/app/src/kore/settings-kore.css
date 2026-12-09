@@ -62,7 +62,10 @@
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  transition:
+    background 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
 }
 
 .kore-pill:hover {
@@ -170,7 +173,6 @@
   width: 140px;
   accent-color: var(--v2-icon-icon-accent);
 }
-
 
 /* ---- Usage & tokens panel ---- */
 .kore-usage-card {
@@ -347,7 +349,11 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--v2-icon-icon-accent, #8fc9ef), color-mix(in srgb, var(--v2-icon-icon-accent, #8fc9ef) 45%, #a78bfa));
+  background: linear-gradient(
+    90deg,
+    var(--v2-icon-icon-accent, #8fc9ef),
+    color-mix(in srgb, var(--v2-icon-icon-accent, #8fc9ef) 45%, #a78bfa)
+  );
 }
 
 .kore-usage-model-total {
@@ -537,4 +543,77 @@
   justify-content: space-between;
   font-size: 11px;
   color: var(--v2-text-text-muted);
+}
+
+.kore-settings-section[hidden],
+#kore-section-usage[hidden] {
+  display: none;
+}
+.kore-section-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px;
+  margin-bottom: 24px;
+  border: 1px solid var(--v2-border-border-base);
+  border-radius: 12px;
+  background: var(--v2-background-bg-layer-01);
+}
+.kore-section-button {
+  border: 0;
+  border-radius: 8px;
+  padding: 9px 13px;
+  color: var(--v2-text-text-muted);
+  font: inherit;
+  font-size: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+.kore-section-button:hover,
+.kore-section-button[aria-pressed="true"] {
+  background: var(--v2-background-bg-layer-02);
+  color: var(--v2-text-text-base);
+}
+.kore-section-button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--v2-border-border-base);
+}
+.kore-section-button:focus-visible {
+  outline: 2px solid var(--v2-icon-icon-accent);
+  outline-offset: 2px;
+}
+.kore-settings-header .settings-tab-header-row {
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.kore-settings-header .settings-tab-header-row > div:first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.kore-stat-card {
+  min-width: 0;
+}
+.kore-usage-tiles {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+.kore-usage-meter {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.kore-usage-meter-value {
+  white-space: nowrap;
+}
+.kore-usage-hero {
+  flex-wrap: wrap;
+  gap: 16px;
+}
+@media (max-width: 640px) {
+  .kore-usage-hero-side {
+    align-items: flex-start;
+  }
+  .kore-settings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kore-usage-model-row {
+    grid-template-columns: minmax(0, 1fr) minmax(40px, 1fr) 58px;
+  }
 }

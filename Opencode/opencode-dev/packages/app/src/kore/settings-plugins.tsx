@@ -6,12 +6,7 @@ import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
-import {
-  ensureKoreDaemon,
-  koreApi,
-  type KorePluginCatalog,
-  type KorePluginItem,
-} from "./api"
+import { ensureKoreDaemon, koreApi, type KorePluginCatalog, type KorePluginItem } from "./api"
 import { notifyKorePluginsChanged, openKorePluginsHub } from "./plugin-host"
 import "@/settings/settings.css"
 import "./settings-kore.css"
@@ -48,12 +43,12 @@ function ConfirmCommunityPlugin(props: { repo: string; branch: string; name?: st
       <DialogBody class="px-4">
         <div class="flex flex-col gap-3 text-12-regular text-v2-text-text-muted">
           <p>
-            Qualquer pessoa pode publicar plugins no catálogo da Kore. Eles são criados por seus respectivos
-            autores para personalizar a interface, adicionar funções e ampliar a ferramenta.
+            Qualquer pessoa pode publicar plugins no catálogo da Kore. Eles são criados por seus respectivos autores
+            para personalizar a interface, adicionar funções e ampliar a ferramenta.
           </p>
           <p>
-            Ryan, criador da Kore, não tem participação nos plugins de terceiros. Estar no catálogo não significa
-            que ele desenvolveu, revisou ou aprovou o plugin.
+            Ryan, criador da Kore, não tem participação nos plugins de terceiros. Estar no catálogo não significa que
+            ele desenvolveu, revisou ou aprovou o plugin.
           </p>
           <p>
             Antes de continuar, confira o repositório, o autor, o código e as permissões solicitadas no kore.json.
@@ -158,7 +153,7 @@ export const SettingsPlugins: Component = () => {
         body: { repo: repo.trim(), branch, meta },
       })
       setRepoInput("")
-      setNotice("Plugin instalado e ativado! Abra \"Seus Plugins\" na tela inicial para usar.")
+      setNotice('Plugin instalado e ativado! Abra "Plugins instalados" na tela inicial para usar.')
       await refreshPlugins(true)
       notifyKorePluginsChanged()
     } catch (err) {
@@ -208,18 +203,15 @@ export const SettingsPlugins: Component = () => {
       <div class="settings-tab-header">
         <div class="settings-tab-header-row">
           <div class="flex flex-col gap-1">
-            <h2 class="settings-tab-title">Plugins</h2>
+            <h2 class="settings-tab-title">Loja de plugins</h2>
             <span class="text-11-regular text-v2-text-text-muted">
-              Loja e gerenciador da comunidade em kore-plugins.vercel.app · {installedCount()} instalado(s) · {enabledCount()} ativo(s).
+              Loja e gerenciador da comunidade em kore-plugins.vercel.app · {installedCount()} instalado(s) ·{" "}
+              {enabledCount()} ativo(s).
             </span>
           </div>
           <div class="kore-inline-actions">
-            <Button
-              size="normal"
-              variant="contrast"
-              onClick={() => openKorePluginsHub()}
-            >
-              Seus Plugins
+            <Button size="normal" variant="contrast" onClick={() => openKorePluginsHub()}>
+              Plugins instalados
             </Button>
             <Button
               size="normal"
@@ -243,9 +235,9 @@ export const SettingsPlugins: Component = () => {
       <div class="settings-tab-body">
         <div class="kore-status-banner">
           <span>
-            Plugins são publicados livremente pela comunidade para personalizar a Kore e adicionar funções.
-            Verifique o autor, o código e as permissões antes de instalar. A presença no catálogo não significa
-            participação ou aprovação de Ryan, criador da Kore.
+            Plugins são publicados livremente pela comunidade para personalizar a Kore e adicionar funções. Verifique o
+            autor, o código e as permissões antes de instalar. A presença no catálogo não significa participação ou
+            aprovação de Ryan, criador da Kore.
           </span>
         </div>
         <Show when={notice()}>
@@ -260,7 +252,8 @@ export const SettingsPlugins: Component = () => {
         <Show when={!daemonOnline()}>
           <div class="kore-status-banner">
             <span>
-              Serviço local Kore (127.0.0.1:41990) offline. Conecte o serviço para navegar no catálogo e instalar plugins.
+              Serviço local Kore (127.0.0.1:41990) offline. Conecte o serviço para navegar no catálogo e instalar
+              plugins.
             </span>
             <Button size="small" variant="outline" disabled={busy()} onClick={() => void startDaemon()}>
               Conectar serviço
@@ -362,10 +355,7 @@ export const SettingsPlugins: Component = () => {
                         </Button>
                       }
                     >
-                      <Switch
-                        checked={Boolean(p.enabled)}
-                        onChange={(checked) => void togglePlugin(p.id, checked)}
-                      />
+                      <Switch checked={Boolean(p.enabled)} onChange={(checked) => void togglePlugin(p.id, checked)} />
                       <Button size="small" variant="outline" onClick={() => void uninstallPlugin(p.id)}>
                         Remover
                       </Button>
