@@ -1,7 +1,7 @@
 ﻿{
-    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.2/Kore-Setup-x64.exe",
-    "notes":  "Perfil integrado ao site Kore (kore-plugins.vercel.app): login com Discord oficial do site, banner e avatar animados, selo OWNER, nivel de tokens, badges, plugins publicados e botao Abrir no site.",
-    "published_at":  "2026-12-09T07:24:06Z",
-    "version":  "1.0.2",
-    "sha256":  "fe5ffd69652dabfe9c7cd8f6480de5820446d326370512f62355e0bc01af4269"
+    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.3/Kore-Setup-x64.exe",
+    "notes":  "Corrige faixa da barra de titulo atras dos botoes minimizar/maximizar/fechar no Windows com temas ASCII/wallpaper ativos.",
+    "published_at":  "2026-12-09T14:38:22Z",
+    "version":  "1.0.3",
+    "sha256":  "0c5a58788c84f05bfca9ccd5ba9d423a4452aca96af9a51494ec9497e234dd04"
 }
