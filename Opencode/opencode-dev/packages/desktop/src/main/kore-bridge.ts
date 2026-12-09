@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { app, ipcMain } from "electron"
 import { registerDiscordBridgeHandlers } from "./discord-bridge"
 import { registerRelayBridgeHandlers } from "./relay-bridge"
+import { registerSkillsJbBridgeHandlers } from "./skills-jb-bridge"
 
 const DAEMON_HOST = "127.0.0.1"
 const DAEMON_PORT = 41990
@@ -165,4 +166,5 @@ export function registerKoreBridgeHandlers(): void {
   )
   registerRelayBridgeHandlers()
   registerDiscordBridgeHandlers()
+  registerSkillsJbBridgeHandlers()
 }

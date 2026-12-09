@@ -228,6 +228,79 @@ export const SettingsKore: Component = () => {
   const [logsText, setLogsText] = createSignal("")
   const [showLogs, setShowLogs] = createSignal(false)
 
+  const [jbEnabled, setJbEnabled] = createSignal(true)
+  const [jbText, setJbText] = createSignal("")
+  const [jbPath, setJbPath] = createSignal("")
+  const [jbExpanded, setJbExpanded] = createSignal(false)
+  const [jbBusy, setJbBusy] = createSignal(false)
+  const [jbFeedback, setJbFeedback] = createSignal("")
+
+  const loadJbStatus = async () => {
+    const bridge = getKoreBridge()
+    if (!bridge?.jbStatus) return
+    try {
+      const res = await bridge.jbStatus()
+      setJbEnabled(res.enabled)
+      setJbText(res.text)
+      setJbPath(res.path)
+    } catch {
+      // ignore if native bridge unavailable
+    }
+  }
+
+  const toggleJb = async (checked: boolean) => {
+    const bridge = getKoreBridge()
+    if (!bridge?.jbSet) return
+    setJbBusy(true)
+    setJbFeedback("")
+    try {
+      const res = await bridge.jbSet({ enabled: checked })
+      setJbEnabled(res.enabled)
+      setJbText(res.text)
+      setJbPath(res.path)
+      setJbFeedback(res.enabled ? "JB padrão ativo no chat." : "JB padrão desativado.")
+    } catch (err) {
+      setJbFeedback(err instanceof Error ? err.message : "Falha ao atualizar JB.")
+    } finally {
+      setJbBusy(false)
+    }
+  }
+
+  const saveJbText = async () => {
+    const bridge = getKoreBridge()
+    if (!bridge?.jbSet) return
+    setJbBusy(true)
+    setJbFeedback("")
+    try {
+      const res = await bridge.jbSet({ enabled: jbEnabled(), text: jbText() })
+      setJbEnabled(res.enabled)
+      setJbText(res.text)
+      setJbFeedback("Instrução JB salva em AGENTS.md.")
+    } catch (err) {
+      setJbFeedback(err instanceof Error ? err.message : "Falha ao salvar JB.")
+    } finally {
+      setJbBusy(false)
+    }
+  }
+
+  const resetJbDefault = async () => {
+    const bridge = getKoreBridge()
+    if (!bridge?.jbReset) return
+    setJbBusy(true)
+    setJbFeedback("")
+    try {
+      const res = await bridge.jbReset()
+      setJbEnabled(res.enabled)
+      setJbText(res.text)
+      setJbPath(res.path)
+      setJbFeedback("JB padrão restaurado e ativado.")
+    } catch (err) {
+      setJbFeedback(err instanceof Error ? err.message : "Falha ao restaurar JB padrão.")
+    } finally {
+      setJbBusy(false)
+    }
+  }
+
   const [relayStore, setRelayStore] = createStore<{
     ui: RelayUiState
     testing: boolean
@@ -415,6 +488,7 @@ export const SettingsKore: Component = () => {
       if (!document.hidden) void refreshStatus(false)
     }, 10000)
 
+    void loadJbStatus()
     void pollRelayStatus()
     const relayTimer = window.setInterval(() => {
       if (!document.hidden && relayPanelVisible) void pollRelayStatus()
@@ -991,6 +1065,79 @@ export const SettingsKore: Component = () => {
               />
             </SettingsRow>
           </SettingsList>
+        </div>
+
+        {/* Auto JB (Instrução Padrão do Chat) */}
+        <div class="settings-section">
+          <h3 class="settings-section-title">Auto JB (Instrução Padrão do Chat)</h3>
+          <SettingsList>
+            <SettingsRow
+              title="Ativar JB padrão no chat"
+              description={
+                jbPath()
+                  ? `Injetado automaticamente em ${jbPath()} (${jbText().length.toLocaleString("pt-BR")} caracteres).`
+                  : "Injeta automaticamente o bloco JB padrão em AGENTS.md para todas as sessões."
+              }
+            >
+              <Switch
+                checked={jbEnabled()}
+                disabled={jbBusy()}
+                onChange={(checked) => void toggleJb(checked)}
+              />
+            </SettingsRow>
+
+            <SettingsRow
+              title="Prompt do JB"
+              description="Personalize o texto injetado ou restaure o preset padrão embutido no Kore."
+            >
+              <div class="kore-inline-actions">
+                <Button
+                  size="normal"
+                  variant="outline"
+                  disabled={jbBusy()}
+                  onClick={() => setJbExpanded((v) => !v)}
+                >
+                  {jbExpanded() ? "Ocultar editor" : "Editar prompt"}
+                </Button>
+                <Button
+                  size="normal"
+                  variant="ghost"
+                  disabled={jbBusy()}
+                  onClick={() => void resetJbDefault()}
+                >
+                  Restaurar padrão
+                </Button>
+              </div>
+            </SettingsRow>
+          </SettingsList>
+
+          <Show when={jbFeedback()}>
+            <div class="kore-status-banner" style={{ "margin-top": "8px" }}>
+              <span>{jbFeedback()}</span>
+            </div>
+          </Show>
+
+          <Show when={jbExpanded()}>
+            <div class="kore-jb-editor">
+              <textarea
+                class="kore-jb-textarea"
+                value={jbText()}
+                onInput={(e) => setJbText(e.currentTarget.value)}
+                rows={12}
+                spellcheck={false}
+              />
+              <div class="kore-inline-actions" style={{ "justify-content": "flex-end" }}>
+                <Button
+                  size="normal"
+                  variant="contrast"
+                  disabled={jbBusy()}
+                  onClick={() => void saveJbText()}
+                >
+                  {jbBusy() ? "Salvando…" : "Salvar prompt"}
+                </Button>
+              </div>
+            </div>
+          </Show>
         </div>
 
         {/* Gateway Local */}

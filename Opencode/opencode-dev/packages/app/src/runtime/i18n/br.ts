@@ -779,6 +779,7 @@ export const dict = {
   "settings.tab.preferences": "Preferências",
   "settings.tab.kore": "Kore",
   "settings.tab.plugins": "Plugins",
+  "settings.tab.skills": "Skills",
   "settings.tab.notifications": "Notificações",
   "settings.tab.projects": "Projetos",
   "settings.tab.extensions": "Extensões",

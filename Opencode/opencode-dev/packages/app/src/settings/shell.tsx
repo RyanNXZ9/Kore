@@ -13,6 +13,7 @@ import { SettingsGeneral } from "./general/general"
 import { SettingsAppearance } from "./appearance/appearance"
 import { SettingsKore } from "@/kore/settings-kore"
 import { SettingsPlugins } from "@/kore/settings-plugins"
+import { SettingsSkills } from "@/kore/settings-skills"
 import { experimentalSettingsAvailable, SettingsExperimental } from "./experimental/experimental"
 import { SettingsKeybinds } from "./keybinds/keybinds"
 import { SettingsNotifications } from "./notifications/notifications"
@@ -43,6 +44,7 @@ const rootClientTabs = [
   { value: "appearance", icon: pageIcons.appearance, label: "settings.general.section.appearance" },
   { value: "kore", icon: pageIcons.kore, label: "settings.tab.kore" },
   { value: "plugins", icon: pageIcons.plugins, label: "settings.tab.plugins" },
+  { value: "skills", icon: pageIcons.skills, label: "settings.tab.skills" },
   { value: "notifications", icon: pageIcons.notifications, label: "settings.tab.notifications" },
   { value: "shortcuts", icon: pageIcons.shortcuts, label: "settings.tab.shortcuts" },
 ] as const
@@ -267,6 +269,9 @@ function RootSettings() {
       </SettingsPanel>
       <SettingsPanel value="plugins">
         <SettingsPlugins />
+      </SettingsPanel>
+      <SettingsPanel value="skills">
+        <SettingsSkills />
       </SettingsPanel>
       <SettingsPanel value="notifications">
         <SettingsNotifications />

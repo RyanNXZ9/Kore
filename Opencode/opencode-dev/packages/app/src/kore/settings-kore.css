@@ -92,6 +92,32 @@
   gap: 8px;
 }
 
+.kore-jb-editor {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kore-jb-textarea {
+  width: 100%;
+  min-height: 220px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--v2-border-border-base);
+  background: var(--v2-background-bg-layer-01);
+  color: var(--v2-text-text-base);
+  font-family: var(--v2-font-family-code);
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.kore-jb-textarea:focus {
+  outline: none;
+  border-color: var(--v2-icon-icon-accent);
+}
+
 .kore-plugin-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));

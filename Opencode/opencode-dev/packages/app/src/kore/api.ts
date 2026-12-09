@@ -162,6 +162,26 @@ export interface KoreBridge {
     handoff: string
     offlinePreview?: boolean
   }>
+  jbStatus?: () => Promise<{ enabled: boolean; text: string; path: string; hasDefault: boolean }>
+  jbSet?: (input: { enabled: boolean; text?: string }) => Promise<{ enabled: boolean; text: string; path: string; hasDefault: boolean }>
+  jbReset?: () => Promise<{ enabled: boolean; text: string; path: string; hasDefault: boolean }>
+  skillsList?: () => Promise<{
+    ok: boolean
+    targetDir: string
+    skills: Array<{
+      id: string
+      name: string
+      description: string
+      repo: string
+      category: string
+      installed: boolean
+      installedPath: string
+      bundled: boolean
+    }>
+    error?: string
+  }>
+  skillsInstall?: (name: string) => Promise<{ ok: boolean; path?: string; error?: string }>
+  skillsUninstall?: (name: string) => Promise<{ ok: boolean; error?: string }>
 }
 
 declare global {

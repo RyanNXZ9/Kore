@@ -21,7 +21,7 @@
         DeleteRegValue SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY_2}" UninstallString
       !endif
     ${EndIf}
-    StrCpy $INSTDIR "$R0\${APP_ID}"
+    StrCpy $INSTDIR "$R0\${PRODUCT_NAME}"
   ${EndIf}
 !macroend
 
@@ -196,7 +196,7 @@
         ${StdUtils.GetParentPath} $R5 $R1
         ${If} $R1 == "$R5\${APP_FILENAME}"
           !insertmacro removeStagedUpdates $R1
-          StrCpy $R1 "$R5\${APP_ID}"
+          StrCpy $R1 "$R5\${PRODUCT_NAME}"
         ${EndIf}
         StrCpy $R4 "${STAGED_PACKAGE_HASH}" 16
         ; The app stages its downloaded update again on every start until it installs. Staging renames the

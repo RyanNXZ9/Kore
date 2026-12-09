@@ -91,6 +91,14 @@ const koreBridge = {
   discordPresence: (opts: { enabled: boolean; details?: string; state?: string }) =>
     ipcRenderer.invoke("kore:discord-presence", opts) as Promise<Record<string, unknown>>,
   discordDisconnect: () => ipcRenderer.invoke("kore:discord-disconnect") as Promise<Record<string, unknown>>,
+  jbStatus: () => ipcRenderer.invoke("kore:jb-status") as Promise<Record<string, unknown>>,
+  jbSet: (input: { enabled: boolean; text?: string }) =>
+    ipcRenderer.invoke("kore:jb-set", input) as Promise<Record<string, unknown>>,
+  jbReset: () => ipcRenderer.invoke("kore:jb-reset") as Promise<Record<string, unknown>>,
+  skillsList: () => ipcRenderer.invoke("kore:skills-list") as Promise<Record<string, unknown>>,
+  skillsInstall: (name: string) => ipcRenderer.invoke("kore:skills-install", name) as Promise<Record<string, unknown>>,
+  skillsUninstall: (name: string) =>
+    ipcRenderer.invoke("kore:skills-uninstall", name) as Promise<Record<string, unknown>>,
 }
 
 contextBridge.exposeInMainWorld("electron", {

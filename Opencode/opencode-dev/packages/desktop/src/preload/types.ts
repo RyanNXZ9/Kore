@@ -50,6 +50,12 @@ export interface KoreNativeBridge {
   discordStatus(): Promise<Record<string, unknown>>
   discordPresence(opts: { enabled: boolean; details?: string; state?: string }): Promise<Record<string, unknown>>
   discordDisconnect(): Promise<Record<string, unknown>>
+  jbStatus(): Promise<Record<string, unknown>>
+  jbSet(input: { enabled: boolean; text?: string }): Promise<Record<string, unknown>>
+  jbReset(): Promise<Record<string, unknown>>
+  skillsList(): Promise<Record<string, unknown>>
+  skillsInstall(name: string): Promise<Record<string, unknown>>
+  skillsUninstall(name: string): Promise<Record<string, unknown>>
 }
 
 export type ElectronNative = {

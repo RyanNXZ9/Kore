@@ -1001,6 +1001,7 @@ export const dict = {
   "settings.tab.preferences": "Preferences",
   "settings.tab.kore": "Kore",
   "settings.tab.plugins": "Plugins",
+  "settings.tab.skills": "Skills",
   "settings.tab.shortcuts": "Shortcuts",
   "settings.tab.notifications": "Notifications",
   "settings.tab.projects": "Projects",

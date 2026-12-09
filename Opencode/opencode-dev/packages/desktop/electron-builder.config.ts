@@ -42,9 +42,9 @@ function resolveChannel() {
 }
 
 const APP_IDS = {
-  dev: "ai.opencode.desktop.dev",
-  beta: "ai.opencode.desktop.beta",
-  prod: "ai.opencode.desktop",
+  dev: "com.kore.desktop.dev",
+  beta: "com.kore.desktop.beta",
+  prod: "com.kore.desktop",
 } as const
 
 // The update service answers a multi-range request that carries electron-updater's `Cache-Control: no-cache` with the
@@ -98,6 +98,7 @@ const getBase = (appId: string): Configuration => {
       "resources/**/*",
       "!resources/opencode-cli*",
       "!resources/kore/**",
+      "!resources/marketplace/**",
       `!**/node_modules/@yuuang/ffi-rs-!(${binding}){,/**/*}`,
       // Keep only the target platform's node-pty prebuild when cross-packaging with --cpu=*.
       ...CLI_BINARIES.filter((item) => item.os !== target.os || item.cpu !== target.cpu).map(
@@ -128,7 +129,12 @@ const getBase = (appId: string): Configuration => {
       {
         from: "resources/kore",
         to: "kore",
-        filter: ["Kore.exe"],
+        filter: ["Kore.exe", "default-jb.md"],
+      },
+      {
+        from: "resources/marketplace",
+        to: "marketplace",
+        filter: ["catalog.json", "skills.zip"],
       },
     ],
     // Electron stores cookies in plain text by default. The browser pane keeps sign-ins, so encrypt them with the OS

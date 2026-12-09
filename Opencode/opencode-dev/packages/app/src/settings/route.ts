@@ -5,6 +5,7 @@ export type SettingsRootTab =
   | "appearance"
   | "kore"
   | "plugins"
+  | "skills"
   | "notifications"
   | "shortcuts"
   | "projects"
@@ -52,6 +53,7 @@ const rootTabs: Record<SettingsRootTab, true> = {
   appearance: true,
   kore: true,
   plugins: true,
+  skills: true,
   notifications: true,
   shortcuts: true,
   projects: true,

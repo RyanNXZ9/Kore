@@ -25,7 +25,8 @@ packages/*/dist/
 packages/*/out/
 Opencode/opencode-dev/dist/
 Opencode/opencode-dev/packages/desktop/resources/opencode-cli.exe
-Opencode/opencode-dev/packages/desktop/resources/kore/
+Opencode/opencode-dev/packages/desktop/resources/kore/Kore.exe
+!Opencode/opencode-dev/packages/desktop/resources/marketplace/skills.zip
 
 # Local scratch & legacy notes
 Eng opencode/
