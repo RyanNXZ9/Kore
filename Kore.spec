@@ -11,6 +11,12 @@ datas = []
 binaries = []
 hiddenimports = [p.stem for p in sorted(SRC.glob('*.py'))]
 
+# Non-Python runtime assets used by kore_asar._loader_tag (single loader source
+# shared with the Electron shim).
+loader_asset = SRC / 'kore_loader.js'
+if loader_asset.is_file():
+    datas.append((str(loader_asset), '.'))
+
 for pkg in ('curl_cffi',):
     try:
         d, b, h = collect_all(pkg)

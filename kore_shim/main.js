@@ -6,22 +6,26 @@
 //   2. carrega o main do app real via require() do .asar (Electron trata
 //      .asar como diretório virtual — docs electronjs.org, "ASAR Archives");
 //   3. injeta o loader do Kore em todo renderer oc://(renderer)/file:// em
-//      dom-ready, lendo o token do daemon DO DISCO a cada boot (sempre atual);
+//      dom-ready, com retry e diagnóstico; lendo o token do daemon DO DISCO
+//      a cada boot (sempre atual);
 //   4. registra tudo em KORE_SHIM_LOG para diagnóstico.
 //
-// Lançado por bin/opencode-desktop-kore (flake) com:
-//   KORE_REAL_APP=<resources>/app.asar  exec <runtime-electron> <este-dir> "$@"
+// Lançado pelo launcher (flake composto: wrapper do runtime com resources/app
+// via argv; fora do flake: wrapper oficial com o shim no argv):
+//   <electron|runtime> <app-path> [args do app]
 const path = require('path');
 const fs = require('fs');
 const { app } = require('electron');
+const { pathToFileURL } = require('url');
 
 const REAL_APP = process.env.KORE_REAL_APP || '';
 const REAL_RESOURCES = process.env.KORE_REAL_RESOURCES || path.dirname(REAL_APP);
 const HOME = process.env.HOME || '';
+const KORE_DIR = process.env.KORE_DIR || path.join(HOME, '.local/share/Kore');
 const TOKEN_FILE =
-  process.env.KORE_TOKEN_FILE || path.join(HOME, '.local/share/Kore/run/daemon.token');
+  process.env.KORE_TOKEN_FILE || path.join(KORE_DIR, 'run/daemon.token');
 const LOG_FILE =
-  process.env.KORE_SHIM_LOG || path.join(HOME, '.local/share/Kore/logs/shim.log');
+  process.env.KORE_SHIM_LOG || path.join(KORE_DIR, 'logs/shim.log');
 const DAEMON_BASE = process.env.KORE_DAEMON_BASE || 'http://127.0.0.1:41990';
 
 function log(msg) {
@@ -33,8 +37,10 @@ function log(msg) {
   }
 }
 
-// Mesma lógica de kore_asar._loader_tag (mantenha as duas em sincronia):
-// envolve window.fetch para chamadas ao daemon e carrega /kore.js autenticado.
+// Mesma fonte usada pelo kore_asar.loader_js: src/kore_loader.js (copiado para
+// o shim no build do flake). Mantém Python e Electron em sincronia.
+const LOADER_TEMPLATE = path.join(__dirname, 'loader.js');
+
 function loaderJs() {
   let tok = '';
   try {
@@ -42,58 +48,88 @@ function loaderJs() {
   } catch (_) {
     /* sem token: kore.js vai falhar 403 e o retry do loader tenta de novo */
   }
-  const base = JSON.stringify(DAEMON_BASE);
-  const tokJ = JSON.stringify(tok);
-  return (
-    '(function(){' +
-    'if(window.__koreLoaderStarted)return;window.__koreLoaderStarted=true;' +
-    `var base=${base},tok=${tokJ};` +
-    'window.__KORE_TOKEN__=tok;' +
-    'var origFetch=window.fetch;' +
-    "if(typeof origFetch==='function'&&!origFetch.__koreWrapped){" +
-    'var wf=function(input,init){' +
-    'try{' +
-    "var reqUrl=typeof input==='string'?input:(input&&typeof input.url==='string'?input.url:String(input||''));" +
-    'if(reqUrl.indexOf(base)===0){' +
-    'var nextInit=Object.assign({},init||{});' +
-    "var hdrs=new Headers(nextInit.headers||(input&&input.headers)||undefined);" +
-    "hdrs.set('X-Kore-Token',tok);" +
-    'nextInit.headers=hdrs;' +
-    'return origFetch.call(this,input,nextInit);}' +
-    '}catch(e){}' +
-    'return origFetch.apply(this,arguments);' +
-    '};' +
-    'wf.__koreWrapped=true;window.fetch=wf;' +
-    '}' +
-    'function load(n){' +
-    'if(window.__koreMounted)return;' +
-    "var s=document.createElement('script');" +
-    "s.id='kore-runtime-script';s.async=true;" +
-    "s.src=base+'/kore.js?t='+encodeURIComponent(tok)+'&v='+Date.now();" +
-    's.onload=function(){window.__koreMounted=true;};' +
-    's.onerror=function(){s.remove();if(n<15)setTimeout(function(){load(n+1);},2000);};' +
-    'document.head.appendChild(s);' +
-    '}' +
-    "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){load(0);});" +
-    'else load(0);' +
-    '})();'
-  );
+  let tpl = '';
+  try {
+    tpl = fs.readFileSync(LOADER_TEMPLATE, 'utf8');
+  } catch (_) {
+    log(`loader template ausente: ${LOADER_TEMPLATE}`);
+    return '';
+  }
+  return tpl
+    .replace('__KORE_BASE__', JSON.stringify(DAEMON_BASE))
+    .replace('__KORE_TOKEN__', JSON.stringify(tok));
+}
+
+function resolveMainPath() {
+  try {
+    const pkgRaw = fs.readFileSync(path.join(REAL_APP, 'package.json'), 'utf8');
+    const pkg = JSON.parse(pkgRaw);
+    const main = pkg && pkg.main ? String(pkg.main) : 'index.js';
+    return path.join(REAL_APP, main);
+  } catch (_) {
+    return '';
+  }
 }
 
 function inject(wc) {
-  let url = '';
-  try {
-    url = wc.getURL() || '';
-  } catch (_) {
+  return new Promise((resolve) => {
+    let url = '';
+    try {
+      url = wc.getURL() || '';
+    } catch (_) {
+      resolve(false);
+      return;
+    }
+    // A UI do OpenCode Desktop é servida pelo protocolo próprio (oc://renderer/...)
+    // ou, em dev, file://; não injetar em páginas web externas.
+    if (!/^(oc:|file:)/i.test(url)) {
+      resolve(false);
+      return;
+    }
+    const js = loaderJs();
+    if (!js) {
+      resolve(false);
+      return;
+    }
+    Promise.resolve(wc.executeJavaScript(js, true)).then(
+      () => {
+        log(`loader injetado em ${url}`);
+        resolve(true);
+      },
+      (err) => {
+        log(`falha ao injetar em ${url}: ${err && err.stack ? err.stack : err}`);
+        resolve(false);
+      }
+    );
+  });
+}
+
+const injectedWcs = new WeakSet();
+const attempts = new WeakMap();
+
+function maybeInject(wc) {
+  if (injectedWcs.has(wc)) return;
+  let n = attempts.get(wc) || 0;
+  if (n >= 24) {
+    try {
+      log(`injecao desistiu apos ${n} tentativas: ${wc.getURL ? wc.getURL() : '?'}`);
+    } catch (_) {}
     return;
   }
-  // A UI do OpenCode Desktop é servida pelo protocolo próprio (oc://renderer/...)
-  // ou, em dev, file://; não injetar em páginas web externas.
-  if (!/^(oc:|file:)/i.test(url)) return;
-  const js = loaderJs();
-  wc.executeJavaScript(js, true).then(
-    () => log(`loader injetado em ${url}`),
-    (err) => log(`falha ao injetar em ${url}: ${err}`)
+  inject(wc).then(
+    (ok) => {
+      if (ok) {
+        injectedWcs.add(wc);
+        attempts.delete(wc);
+      } else {
+        attempts.set(wc, n + 1);
+        setTimeout(() => maybeInject(wc), 1500);
+      }
+    },
+    () => {
+      attempts.set(wc, n + 1);
+      setTimeout(() => maybeInject(wc), 1500);
+    }
   );
 }
 
@@ -111,7 +147,6 @@ if (!REAL_APP || !fs.existsSync(REAL_APP)) {
   try {
     delete process.defaultApp;
   } catch (_) {}
-
   // O app real espera resolver recursos (app.asar.unpacked, binários ao lado)
   // pelo resourcesPath do pacote original — aponte para ele antes de carregar.
   try {
@@ -126,26 +161,40 @@ if (!REAL_APP || !fs.existsSync(REAL_APP)) {
     if (process.argv.length > 1) process.argv.splice(1, 1);
   } catch (_) {}
 
-  app.on('web-contents-created', (_event, wc) => {
-    wc.on('dom-ready', () => inject(wc));
-    // fallback idempotente (__koreLoaderStarted) caso dom-ready dispare antes
-    wc.on('did-finish-load', () => inject(wc));
-  });
+  log(`shim boot: REAL_APP=${REAL_APP} argv=${JSON.stringify(process.argv)}`);
 
-  try {
-    require(REAL_APP);
-    log(`shim ativo; app real: ${REAL_APP}`);
-  } catch (err) {
-    if (err && err.code === 'ERR_REQUIRE_ESM') {
-      import(REAL_APP)
-        .then(() => log(`shim ativo (ESM); app real: ${REAL_APP}`))
-        .catch((e) => {
-          log(`falha ao importar app real (ESM): ${e && e.stack ? e.stack : e}`);
-          app.quit();
-        });
-    } else {
-      log(`falha ao carregar app real: ${err && err.stack ? err.stack : err}`);
-      app.quit();
+  function start() {
+    try {
+      require(REAL_APP);
+      log(`shim ativo; app real: ${REAL_APP}`);
+      try {
+        const v = app.getVersion ? app.getVersion() : null;
+        log(`shim ativo; app version: ${v}`);
+      } catch (_) {}
+    } catch (err) {
+      const code = err && err.code;
+      const mainPath = resolveMainPath();
+      const target = mainPath || REAL_APP;
+      const fail = (e) => {
+        log(`falha ao carregar app real: ${e && e.stack ? e.stack : e}`);
+        app.quit();
+      };
+      if (code === 'ERR_REQUIRE_ESM' || code === 'ERR_REQUIRE_ASYNC_MODULE') {
+        // App 2.x é ESM: repassa via import() do arquivo resolvido (file URL).
+        import(pathToFileURL(target).href)
+          .then(() => log(`shim ativo (ESM); app real: ${REAL_APP}`))
+          .catch(fail);
+      } else {
+        fail(err);
+      }
     }
   }
+
+  start();
+
+  app.on('web-contents-created', (_event, wc) => {
+    wc.on('dom-ready', () => maybeInject(wc));
+    // fallback idempotente: retry de injeção até o renderer estar pronto
+    wc.on('did-finish-load', () => maybeInject(wc));
+  });
 }

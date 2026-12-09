@@ -236,11 +236,12 @@ def start_portable_tor() -> tuple[bool, str]:
     ]
 
     try:
-        proc = subprocess.Popen(
-            args,
-            creationflags=CREATE_NO_WINDOW | DETACHED_PROCESS,
-            close_fds=True,
-        )
+        kwargs: dict = {"close_fds": True}
+        if sys.platform == "win32":
+            kwargs["creationflags"] = CREATE_NO_WINDOW | DETACHED_PROCESS
+        else:
+            kwargs["start_new_session"] = True
+        proc = subprocess.Popen(args, **kwargs)
         TOR_PID_FILE.write_text(str(proc.pid), encoding="utf-8")
     except Exception as exc:
         return False, L(f"Couldn't start tor.exe: {exc}", f"No se pudo iniciar tor.exe: {exc}")

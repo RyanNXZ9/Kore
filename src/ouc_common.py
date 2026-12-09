@@ -220,9 +220,10 @@ def find_warp_cli() -> str | None:
 
 def find_opencode_cli() -> str | None:
     """Locate the real opencode CLI binary, skipping wrapper shims."""
-    env_bin = os.environ.get("OUC_REAL_BIN", "").strip()
-    if env_bin and Path(env_bin).is_file():
-        return env_bin
+    for var in ("KORE_OPENCODE_CLI", "OUC_REAL_BIN"):
+        env_bin = os.environ.get(var, "").strip()
+        if env_bin and _usable_opencode(env_bin):
+            return env_bin
 
     # 1. Check running processes first
     try:
@@ -355,7 +356,12 @@ def _nix_desktop_asar(root: Path) -> Path | None:
 
 
 def _find_opencode_desktop_linux(skip_shadow: bool = False) -> str | None:
-    # 0. Nix shim launcher (flake): injeta a UI do Kore em runtime, sem tocar no
+    # 0. Explicit flake-provided launcher (the Kore shim) always wins.
+    if not skip_shadow:
+        explicit = os.environ.get("KORE_DESKTOP_SHIM", "").strip()
+        if explicit and Path(explicit).is_file() and os.access(explicit, os.X_OK):
+            return explicit
+    # 0b. Nix shim launcher (flake): injeta a UI do Kore em runtime, sem tocar no
     #    app.asar — sempre preferido quando presente no PATH (nix run / perfil).
     try:
         shim = shutil.which("opencode-desktop-kore")

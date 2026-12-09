@@ -20,7 +20,6 @@ from ouc_common import (
     ensure_dirs,
     find_warp_cli,
     get_warp_local_v6,
-    is_admin,
     is_keeper_paused,
     record_warp_path,
     run_warp,
@@ -359,12 +358,14 @@ def main() -> int:
             if mode in ("warp", "clean"):
                 if warp_bin and not is_keeper_paused():
                     ensure_connected(warp_bin)
-                    if is_admin() and (
-                        os.environ.get("OUC_FIREWALL_KILLSWITCH") == "1"
-                        or is_killswitch_installed()
-                    ):
-                        if not is_killswitch_installed():
-                            install_killswitch()
+                # Rootless on Linux: the flag enables a bubblewrap sandbox in
+                # zen_lane; no administrator privileges are involved.
+                if (
+                    os.environ.get("OUC_FIREWALL_KILLSWITCH") == "1"
+                    or is_killswitch_installed()
+                ):
+                    if not is_killswitch_installed():
+                        install_killswitch()
             elif mode == "tor":
                 # Ensure Tor daemon is healthy if managed
                 try:

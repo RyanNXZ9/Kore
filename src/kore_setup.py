@@ -2,16 +2,20 @@
 
 Double-clicking KoreSetup.exe installs Kore into OpenCode Desktop, starts the
 background daemon + network workers, and opens OpenCode Desktop directly.
+On Linux the same entrypoint is rootless: no sudo is needed anywhere.
 """
 from __future__ import annotations
 
 import ctypes
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
 import time
+import urllib.parse
+import urllib.request
 import webbrowser
 
 _SRC = Path(__file__).resolve().parent
@@ -25,9 +29,12 @@ from kore_common import (
     DAEMON_PORT,
     KORE_DIR,
     OPENCODE_DOWNLOAD_URL,
+    PROXY_PORT,
     VERSION,
     append_log,
+    daemon_launch_argv,
     daemon_launch_command,
+    daemon_token,
     ensure_dirs,
     find_opencode_cli,
     find_opencode_desktop,
@@ -66,20 +73,46 @@ def _msgbox(title: str, text: str, flags: int = 0x40) -> int:
         return 0
 
 
+def _daemon_version_ok(timeout: float = 3.0) -> bool:
+    """True quando o daemon local responde /api/status com a versão atual do Kore."""
+    import json
+
+    tok = ""
+    try:
+        tok = daemon_token(create=False)
+    except Exception:
+        tok = ""
+    url = f"http://{DAEMON_HOST}:{DAEMON_PORT}/api/status"
+    if tok:
+        url += f"?t={urllib.parse.quote(str(tok))}"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            if resp.status != 200:
+                return False
+            data = json.loads(resp.read().decode("utf-8"))
+            return bool(data.get("ok")) and str(data.get("version")) == str(VERSION)
+    except Exception:
+        return False
+
+
 def _ensure_daemon_running() -> bool:
     if is_port_open(DAEMON_HOST, DAEMON_PORT):
-        return True
-    if getattr(sys, "frozen", False):
-        target = KORE_DIR / "Kore.exe"
-        exe = str(target if target.is_file() else Path(sys.executable).resolve())
-        spawn_detached([exe, "--daemon"])
-    else:
-        pyw = Path(sys.executable).with_name("pythonw.exe")
-        py = str(pyw if pyw.is_file() else Path(sys.executable))
-        spawn_detached([py, str(Path(__file__).resolve()), "--daemon"])
+        if _daemon_version_ok():
+            return True
+        # Daemon antigo (ex.: 1.0.9 em escuta) — reinicia com o binário atual.
+        append_log("kore daemon antigo detectado; reiniciando com a versão atual")
+        _stop_running_kore_daemons()
+        deadline = time.monotonic() + 6.0
+        while time.monotonic() < deadline and is_port_open(DAEMON_HOST, DAEMON_PORT):
+            time.sleep(0.25)
+    try:
+        spawn_detached(daemon_launch_argv())
+    except OSError as exc:
+        append_log(f"failed to start kore daemon: {exc}")
+        return False
     deadline = time.monotonic() + 8.0
     while time.monotonic() < deadline:
-        if is_port_open(DAEMON_HOST, DAEMON_PORT):
+        if is_port_open(DAEMON_HOST, DAEMON_PORT) and _daemon_version_ok():
             return True
         time.sleep(0.25)
     return False
@@ -121,12 +154,19 @@ def _stop_running_kore_daemons() -> None:
 
 def _lane_shim_script() -> str:
     """Bash wrapper that routes the opencode CLI through the Kore lane (proxy/rotation)."""
+    stable = shutil.which("kore-lane")
+    if stable:
+        return (
+            "#!/usr/bin/env bash\n"
+            "# Kore lane shim: wraps the real opencode CLI with the Kore proxy/rotation lane.\n"
+            f'exec {shlex.quote(stable)} "$@"\n'
+        )
     zen = Path(__file__).resolve().parent / "zen_lane.py"
     py = Path(sys.executable)
     return (
         "#!/usr/bin/env bash\n"
         "# Kore lane shim: wraps the real opencode CLI with the Kore proxy/rotation lane.\n"
-        f'exec "{py}" "{zen}" "$@"\n'
+        f'exec {shlex.quote(str(py))} {shlex.quote(str(zen))} "$@"\n'
     )
 
 
@@ -172,6 +212,44 @@ def _remove_cli_shim() -> None:
             link.unlink()
     except OSError:
         pass
+
+
+def _desktop_env() -> dict[str, str]:
+    """Environment for the desktop: route its embedded CLI through the local lane."""
+    env = os.environ.copy()
+    if os.name == "nt":
+        return env
+    proxy_url = f"http://127.0.0.1:{PROXY_PORT}"
+    for key in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+        env[key] = proxy_url
+    env["NO_PROXY"] = "127.0.0.1,localhost,::1"
+    env["no_proxy"] = "127.0.0.1,localhost,::1"
+    return env
+
+
+def _wait_for_proxy(timeout: float = 6.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if is_port_open("127.0.0.1", PROXY_PORT):
+            return True
+        time.sleep(0.25)
+    return False
+
+
+def _launch_desktop(target: str) -> None:
+    env = _desktop_env()
+    if os.name != "nt" and os.environ.get("KORE_SANDBOX_DESKTOP") == "1":
+        _wait_for_proxy(4.0)
+        try:
+            from kore_sandbox import launch_sandboxed, sandbox_supported
+            ok, detail = sandbox_supported()
+            if ok:
+                launch_sandboxed([target], proxy_port=PROXY_PORT, env=env, detached=True)
+                return
+            append_log(f"desktop sandbox unavailable ({detail}); using proxy env only")
+        except Exception as exc:  # noqa: BLE001
+            append_log(f"desktop sandbox failed ({exc}); using proxy env only")
+    spawn_detached([target], env=env)
 
 
 def install_and_launch(silent: bool = True) -> tuple[bool, str]:
@@ -222,6 +300,8 @@ def install_and_launch(silent: bool = True) -> tuple[bool, str]:
         set_autostart(True, daemon_launch_command())
 
     _ensure_daemon_running()
+    if os.name != "nt":
+        _wait_for_proxy(6.0)
 
     if cli_mode:
         if os.name != "nt":
@@ -239,7 +319,7 @@ def install_and_launch(silent: bool = True) -> tuple[bool, str]:
         return True, msg
 
     try:
-        spawn_detached([str(opencode_exe)])
+        _launch_desktop(str(opencode_exe))
     except OSError as exc:
         append_log(f"failed to launch OpenCode Desktop: {exc}")
         if not silent:
@@ -292,6 +372,11 @@ def main(argv: list[str] | None = None) -> int:
     if "--daemon" in args:
         import kore_daemon
         return kore_daemon.run_daemon()
+    if "--ensure-daemon" in args:
+        ok = _ensure_daemon_running()
+        if not ok:
+            append_log("kore daemon nao subiu ou tem versao incorreta")
+        return 0 if ok else 1
     if "--uninstall" in args:
         ok, msg = uninstall_kore(wait_for_close="--wait" in args)
         if "--quiet" not in args:

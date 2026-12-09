@@ -62,6 +62,7 @@ def _has_legacy_tags(html: str) -> bool:
 
 _ELECTRON_RE = re.compile(rb"/nix/store/[a-z0-9.\-]+-electron[^'\"\\\s]*/bin/electron")
 _NIX_BIN_RE = re.compile(rb"/nix/store/[a-z0-9.\-]+[a-zA-Z0-9._/+\-]*")
+_LOADER_TEMPLATE = Path(__file__).with_name("kore_loader.js")
 
 
 def _electron_bin(desktop_exe: Path | None) -> Path | None:
@@ -70,6 +71,11 @@ def _electron_bin(desktop_exe: Path | None) -> Path | None:
     Wrappers either exec an external electron (makeCWrapper '<electron>') or the
     package's own electron runtime (e.g. libexec/opencode2-desktop/ai.opencode).
     """
+    override = os.environ.get("KORE_DESKTOP_RUNTIME", "").strip()
+    if override:
+        p = Path(override)
+        if p.is_file() and os.access(p, os.X_OK):
+            return p
     if desktop_exe is not None:
         try:
             data = Path(desktop_exe).read_bytes()
@@ -114,6 +120,11 @@ def _shim_launcher() -> Path | None:
     Diferente do shadow launcher (~/.local/share/Kore/bin, cópia patcheada):
     o shim não modifica o app.asar — injeta o loader em runtime.
     """
+    override = os.environ.get("KORE_DESKTOP_SHIM", "").strip()
+    if override:
+        p = Path(override)
+        if p.is_file() and os.access(p, os.X_OK):
+            return p
     try:
         found = shutil.which("opencode-desktop-kore")
     except Exception:
@@ -289,46 +300,29 @@ def _read_index_html(asar_path: Path) -> str:
         return fh.read(int(entry["size"])).decode("utf-8", "replace")
 
 
+def loader_js(base: str, token: str) -> str:
+    """Render the shared loader template (src/kore_loader.js) for a base/token.
+
+    The template is a runtime asset: PyInstaller bundles it (Kore.spec) and the
+    flake installs it next to the Python sources. A missing file is a packaging
+    bug, so fail loudly instead of falling back to a divergent inline loader.
+    """
+    try:
+        template = _LOADER_TEMPLATE.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise RuntimeError(
+            f"kore loader asset missing: {_LOADER_TEMPLATE} (reinstall Kore)"
+        ) from exc
+    return (
+        template.replace("__KORE_BASE__", json.dumps(base))
+        .replace("__KORE_TOKEN__", json.dumps(token))
+    )
+
+
 def _loader_tag() -> str:
     base = f"http://{DAEMON_HOST}:{DAEMON_PORT}"
-    url = f"{base}/kore.js"
     tok = daemon_token(create=True)
-    # Inject token, wrap window.fetch for daemon calls, and load /kore.js authenticated.
-    js = (
-        "(function(){"
-        "if(window.__koreLoaderStarted)return;window.__koreLoaderStarted=true;"
-        f"var base={json.dumps(base)},u={json.dumps(url)},tok={json.dumps(tok)};"
-        "window.__KORE_TOKEN__=tok;"
-        "var origFetch=window.fetch;"
-        "if(typeof origFetch==='function'&&!origFetch.__koreWrapped){"
-        "var wf=function(input,init){"
-        "try{"
-        "var reqUrl=typeof input==='string'?input:(input&&typeof input.url==='string'?input.url:String(input||''));"
-        "if(reqUrl.indexOf(base)===0){"
-        "var nextInit=Object.assign({},init||{});"
-        "var hdrs=new Headers(nextInit.headers||(input&&input.headers)||undefined);"
-        "hdrs.set('X-Kore-Token',tok);"
-        "nextInit.headers=hdrs;"
-        "return origFetch.call(this,input,nextInit);"
-        "}"
-        "}catch(e){}"
-        "return origFetch.apply(this,arguments);"
-        "};"
-        "wf.__koreWrapped=true;window.fetch=wf;"
-        "}"
-        "function load(n){"
-        "if(window.__koreMounted)return;"
-        "var s=document.createElement('script');"
-        "s.id='kore-runtime-script';s.async=true;"
-        "s.src=u+'?t='+encodeURIComponent(tok)+'&v='+Date.now();"
-        "s.onerror=function(){s.remove();if(n<15)setTimeout(function(){load(n+1);},2000);};"
-        "document.head.appendChild(s);"
-        "}"
-        "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){load(0);});"
-        "else load(0);"
-        "})();"
-    )
-    return f'<script id="{LOADER_MARKER}">{js}</script>'
+    return f'<script id="{LOADER_MARKER}">{loader_js(base, tok)}</script>'
 
 
 def _inject_html(html: str, enable: bool) -> str:

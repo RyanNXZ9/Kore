@@ -4,7 +4,7 @@
 
 # Kore
 
-**Cliente desktop independente de programação com IA para Windows — com troca automática de IP, temas ASCII animados, 415 skills offline, loja de plugins da comunidade e perfil integrado.**
+**Cliente desktop independente de programação com IA para Windows e Linux/NixOS — com troca automática de IP, temas ASCII animados, 415 skills offline, loja de plugins da comunidade e perfil integrado.**
 
 [![Download](https://img.shields.io/badge/Download-Kore--Setup--x64.exe-22c59e?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/RyanNXZ9/Kore/releases/latest)
 [![Site de Plugins](https://img.shields.io/badge/Site-kore--plugins.vercel.app-0f172a?style=for-the-badge&logo=vercel&logoColor=22c59e)](https://kore-plugins.vercel.app/)
@@ -79,9 +79,37 @@ Ele instala diretamente em `%LOCALAPPDATA%\Programs\Kore`, atualiza sozinho pelo
 
 ## Instalação (Linux x86_64)
 
-O Kore é multiplataforma: todo o funcional do Windows roda no Linux (daemon, gateway local com TLS impersonation, WARP/Tor/Proxy/VPN, zen-guard, skills, plugins, temas, mídia via MPRIS/PulseAudio).
+O Kore é multiplataforma: todo o funcional do Windows roda no Linux (daemon, gateway local com TLS impersonation, WARP/Tor/Proxy/VPN, zen-guard, skills, plugins, temas, mídia via MPRIS/PulseAudio). No Linux **nada exige `sudo`**: autostart é XDG, o daemon roda no usuário e o leak blocker usa um sandbox de rede rootless com `bubblewrap`.
 
-1. Instale o OpenCode Desktop (`.deb`/`.rpm`/AppImage) e, se quiser WARP, o `warp-cli`; para Tor basta `tor` no PATH (ou deixe o Kore baixar o bundle).
+### NixOS / Nix (recomendado)
+
+O flake fixa nixpkgs 25.11 e usa `github:numtide/llm-agents.nix#opencode2-desktop` como fonte do OpenCode Desktop (repack oficial, cache binário da Numtide). Python, `psutil`, `curl-cffi`, `Pillow`, Tor e `bubblewrap` vêm prontos do cache — nada compila e não há `pip`.
+
+```bash
+# Persistente: sobrevive ao garbage collector e ao reboot.
+nix profile install .#
+
+kore-setup                        # integra, sobe o daemon e abre o OpenCode Desktop
+kore-doctor                       # diagnóstico (bwrap/userns, proxy, autostart)
+kore-lane --help                  # CLI opencode pelo lane (proxy/rotação de IP)
+
+# Sem instalar (efêmero; o autostart não sobrevive ao GC).
+nix run .#                        # integra/abre o desktop
+nix run .#opencode-desktop-kore   # abre o desktop com a UI do Kore (shim)
+nix run .#kore-doctor             # diagnóstico
+nix run .#kore-lane -- --help     # lane do CLI
+nix develop                       # shell de dev (python + deps + pytest)
+```
+
+- O desktop **vem do flake** via `llm-agents#opencode2-desktop`; não é preciso instalar `.deb`/AppImage nem `opencode2-desktop` à mão.
+- O launcher `opencode-desktop-kore` usa o wrapper oficial do pacote + shim Electron, sem tocar no `app.asar` read-only do nix store.
+- **Leak blocker rootless:** com o killswitch ativo, o CLI roda em `bwrap --unshare-net --unshare-pid`; só existe loopback, então ignorar o proxy falha fechado. O tráfego permitido passa por um relay UNIX → proxy local do Kore.
+- `nix run` aponta para um path transitório do store. Para autostart estável, instale no perfil (`nix profile install .#`) e rode `kore-setup` de novo — o doctor avisa quando o autostart aponta para um path de `nix run`.
+- Detalhes de arquitetura, DNS e troubleshooting: [docs/linux-nixos.md](docs/linux-nixos.md).
+
+### Outras distros (código-fonte)
+
+1. Instale o OpenCode Desktop (`.deb`/`.rpm`/AppImage) e, se quiser WARP, o `warp-cli`; para Tor basta `tor` no PATH (ou deixe o Kore baixar o bundle). Para o leak blocker rootless, instale `bubblewrap`.
 2. Rode a partir do código-fonte:
    ```bash
    pip install -r requirements.txt
@@ -96,22 +124,7 @@ O Kore é multiplataforma: todo o funcional do Windows roda no Linux (daemon, ga
    ```
 4. Estado e logs ficam em `~/.local/share/Kore/` (equivalente ao `%LOCALAPPDATA%\Kore` no Windows). O autostart usa o XDG (`~/.config/autostart/kore.desktop`).
 
-### NixOS / flox
-
-Há um flake na raiz (nixpkgs 25.11, só cache binário — nada compila do código-fonte):
-
-```bash
-nix run .#                        # integra o Kore e abre o OpenCode Desktop integrado
-nix run .#opencode-desktop-kore   # abre o OpenCode Desktop com a UI do Kore (shim)
-nix run .#kore-doctor             # diagnóstico
-nix develop                       # shell de dev (python + psutil/curl-cffi/pillow + pytest)
-```
-
-**Como a integração funciona no NixOS:** o flake instala o launcher `opencode-desktop-kore`, que descobre a instalação real do OpenCode Desktop em runtime (nix store, perfil nix, flox, `.deb`/`.rpm`) e a inicia através de um **shim Electron** (`kore_shim/`). O shim carrega o app real **sem modificar nada** (nem o app.asar do nix store, que é read-only) e injeta o loader do Kore nos renderers, lendo o token do daemon do disco a cada boot — log em `~/.local/share/Kore/logs/shim.log`. Esse é o mesmo padrão do nixpkgs para patchear apps Electron (ex.: OpenAsar no Discord), mas sem substituir o asar: nada fica desatualizado quando o OpenCode atualiza.
-
-O `opencode-desktop` em si não vem do flake — instale pelo seu ambiente (flox, perfil do nix ou NixOS config); o launcher o detecta no PATH. Em instalações **sem nix** (writable), o Kore patcheia o `app.asar` diretamente, como no Windows; e em installs read-only sem o launcher do flake, ele usa uma cópia integrada em `~/.local/share/Kore/desktop/` (modo shadow, com fallback automático). Desinstalar (`kore-setup --uninstall`) reverte tudo.
-
-Requisitos opcionais por recurso: `xdotool` (auto-resume), `dbus-send` + `pactl` (controle de mídia), `iptables` com `xt_cgroup` + `systemd` (leak blocker), `warp-cli` (WARP).
+Requisitos opcionais por recurso: `bubblewrap` (leak blocker rootless), `warp-cli` (WARP), `xdotool` (auto-resume), `dbus-send` + `pactl` (controle de mídia).
 
 ---
 

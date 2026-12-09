@@ -202,12 +202,13 @@ def find_opencode_desktop(skip_shadow: bool = False) -> Path | None:
 
 
 def find_opencode_asar(skip_shadow: bool = False) -> Path | None:
-    # 0. Explicit override (used by tests and the nix build).
-    env_asar = os.environ.get("KORE_ASAR_PATH", "").strip()
-    if env_asar:
-        p = Path(env_asar)
-        if p.is_file():
-            return p
+    # 0. Explicit override (used by the flake, tests and read-only installs).
+    for var in ("KORE_ASAR_PATH", "KORE_REAL_APP"):
+        env_asar = os.environ.get(var, "").strip()
+        if env_asar:
+            p = Path(env_asar)
+            if p.is_file():
+                return p
     exe = find_opencode_desktop(skip_shadow=skip_shadow)
     if not exe:
         return None
@@ -240,6 +241,10 @@ def find_opencode_asar(skip_shadow: bool = False) -> Path | None:
 
 
 def find_opencode_cli() -> str | None:
+    for var in ("KORE_OPENCODE_CLI", "OUC_REAL_BIN"):
+        env_bin = os.environ.get(var, "").strip()
+        if env_bin and Path(env_bin).is_file() and os.access(env_bin, os.X_OK):
+            return env_bin
     found = shutil.which("opencode")
     if found:
         return found
@@ -406,24 +411,60 @@ def _windows_autostart(enable: bool, target_cmd: str) -> tuple[bool, str]:
         return False, str(exc)
 
 
-def daemon_launch_command() -> str:
+def _stable_kore_daemon() -> str | None:
+    """A kore-daemon launcher that survives `nix run` GC (profile/system first)."""
+    override = os.environ.get("KORE_DAEMON_BIN", "").strip()
+    if override and Path(override).is_file():
+        return override
+    user = os.environ.get("USER", "")
+    for c in (
+        Path.home() / ".nix-profile" / "bin" / "kore-daemon",
+        Path("/etc/profiles/per-user") / user / "bin" / "kore-daemon",
+        Path("/run/current-system/sw/bin/kore-daemon"),
+        Path.home() / ".local" / "state" / "nix" / "profiles" / "profile" / "bin" / "kore-daemon",
+    ):
+        if c.is_file() and os.access(c, os.X_OK):
+            return str(c)
+    return shutil.which("kore-daemon")
+
+
+def daemon_launch_argv() -> list[str]:
+    """Command that starts the background daemon (no shell needed)."""
     if getattr(sys, "frozen", False):
         installed = KORE_DIR / "Kore.exe"
         exe = installed if installed.is_file() else Path(sys.executable).resolve()
-        return f'"{exe}" --daemon'
+        return [str(exe), "--daemon"]
+    if os.name != "nt":
+        stable = _stable_kore_daemon()
+        if stable:
+            return [stable]
     script = Path(__file__).resolve().parent / "kore_setup.py"
     pyw = Path(sys.executable).with_name("pythonw.exe")
     py = pyw if pyw.is_file() else Path(sys.executable)
-    return f'"{py}" "{script}" --daemon'
+    return [str(py), str(script), "--daemon"]
 
 
-def spawn_detached(args: list[str], pdeathsig: bool = False) -> subprocess.Popen:
+def daemon_launch_command() -> str:
+    argv = daemon_launch_argv()
+    if os.name == "nt":
+        return " ".join(f'"{a}"' if " " in a else a for a in argv)
+    import shlex
+    return " ".join(shlex.quote(a) for a in argv)
+
+
+def spawn_detached(
+    args: list[str],
+    pdeathsig: bool = False,
+    env: dict[str, str] | None = None,
+) -> subprocess.Popen:
     kwargs: dict = dict(
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         stdin=subprocess.DEVNULL,
         close_fds=True,
     )
+    if env is not None:
+        kwargs["env"] = env
     if os.name == "nt":
         flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         kwargs["creationflags"] = flags
