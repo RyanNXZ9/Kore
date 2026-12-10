@@ -566,8 +566,7 @@ class NoRealIpError(ConnectionRefusedError):
 
 
 NO_REAL_IP_REASON = (
-    "opennexus: WARP isn't protecting the connection right now, so OpenCode was not sent out with your "
-    "own IP. opennexus is reconnecting WARP - try again in a minute"
+    "Kore: WARP indisponivel no momento — conecte o Cloudflare WARP ou mude para Tor em Configuracoes > Kore"
 )
 
 
@@ -585,8 +584,8 @@ def _friendly_reason(host: str, exc: BaseException, strict: bool) -> str:
         except Exception:
             pass
     if strict:
-        return "opennexus: WARP is down and Strict Fail-Closed mode is ON - reconnect WARP or turn Strict mode off"
-    return f"opennexus: cannot reach {host} - check your internet / WARP connection"
+        return "Kore: WARP indisponivel com modo estrito ativo — reconecte o WARP ou mude para Tor"
+    return f"Kore: nao foi possivel conectar a {host} — verifique sua internet ou o modo de saida"
 
 
 def _relay(
@@ -743,31 +742,53 @@ def _open_warp_direct(
     )
 
     # 1. Isolated (App-Only) mode: tunnel via local WARP SOCKS5 proxy (port 40000).
-    # The timeout covers WARP's own connect to the server, which over MASQUE can take a few seconds,
-    # so 2 s used to fail on slow links and silently fall back to a direct connection below.
+    # Wait if a rotation is currently in flight so requests don't hit 503 during a 3-6s reconnect.
     if scope == "isolated":
+        from ouc_common import find_warp_cli
         from tor_manager import open_socks5_tunnel
-        if is_opencode_host:
-            from ouc_common import warp_path_leaking
-            if warp_path_leaking():
-                # WARP says "Connected" but its proxy is sending traffic out with the real IP.
-                raise NoRealIpError("WARP proxy is leaking the real IP (warp=off); refusing OpenCode traffic")
-        last_exc: Exception | None = None
-        for attempt in range(3 if is_opencode_host else 1):
-            try:
-                return open_socks5_tunnel(clean_host, port, socks_host="127.0.0.1", socks_port=40000,
-                                          timeout=10.0 if is_opencode_host else 4.0)
-            except Exception as exc:
-                last_exc = exc
-                if attempt < 2:
-                    time.sleep(1.0)
-        if is_opencode_host:
-            # Never send OpenCode out with the user's own IP: that IP is usually the one that already hit
-            # the free limit, so a new WARP IP would change nothing and the limit error would repeat.
-            raise NoRealIpError(
-                f"WARP proxy (port 40000) isn't answering ({type(last_exc).__name__}); "
-                "not sending OpenCode out with your own IP"
-            )
+
+        warp_installed = find_warp_cli() is not None
+        if warp_installed:
+            if is_opencode_host:
+                # Hold briefly if WARP is mid-rotation instead of failing immediately.
+                warp_state.get(wait_if_rotating=True)
+            last_exc: Exception | None = None
+            for attempt in range(3 if is_opencode_host else 1):
+                try:
+                    return open_socks5_tunnel(
+                        clean_host,
+                        port,
+                        socks_host="127.0.0.1",
+                        socks_port=40000,
+                        timeout=10.0 if is_opencode_host else 4.0,
+                    )
+                except Exception as exc:
+                    last_exc = exc
+                    if attempt < 2:
+                        time.sleep(1.0)
+            # Port 40000 unavailable: fall through to TUN adapter, active Tor, or direct
+            # (strict mode still fails closed below).
+            now = time.monotonic()
+            if now - _last_err_log.get("warp_40000_fallback", 0.0) > 60.0:
+                _last_err_log["warp_40000_fallback"] = now
+                try:
+                    append_log(
+                        KEEPER_LOG_FILE,
+                        f"proxy: WARP SOCKS5 :40000 unavailable ({type(last_exc).__name__}); falling back",
+                    )
+                except Exception:
+                    pass
+        else:
+            now = time.monotonic()
+            if now - _last_err_log.get("warp_not_installed", 0.0) > 300.0:
+                _last_err_log["warp_not_installed"] = now
+                try:
+                    append_log(
+                        KEEPER_LOG_FILE,
+                        "proxy: Cloudflare WARP not installed; using active Tor or direct egress",
+                    )
+                except Exception:
+                    pass
 
     # 2. TUN mode or fallback: bind explicitly to the WARP adapter's IPv6
     if is_opencode_host:
@@ -794,7 +815,7 @@ def _open_warp_direct(
         except Exception:
             pass
 
-    # 3. Resilient failover: If WARP is down, try active Tor before failing
+    # 3. Resilient failover: If WARP is down or not installed, try active Tor before direct
     try:
         from tor_manager import get_active_tor_target, open_socks5_tunnel
         tor_target = get_active_tor_target()
@@ -803,14 +824,11 @@ def _open_warp_direct(
     except Exception:
         pass
 
-    # 4. OpenCode is never sent out with the user's own IP, strict mode or not. In Full TUN a plain socket
-    # still goes through WARP while its adapter is up (local_v6 set); with the adapter down it would be the
-    # real IP, which is the one that hit the limit (report 20261118-1605: WARP down, real IP out).
-    if is_opencode_host and not warp_state.get(wait_if_rotating=False)[0]:
-        raise NoRealIpError("WARP's adapter is down and Tor isn't running; not sending OpenCode out with your own IP")
-
-    # 5. Strict fail-closed privacy mode (other hosts): only fail if explicitly enabled by user
+    # 4. Strict fail-closed privacy mode: only refuse direct egress when explicitly enabled by user.
+    # Otherwise never brick the app with 503 loops when WARP isn't installed or isn't running yet.
     if is_strict:
+        if is_opencode_host:
+            raise NoRealIpError("WARP unavailable and strict fail-closed mode is enabled")
         raise ConnectionRefusedError("Cloudflare WARP tunnel unavailable (fail-closed strict mode)")
 
     # 6. Direct path. For OpenCode this only runs while WARP's adapter is up (Full TUN: still through WARP).
@@ -843,6 +861,14 @@ def _open_upstream(
         sock = socket.create_connection((clean_host, port), timeout=10.0)
         sock.settimeout(None)
         return sock
+
+    try:
+        import warp_embedded
+        if warp_embedded.ready_for_egress():
+            return warp_embedded.open_tunnel(clean_host, port)
+    except Exception as exc:
+        _record_event("repair", f"embedded warp tunnel: {exc}", host=clean_host)
+        raise
 
     from proxy_chain import is_relay_mode, open_multi_egress_upstream
     if is_relay_mode():

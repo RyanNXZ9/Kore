@@ -35,6 +35,7 @@ PROXY_WATCH_SECONDS = 3.0
 PATH_CHECK_SECONDS = 20
 PATH_REPAIR_GAP = 120   # don't reconnect WARP more than once per 2 minutes for this
 HEARTBEAT_FILE = KEEPER_LOG_FILE.parent / "heartbeat.txt"
+HEARTBEAT_SECONDS = 5.0
 
 
 def _heartbeat() -> None:
@@ -43,6 +44,13 @@ def _heartbeat() -> None:
         HEARTBEAT_FILE.write_text(str(int(time.time())), encoding="utf-8")
     except Exception:
         pass
+
+
+def _heartbeat_loop() -> None:
+    """Dedicated heartbeat thread independent of the 45 s WARP tick."""
+    while True:
+        _heartbeat()
+        time.sleep(HEARTBEAT_SECONDS)
 
 
 def _port_listening(port: int) -> bool:
@@ -312,6 +320,28 @@ def _wireguard_loop() -> None:
         time.sleep(5)
 
 
+def _embedded_watch() -> None:
+    """Keep the embedded WARP backend alive when resolved backend enables it (15 s tick)."""
+    import kore_common
+    import warp_embedded
+
+    last_err = ""
+    while True:
+        try:
+            if _egress_mode() in ("warp", "clean") and warp_embedded.enabled() and not is_keeper_paused():
+                res = warp_embedded.ensure()
+                if not res.get("ok"):
+                    msg = str(res.get("msg") or "embedded ensure failed")
+                    if msg != last_err:
+                        kore_common.append_log(f"warp_embedded: {msg}", path=KEEPER_LOG_FILE, level="warn")
+                        last_err = msg
+                else:
+                    last_err = ""
+        except Exception as exc:
+            kore_common.append_log(f"warp_embedded watch error: {exc}", path=KEEPER_LOG_FILE, level="warn")
+        time.sleep(15.0)
+
+
 def main() -> int:
     ensure_dirs()
     mutex = acquire_mutex(MUTEX_KEEPER)
@@ -321,6 +351,7 @@ def main() -> int:
     warp_bin = find_warp_cli()
     append_log(KEEPER_LOG_FILE, f"keeper up (tick={TICK_SECONDS}s, warp={'found' if warp_bin else 'none'})")
     _heartbeat()
+    threading.Thread(target=_heartbeat_loop, daemon=True).start()
 
     # 1. ALWAYS keep the desktop/service proxy on port 41987 alive so OpenCode can route in all modes.
     # A watchdog (re)binds it within seconds whenever nothing is listening (e.g. the port was held by
@@ -329,6 +360,7 @@ def main() -> int:
     threading.Thread(target=_desktop_brand_loop, daemon=True).start()
     threading.Thread(target=_extras_helper, daemon=True).start()
     threading.Thread(target=_wireguard_loop, daemon=True).start()
+    threading.Thread(target=_embedded_watch, daemon=True).start()
     if warp_bin:
         threading.Thread(target=_warp_path_watch, args=(warp_bin,), daemon=True).start()
     for _ in range(40):
@@ -358,14 +390,22 @@ def main() -> int:
             if mode in ("warp", "clean"):
                 if warp_bin and not is_keeper_paused():
                     ensure_connected(warp_bin)
-                # Rootless on Linux: the flag enables a bubblewrap sandbox in
-                # zen_lane; no administrator privileges are involved.
+                # Rootless no Linux: a flag habilita um sandbox bubblewrap em
+                # zen_lane; não há privilégio de administrador envolvido.
+                # Mantém também o ensure() do backend embutido do oficial.
                 if (
                     os.environ.get("OUC_FIREWALL_KILLSWITCH") == "1"
                     or is_killswitch_installed()
                 ):
                     if not is_killswitch_installed():
                         install_killswitch()
+                try:
+                    import warp_embedded
+                    if warp_embedded.enabled() and not is_keeper_paused():
+                        warp_embedded.ensure()
+                except Exception as exc:
+                    import kore_common
+                    kore_common.append_log(f"warp_embedded tick error: {exc}", path=KEEPER_LOG_FILE, level="warn")
             elif mode == "tor":
                 # Ensure Tor daemon is healthy if managed
                 try:

@@ -156,7 +156,7 @@
 
           kore = pkgs.stdenvNoCC.mkDerivation {
             pname = "kore";
-            version = "1.1.0";
+            version = "1.0.15";
             src = koreSrc;
             dontBuild = true;
 
@@ -167,9 +167,15 @@
 
               mkdir -p $out/share/kore $out/bin $out/lib/kore-shim
               cp -r . $out/share/kore/src
+              # Backend WARP embutido: binário Linux e seu checksum, usados por
+              # warp_embedded.locate_binary() a partir de share/kore/assets.
+              mkdir -p $out/share/kore/assets
+              cp ${./assets/usque} $out/share/kore/assets/usque
+              cp ${./assets/usque-linux.sha256} $out/share/kore/assets/usque-linux.sha256
+              chmod +x $out/share/kore/assets/usque
               cp ${./kore_shim/package.json} $out/lib/kore-shim/package.json
               substitute ${./kore_shim/package.json} $out/lib/kore-shim/package.json \
-                --subst-var-by version "1.1.0"
+                --subst-var-by version "1.0.15"
               cp ${./kore_shim/main.js} $out/lib/kore-shim/main.js
               cp ${./src/kore_loader.js} $out/lib/kore-shim/loader.js
 
@@ -286,8 +292,9 @@
                 cp -r ${./src} src
                 cp -r ${./tests} tests
                 cp -r ${./kore_shim} kore_shim
-                chmod -R u+w src tests kore_shim
-                export PYTHONPATH="$PWD/src"
+                cp -r ${./scripts} scripts
+                chmod -R u+w src tests kore_shim scripts
+                export PYTHONPATH="$PWD/src:$PWD/scripts"
                 # HOME gravável: os testes e o Kore escrevem em ~/.local/share.
                 export HOME="$TMPDIR"
                 export XDG_CONFIG_HOME="$TMPDIR/.config"

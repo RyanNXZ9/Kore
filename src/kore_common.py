@@ -15,11 +15,13 @@ import time
 from typing import Any
 
 APP_NAME = "Kore"
-VERSION = "1.1.0"
+VERSION = "1.0.15"
 
 DAEMON_HOST = "127.0.0.1"
 DAEMON_PORT = int(os.environ.get("KORE_DAEMON_PORT") or 41990)
 PROXY_PORT = 41987
+EMBEDDED_RELAY_PORT = int(os.environ.get("KORE_EMBED_RELAY_PORT") or 41992)
+EMBEDDED_USQUE_PORT = int(os.environ.get("KORE_EMBED_USQUE_PORT") or 41993)
 
 REGISTRY_URLS: tuple[str, ...] = (
     "https://kore-plugins.vercel.app/api/plugins",
@@ -41,6 +43,7 @@ LOGS_DIR = KORE_DIR / "logs"
 BACKUPS_DIR = KORE_DIR / "backups"
 PLUGINS_DIR = KORE_DIR / "plugins"
 RUN_DIR = KORE_DIR / "run"
+MEMORY_DIR = KORE_DIR / "memory"
 
 SETTINGS_FILE = KORE_DIR / "settings.json"
 STATE_FILE = RUN_DIR / "guard_state.json"
@@ -61,6 +64,12 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "gateway_context_sanitize": True,
     "gateway_keyless_fallback": True,
     "gateway_persona": "",
+    "warp_backend": "auto",          # auto | cli | embedded
+    "warp_embedded_http2": True,
+    "memory_enabled": True,
+    "memory_autolearn": False,
+    "memory_max_entries": 25,
+    "memory_max_injected": 15,
 }
 
 _CFG_LOCK = threading.RLock()
@@ -71,7 +80,7 @@ LOG_BACKUPS = 2
 
 
 def ensure_dirs() -> None:
-    for d in (KORE_DIR, LOGS_DIR, BACKUPS_DIR, PLUGINS_DIR, RUN_DIR):
+    for d in (KORE_DIR, LOGS_DIR, BACKUPS_DIR, PLUGINS_DIR, RUN_DIR, MEMORY_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
 
@@ -431,7 +440,7 @@ def _stable_kore_daemon() -> str | None:
 def daemon_launch_argv() -> list[str]:
     """Command that starts the background daemon (no shell needed)."""
     if getattr(sys, "frozen", False):
-        installed = KORE_DIR / "Kore.exe"
+        installed = KORE_DIR / ("Kore.exe" if os.name == "nt" else "Kore")
         exe = installed if installed.is_file() else Path(sys.executable).resolve()
         return [str(exe), "--daemon"]
     if os.name != "nt":
@@ -439,8 +448,8 @@ def daemon_launch_argv() -> list[str]:
         if stable:
             return [stable]
     script = Path(__file__).resolve().parent / "kore_setup.py"
-    pyw = Path(sys.executable).with_name("pythonw.exe")
-    py = pyw if pyw.is_file() else Path(sys.executable)
+    pyw = Path(sys.executable).with_name("pythonw.exe") if os.name == "nt" else None
+    py = pyw if pyw and pyw.is_file() else Path(sys.executable)
     return [str(py), str(script), "--daemon"]
 
 

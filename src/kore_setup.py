@@ -254,6 +254,11 @@ def _launch_desktop(target: str) -> None:
 
 def install_and_launch(silent: bool = True) -> tuple[bool, str]:
     ensure_dirs()
+    try:
+        import kore_providers
+        kore_providers.ensure_all()
+    except Exception as exc:
+        append_log(f"providers init error: {exc}", level="warn")
     opencode_exe = find_opencode_desktop()
     cli_mode = False
     if not opencode_exe:
@@ -414,6 +419,24 @@ def main(argv: list[str] | None = None) -> int:
         ok, msg = install_and_launch(silent=True)
         print(msg)
         return 0 if ok else 1
+    if "--providers" in args or any(a.startswith("--provider-") for a in args):
+        import json
+        import kore_providers
+        if "--providers" in args:
+            print(json.dumps(kore_providers.status(), ensure_ascii=False, indent=2))
+            return 0
+        action = next((a for a in args if a.startswith("--provider-")), "")
+        values = [a for a in args if not a.startswith("--")]
+        if action == "--provider-clear-key":
+            res = kore_providers.clear_key(values[0] if values else "")
+        elif action == "--provider-set-key":
+            res = kore_providers.set_key(values[0] if values else "", values[1] if len(values) > 1 else "")
+        elif action == "--provider-test":
+            res = kore_providers.test_provider(values[0] if values else "")
+        else:
+            res = {"ok": False, "error": f"Opção desconhecida: {action}"}
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok", True) else 1
 
     # Default double-click behavior: zero external app window — integrate and open OpenCode directly.
     ok, _ = install_and_launch(silent=False)

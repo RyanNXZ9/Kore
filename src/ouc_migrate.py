@@ -22,24 +22,24 @@ SKIP = {'scripts', 'bin', 'logs', 'webview_cache', 'update', 'rank', 'reports', 
 
 
 def normalize_renderer(html: str) -> str:
-    """Remove previous branding and helper scripts before installing OpenNexus's own."""
-    html = re.sub(r'<style id="(?:openhop|tokencode)-wordmark">.*?</style>\s*', '', html, flags=re.S)
-    return re.sub(r'<script id="(?:openhop|tokencode)-extras"[^>]*>.*?</script>\s*', '', html, flags=re.S)
+    """Remove previous branding and helper scripts before installing Kore's own."""
+    html = re.sub(r'<style id="(?:openhop|opennexus)-wordmark">.*?</style>\s*', '', html, flags=re.S)
+    return re.sub(r'<script id="(?:openhop|opennexus)-extras"[^>]*>.*?</script>\s*', '', html, flags=re.S)
 
 
 def has_legacy_renderer(html: str) -> bool:
     return any(m in html for m in (
         'id="openhop-wordmark"', 'id="openhop-extras"',
-        'id="tokencode-wordmark"', 'id="tokencode-extras"',
+        'id="opennexus-wordmark"', 'id="opennexus-extras"',
     ))
 
 
 def has_legacy_banner(text: str) -> bool:
-    return '/*openhop-nobanner*/!1&&' in text or '/*tokencode-nobanner*/!1&&' in text
+    return '/*openhop-nobanner*/!1&&' in text or '/*opennexus-nobanner*/!1&&' in text
 
 
 def normalize_banner(text: str) -> str:
-    return text.replace('/*openhop-nobanner*/!1&&', '').replace('/*tokencode-nobanner*/!1&&', '')
+    return text.replace('/*openhop-nobanner*/!1&&', '').replace('/*opennexus-nobanner*/!1&&', '')
 
 
 def needs_migration() -> bool:

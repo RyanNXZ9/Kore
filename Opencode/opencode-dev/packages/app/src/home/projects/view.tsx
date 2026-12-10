@@ -21,7 +21,7 @@ import { ServerConnection } from "@/runtime/server/registry"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerRowMenuView, serverMenuLabels } from "@/servers/registry/row-menu"
 import { ServerHealthIndicator } from "@/servers/registry/row"
-import { openKorePluginsHub } from "@/kore/plugin-host"
+import { openKorePluginsHub, registeredPanels } from "@/kore/plugin-host"
 import {
   isServerFailed,
   isServerHealthy,
@@ -437,8 +437,21 @@ export function HomeUtilityNav(props: {
         onClick={() => openKorePluginsHub()}
       >
         <Icon name="mcp" />
-        <span class={HOME_PROJECT_NAV_LABEL}>Seus Plugins</span>
+        <span class={HOME_PROJECT_NAV_LABEL}>Plugins instalados</span>
       </HomeProjectNavButton>
+      <For each={registeredPanels()}>
+        {(panel) => (
+          <HomeProjectNavButton
+            type="button"
+            title={panel.title}
+            class="text-v2-text-text-faint [&>[data-slot=icon-svg]]:text-v2-icon-icon-muted"
+            onClick={() => openKorePluginsHub(panel.pluginId)}
+          >
+            <Icon name="mcp" />
+            <span class={HOME_PROJECT_NAV_LABEL}>{panel.title}</span>
+          </HomeProjectNavButton>
+        )}
+      </For>
     </div>
   )
 }

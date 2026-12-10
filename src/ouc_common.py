@@ -83,6 +83,7 @@ TASK_KEEPER = "Kore-Keeper"
 TASK_GUARD = "Kore-Guard"
 MUTEX_KEEPER = "Kore-Keeper"
 MUTEX_GUARD = "Kore-Guard"
+MUTEX_ROTATE = "Kore-Rotate"
 FW_RULE_PREFIX = "KORE_LEAKGUARD_"
 OLD_TASK_KEEPER = "KoreLegacy-Keeper"
 OLD_TASK_GUARD = "KoreLegacy-Guard"
@@ -98,6 +99,8 @@ if IS_WINDOWS:
         LOCAL_APPDATA / "Cloudflare" / "Cloudflare WARP" / "warp-cli.exe",
     )
     _OPENCODE_CANDIDATES = (
+        LOCAL_APPDATA / "Programs" / "Kore" / "resources" / "opencode-cli.exe",
+        LOCAL_APPDATA / "Programs" / "Kore Dev" / "resources" / "opencode-cli.exe",
         LOCAL_APPDATA / "Programs" / "ai.opencode.desktop" / "resources" / "opencode-cli.exe",
         Path.home() / ".opencode" / "bin" / "opencode.exe",
         LOCAL_APPDATA / "opencode" / "opencode.exe",
@@ -159,11 +162,19 @@ _IPV6_RE = re.compile(r"\b([0-9a-fA-F:]+:[0-9a-fA-F:]+)\b")
 
 
 def is_own_path(path: str) -> bool:
-    """True for files that belong to opennexus (or the old Opencode Unlimited), e.g. our 'opencode' shims.
-
-    Matches a whole folder name, so a real OpenCode install is never mistaken for ours."""
-    parts = {p for p in re.split(r"[\\/]+", (path or "").lower()) if p}
-    return BRAND.lower() in parts or OLD_BRAND.lower() in parts or any("opencode-infinite" in p for p in parts)
+    """True for our own daemon/shim files in DEST_DIR (or legacy shim folders), never for bundled opencode-cli."""
+    raw = (path or "").strip()
+    if not raw:
+        return False
+    base = Path(raw).name.lower()
+    if base.startswith("opencode-cli"):
+        return False
+    norm = raw.lower().replace("/", "\\")
+    dest_l = str(DEST_DIR).lower().replace("/", "\\")
+    if norm.startswith(dest_l + "\\") or norm == dest_l:
+        return True
+    parts = {p for p in re.split(r"[\\/]+", norm) if p}
+    return OLD_BRAND.lower() in parts or "opennexus" in parts or any("opencode-infinite" in p for p in parts)
 
 
 def _is_wrapper_script(path: Path) -> bool:
@@ -235,7 +246,7 @@ def find_opencode_cli() -> str | None:
                 # OpenCode Desktop's own window is also "OpenCode.exe" (in ai.opencode.desktop\); that's the GUI,
                 # not the CLI, so only take the CLI binary from there (resources\opencode-cli.exe).
                 parts = {p for p in re.split(r"[\\/]+", exe.lower()) if p}
-                is_desktop_gui = name == "opencode.exe" and "ai.opencode.desktop" in parts and "resources" not in parts
+                is_desktop_gui = name in ("opencode.exe", "kore.exe") and "resources" not in parts
                 is_cli_name = "opencode-cli" in name or name == "opencode.exe" or (not IS_WINDOWS and name == "opencode")
                 if is_cli_name and not is_own_path(exe) and not is_desktop_gui:
                     if _usable_opencode(exe):
@@ -250,13 +261,19 @@ def find_opencode_cli() -> str | None:
         if _usable_opencode(candidate):
             return str(candidate)
 
-    # 3. Check AppData Roaming CLI versions
+    # 3. Check AppData Roaming CLI versions (both Kore and OpenCode channels)
     appdata = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
-    cli_dir = appdata / "ai.opencode.desktop" / "cli"
-    if cli_dir.is_dir():
-        for p in sorted(cli_dir.rglob("opencode-cli.exe"), reverse=True):
-            if p.is_file():
-                return str(p)
+    if appdata.is_dir():
+        for pattern in ("com.kore.desktop*", "ai.opencode.desktop*"):
+            try:
+                for app_dir in sorted(appdata.glob(pattern), reverse=True):
+                    cli_dir = app_dir / "cli"
+                    if cli_dir.is_dir():
+                        for p in sorted(cli_dir.rglob("opencode-cli.exe"), reverse=True):
+                            if p.is_file():
+                                return str(p)
+            except OSError:
+                pass
 
     # 4. PATH lookup
     for name in ("opencode.exe", "opencode"):
@@ -817,6 +834,31 @@ def trace_via_socks(host: str, port: int, timeout: float = 10.0) -> dict:
     return {}
 
 
+def trace_service_proxy(timeout: float = 6.0, port: int | None = None) -> dict:
+    """Measure the real exit path OpenCode uses: HTTP(S) proxy at http://127.0.0.1:<SERVICE_PROXY_PORT>.
+
+    Returns {"ip", "warp", "colo", "path": "service-proxy"} or {} when the proxy does not answer.
+    """
+    curl = shutil.which("curl.exe") or shutil.which("curl")
+    if not curl:
+        return {}
+    target_port = int(port or SERVICE_PROXY_PORT)
+    proxy_url = f"http://127.0.0.1:{target_port}"
+    for ep in _TRACE_ENDPOINTS:
+        try:
+            res = run_hidden(
+                [curl, "-x", proxy_url, "-s", "-m", str(max(2, int(timeout))), ep],
+                timeout=timeout + 2.0,
+            )
+        except Exception:
+            continue
+        info = _parse_trace(res.stdout)
+        if info.get("ip"):
+            info["path"] = "service-proxy"
+            return info
+    return {}
+
+
 def get_egress_v6(timeout: float = 6.0) -> str:
     """The IP OpenCode's traffic leaves with (IPv6 preferred; an IPv4 WARP exit is accepted).
 
@@ -1021,12 +1063,16 @@ def acquire_mutex(name: str) -> int | None:
         os.write(fd, str(os.getpid()).encode())
         _HELD_LOCKS[name] = fd
         return fd
-    kernel32 = ctypes.windll.kernel32
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
     kernel32.CreateMutexW.restype = ctypes.c_void_p
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.restype = ctypes.c_bool
+    ctypes.set_last_error(0)
     handle = kernel32.CreateMutexW(None, False, f"Local\\{name}")
+    err = ctypes.get_last_error()
     if not handle:
         return None
-    err = kernel32.GetLastError()
     ERROR_ALREADY_EXISTS = 183
     if err == ERROR_ALREADY_EXISTS:
         kernel32.CloseHandle(ctypes.c_void_p(handle))
@@ -1055,13 +1101,84 @@ def is_mutex_held(name: str) -> bool:
             return True
         finally:
             os.close(fd)
-    kernel32 = ctypes.windll.kernel32
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenMutexW.argtypes = [ctypes.c_uint32, ctypes.c_bool, ctypes.c_wchar_p]
     kernel32.OpenMutexW.restype = ctypes.c_void_p
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.restype = ctypes.c_bool
+    ctypes.set_last_error(0)
     handle = kernel32.OpenMutexW(0x00100000, False, f"Local\\{name}")
     if handle:
         kernel32.CloseHandle(ctypes.c_void_p(handle))
         return True
     return False
+
+
+@contextlib.contextmanager
+def rotate_lock_ctx(timeout: float = 135.0):
+    """Cross-process rotation mutex so daemon and zen_guard never run warp-cli concurrently.
+
+    Yields `waited` (True when another process held the rotation lock when we arrived).
+    """
+    t0 = time.monotonic()
+    if not IS_WINDOWS:
+        # Mesma garantia do mutex nomeado do Windows, via flock portátil.
+        import fcntl
+
+        RUN_DIR.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(_lock_path(MUTEX_ROTATE)), os.O_RDWR | os.O_CREAT, 0o600)
+        owned = False
+        try:
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    owned = True
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        break
+                    time.sleep(0.05)
+            yield (time.monotonic() - t0) >= 0.35
+        finally:
+            if owned:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                except OSError:
+                    pass
+            os.close(fd)
+        return
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+    kernel32.CreateMutexW.restype = ctypes.c_void_p
+    kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    kernel32.WaitForSingleObject.restype = ctypes.c_uint32
+    kernel32.ReleaseMutex.argtypes = [ctypes.c_void_p]
+    kernel32.ReleaseMutex.restype = ctypes.c_bool
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.restype = ctypes.c_bool
+    handle = kernel32.CreateMutexW(None, False, f"Local\\{MUTEX_ROTATE}")
+    if not handle:
+        yield False
+        return
+    owned = False
+    try:
+        ms = max(100, int(timeout * 1000))
+        rc = kernel32.WaitForSingleObject(ctypes.c_void_p(handle), ms)
+        # WAIT_OBJECT_0 = 0, WAIT_ABANDONED = 0x80
+        owned = rc in (0, 0x80)
+        waited = (time.monotonic() - t0) >= 0.35
+        yield waited
+    finally:
+        if owned:
+            try:
+                kernel32.ReleaseMutex(ctypes.c_void_p(handle))
+            except Exception:
+                pass
+        try:
+            kernel32.CloseHandle(ctypes.c_void_p(handle))
+        except Exception:
+            pass
 
 
 def is_admin() -> bool:
@@ -1129,22 +1246,65 @@ def fetch_opencode_aaaa_pool() -> list[str]:
     return sorted(pool)
 
 
-def hop_once(warp_bin: str, max_reg_tries: int = 3) -> str:
+def hop_once(
+    warp_bin: str,
+    max_reg_tries: int = 3,
+    force_new_reg: bool = False,
+    alt_endpoint: str = "",
+) -> str:
     """Perform one WARP rotation and return the new external IPv6 ('' when it failed)."""
-    new_ip = _hop_once_inner(warp_bin, max_reg_tries)
+    new_ip = _hop_once_inner(
+        warp_bin,
+        max_reg_tries=max_reg_tries,
+        force_new_reg=force_new_reg,
+        alt_endpoint=alt_endpoint,
+    )
     if new_ip:
         bump_egress_epoch()
     return new_ip
 
 
-def _hop_once_inner(warp_bin: str, max_reg_tries: int = 3) -> str:
-    # 1. Gentle non-destructive rotation first: rotate cryptographic keys & reset endpoint.
-    # This forces Cloudflare Anycast to negotiate a new peer session WITHOUT wiping the account/device registration!
-    run_warp(["tunnel", "rotate-keys"], warp_bin=warp_bin)
-    run_warp(["tunnel", "endpoint", "reset"], warp_bin=warp_bin)
-    run_warp(["disconnect"], warp_bin=warp_bin)
-    time.sleep(1.0)
-    run_warp(["connect"], warp_bin=warp_bin)
+def _hop_once_inner(
+    warp_bin: str,
+    max_reg_tries: int = 3,
+    force_new_reg: bool = False,
+    alt_endpoint: str = "",
+) -> str:
+    scope = current_warp_scope()
+
+    if force_new_reg:
+        # Full consumer lease renewal: drops sticky /64 assignment tied to the previous registration keypair.
+        run_warp(["disconnect"], warp_bin=warp_bin)
+        run_warp(["registration", "delete"], warp_bin=warp_bin)
+        time.sleep(0.6)
+        registered = False
+        for _ in range(max(1, max_reg_tries)):
+            rc, out = run_warp(["registration", "new"], warp_bin=warp_bin)
+            if rc == 0 or "already" in (out or "").lower():
+                registered = True
+                break
+            time.sleep(2.0)
+        if not registered:
+            # Recover gracefully if registration endpoint rate-limited `registration new`
+            run_warp(["registration", "new"], warp_bin=warp_bin)
+        if alt_endpoint:
+            run_warp(["tunnel", "endpoint", "set", alt_endpoint.strip()], warp_bin=warp_bin)
+        else:
+            run_warp(["tunnel", "endpoint", "reset"], warp_bin=warp_bin)
+        run_warp(["tunnel", "rotate-keys"], warp_bin=warp_bin)
+        apply_warp_mode(scope, warp_bin=warp_bin)
+        run_warp(["connect"], warp_bin=warp_bin)
+    else:
+        # 1. Fast non-destructive rotation first: rotate cryptographic keys & endpoint, and enforce scope mode.
+        run_warp(["tunnel", "rotate-keys"], warp_bin=warp_bin)
+        if alt_endpoint:
+            run_warp(["tunnel", "endpoint", "set", alt_endpoint.strip()], warp_bin=warp_bin)
+        else:
+            run_warp(["tunnel", "endpoint", "reset"], warp_bin=warp_bin)
+        run_warp(["disconnect"], warp_bin=warp_bin)
+        apply_warp_mode(scope, warp_bin=warp_bin)
+        time.sleep(0.8)
+        run_warp(["connect"], warp_bin=warp_bin)
 
     leaks = 0
     for _ in range(8):

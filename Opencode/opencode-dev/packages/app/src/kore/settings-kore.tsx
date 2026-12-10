@@ -104,7 +104,11 @@ const KoreUsagePanel: Component<{ view: KoreUsageView }> = (props) => {
   ]
 
   const meters = () => [
-    { label: "Cache hit", value: `${totals().cache_hit_pct.toFixed(1)}%`, hint: `${formatKoreTokens(totals().cache_read)} lidos` },
+    {
+      label: "Cache hit",
+      value: `${totals().cache_hit_pct.toFixed(1)}%`,
+      hint: `${formatKoreTokens(totals().cache_read)} lidos`,
+    },
     { label: "TPS médio", value: totals().avg_tps.toFixed(1), hint: "tokens/s" },
     { label: "TTFT médio", value: `${Math.round(totals().avg_ttft_ms)} ms`, hint: "primeira resposta" },
   ]
@@ -117,7 +121,8 @@ const KoreUsagePanel: Component<{ view: KoreUsageView }> = (props) => {
           when={hasData()}
           fallback={
             <div class="kore-usage-empty">
-              {props.view.note || "Ainda sem dados de uso. As estatísticas aparecem depois que o OpenCode processar mensagens com o serviço Kore conectado."}
+              {props.view.note ||
+                "Ainda sem dados de uso. As estatísticas aparecem depois que o OpenCode processar mensagens com o serviço Kore conectado."}
             </div>
           }
         >
@@ -199,7 +204,9 @@ const KoreUsagePanel: Component<{ view: KoreUsageView }> = (props) => {
                                   ? `${cell.date} · ${formatKoreTokens(cell.tokens)} tokens · ${cell.messages} msg`
                                   : ""
                               }
-                              style={cell ? { opacity: String(0.3 + 0.7 * Math.min(1, cell.tokens / maxDay())) } : undefined}
+                              style={
+                                cell ? { opacity: String(0.3 + 0.7 * Math.min(1, cell.tokens / maxDay())) } : undefined
+                              }
                             />
                           )}
                         </For>
@@ -217,6 +224,15 @@ const KoreUsagePanel: Component<{ view: KoreUsageView }> = (props) => {
 }
 
 export const SettingsKore: Component = () => {
+  const [section, setSection] = createSignal("usage")
+  const sections = [
+    { id: "usage", label: "Uso e tokens" },
+    { id: "network", label: "Rede" },
+    { id: "relay", label: "Relay" },
+    { id: "prompt", label: "Instruções do chat" },
+    { id: "gateway", label: "Gateway" },
+    { id: "diagnostics", label: "Diagnóstico" },
+  ]
   const visual = useKoreVisual()
 
   const [status, setStatus] = createSignal<KoreStatusResponse | null>(null)
@@ -589,7 +605,13 @@ export const SettingsKore: Component = () => {
     setBusy(true)
     try {
       await koreApi("/api/gateway", { method: "POST", body: { action } })
-      setNotice(action === "start" ? "Gateway local :4199 ativo." : action === "stop" ? "Gateway pausado." : "Cooldowns limpos.")
+      setNotice(
+        action === "start"
+          ? "Gateway local :4199 ativo."
+          : action === "stop"
+            ? "Gateway pausado."
+            : "Cooldowns limpos.",
+      )
       await refreshStatus(false)
     } catch (err) {
       setNotice(err instanceof Error ? err.message : String(err))
@@ -625,12 +647,12 @@ export const SettingsKore: Component = () => {
 
   return (
     <>
-      <div class="settings-tab-header">
+      <div class="settings-tab-header kore-settings-header">
         <div class="settings-tab-header-row">
           <div class="flex flex-col gap-1">
-            <h2 class="settings-tab-title">Kore · Rede &amp; Limite</h2>
+            <h2 class="settings-tab-title">Kore</h2>
             <span class="text-11-regular text-v2-text-text-muted">
-              Rotação automática de IP (WARP / Tor / Proxy), motor de limite, gateway local e plugins da comunidade.
+              Uso, conexão e ferramentas da Kore. Selecione uma seção para configurar.
             </span>
           </div>
           <div class="kore-inline-actions">
@@ -640,7 +662,14 @@ export const SettingsKore: Component = () => {
             <Button size="normal" variant="outline" disabled={busy()} onClick={() => void refreshStatus(true)}>
               Atualizar
             </Button>
-            <Show when={daemonOnline()} fallback={<Button size="normal" disabled={busy()} onClick={() => void startDaemon()}>Iniciar serviço</Button>}>
+            <Show
+              when={daemonOnline()}
+              fallback={
+                <Button size="normal" disabled={busy()} onClick={() => void startDaemon()}>
+                  Iniciar serviço
+                </Button>
+              }
+            >
               <Button size="normal" disabled={busy()} onClick={() => void rotateIp()}>
                 Trocar IP agora
               </Button>
@@ -662,7 +691,8 @@ export const SettingsKore: Component = () => {
         <Show when={!daemonOnline()}>
           <div class="kore-status-banner">
             <span>
-              Serviço local Kore (127.0.0.1:41990) offline. Temas, fundo ASCII e wordmark funcionam nativamente; inicie o serviço para usar WARP/Tor/Guard e plugins.
+              Serviço local Kore (127.0.0.1:41990) offline. Temas, fundo ASCII e wordmark funcionam nativamente; inicie
+              o serviço para usar WARP/Tor/Guard e plugins.
             </span>
             <Button size="small" variant="outline" disabled={busy()} onClick={() => void startDaemon()}>
               Conectar serviço
@@ -670,18 +700,43 @@ export const SettingsKore: Component = () => {
           </div>
         </Show>
 
-        <Show when={daemonOnline() && !net()?.keeper_running && net()?.proxy_running && net()?.keeper_port_owner}>
+        <Show when={daemonOnline() && net()?.proxy_foreign_owner}>
           <div class="kore-status-banner">
             <span>
-              Aviso: a porta :{net()?.proxy_port || 41987} está ocupada por outro processo (PID {net()?.keeper_port_owner?.pid} · {net()?.keeper_port_owner?.name || "desconhecido"}). O Keeper do Kore não conseguiu assumir a porta.
+              Porta :{net()?.proxy_port || 41987} ocupada por outra cópia (PID {net()?.proxy_foreign_owner?.pid} ·{" "}
+              {net()?.proxy_foreign_owner?.name || net()?.proxy_foreign_owner?.exe || "processo externo"}). Feche essa
+              outra instância para o Kore controlar o proxy e trocar o IP.
             </span>
           </div>
         </Show>
 
-        <KoreUsagePanel view={usageView()} />
+        <Show when={daemonOnline() && net()?.last_rotate_ok === false && net()?.last_error}>
+          <div class="kore-status-banner">
+            <span>Última rotação falhou: {net()?.last_error}</span>
+          </div>
+        </Show>
+
+        <nav class="kore-section-nav" aria-label="Seções da Kore">
+          <For each={sections}>
+            {(item) => (
+              <button
+                type="button"
+                class="kore-section-button"
+                aria-pressed={section() === item.id}
+                aria-controls={"kore-section-" + item.id}
+                onClick={() => setSection(item.id)}
+              >
+                {item.label}
+              </button>
+            )}
+          </For>
+        </nav>
+        <div id="kore-section-usage" hidden={section() !== "usage"}>
+          <KoreUsagePanel view={usageView()} />
+        </div>
 
         {/* Visão geral da rede */}
-        <div class="settings-section">
+        <div class="settings-section kore-settings-section" id="kore-section-network" hidden={section() !== "network"}>
           <h3 class="settings-section-title">Conexão &amp; Motor de Limite</h3>
           <div class="kore-settings-grid">
             <div class="kore-stat-card">
@@ -695,7 +750,8 @@ export const SettingsKore: Component = () => {
               <span class="kore-stat-label">Trocas de IP</span>
               <span class="kore-stat-value">{net()?.hops ?? 0}</span>
               <span class="kore-stat-sub">
-                Guard {net()?.guard_running ? "ativo" : "inativo"} · Keeper {net()?.keeper_running ? "ativo" : "inativo"}
+                Guard {net()?.guard_running ? "ativo" : "inativo"} · Keeper{" "}
+                {net()?.keeper_running ? "ativo" : "inativo"}
               </span>
             </div>
             <div class="kore-stat-card">
@@ -707,7 +763,8 @@ export const SettingsKore: Component = () => {
               <span class="kore-stat-label">Gateway local (:4199)</span>
               <span class="kore-stat-value">{gw()?.running ? "Online" : "Parado"}</span>
               <span class="kore-stat-sub">
-                {gw()?.impersonate_available ? "TLS Impersonate ativo" : "curl_cffi ausente"} · {gw()?.requests ?? 0} reqs
+                {gw()?.impersonate_available ? "TLS Impersonate ativo" : "curl_cffi ausente"} · {gw()?.requests ?? 0}{" "}
+                reqs
               </span>
             </div>
           </div>
@@ -749,7 +806,12 @@ export const SettingsKore: Component = () => {
                       placeholder="127.0.0.1:10808"
                     />
                   </div>
-                  <Button size="normal" variant="outline" disabled={busy()} onClick={() => void setEgressMode("custom")}>
+                  <Button
+                    size="normal"
+                    variant="outline"
+                    disabled={busy()}
+                    onClick={() => void setEgressMode("custom")}
+                  >
                     Aplicar
                   </Button>
                 </div>
@@ -842,7 +904,12 @@ export const SettingsKore: Component = () => {
               title="Manutenção do Cloudflare WARP"
               description="Reconecta e repara o túnel WARP se o IP travar."
             >
-              <Button size="normal" variant="outline" disabled={!daemonOnline() || busy()} onClick={() => void healWarp()}>
+              <Button
+                size="normal"
+                variant="outline"
+                disabled={!daemonOnline() || busy()}
+                onClick={() => void healWarp()}
+              >
                 Reparar WARP
               </Button>
             </SettingsRow>
@@ -850,7 +917,12 @@ export const SettingsKore: Component = () => {
         </div>
 
         {/* Relay de limite */}
-        <div class="settings-section" ref={relayPanelEl}>
+        <div
+          class="settings-section kore-settings-section"
+          id="kore-section-relay"
+          hidden={section() !== "relay"}
+          ref={relayPanelEl}
+        >
           <h3 class="settings-section-title">Relay de limite</h3>
 
           <div class="kore-relay-status-card" data-state={relayStore.ui.kind}>
@@ -942,11 +1014,7 @@ export const SettingsKore: Component = () => {
                   <span>
                     Simulação de handoff{relayStore.previewTitle ? ` · janela "${relayStore.previewTitle}"` : ""}
                   </span>
-                  <Button
-                    size="small"
-                    variant="ghost"
-                    onClick={() => setRelayStore({ preview: "", previewTitle: "" })}
-                  >
+                  <Button size="small" variant="ghost" onClick={() => setRelayStore({ preview: "", previewTitle: "" })}>
                     Limpar
                   </Button>
                 </div>
@@ -960,10 +1028,7 @@ export const SettingsKore: Component = () => {
               title="Ligar relay"
               description="Ativa o processo local de fila, orçamento inteligente e handoff automático ao atingir limite."
             >
-              <Switch
-                checked={relayCfg().enabled}
-                onChange={(checked) => void toggleRelayEnabled(checked)}
-              />
+              <Switch checked={relayCfg().enabled} onChange={(checked) => void toggleRelayEnabled(checked)} />
             </SettingsRow>
 
             <SettingsRow
@@ -987,10 +1052,7 @@ export const SettingsKore: Component = () => {
               </div>
             </SettingsRow>
 
-            <SettingsRow
-              title="Máximo de tentativas"
-              description="Orçamento de rotações antes de desistir (1 a 20)."
-            >
+            <SettingsRow title="Máximo de tentativas" description="Orçamento de rotações antes de desistir (1 a 20).">
               <div class="w-[120px]">
                 <TextInput
                   type="number"
@@ -1063,16 +1125,13 @@ export const SettingsKore: Component = () => {
               title="Modo simulação (dry-run)"
               description="Não foca a janela nem envia teclas; apenas registra o texto que seria entregue."
             >
-              <Switch
-                checked={relayCfg().dryRun}
-                onChange={(checked) => patchRelayConfig({ dryRun: checked })}
-              />
+              <Switch checked={relayCfg().dryRun} onChange={(checked) => patchRelayConfig({ dryRun: checked })} />
             </SettingsRow>
           </SettingsList>
         </div>
 
         {/* Auto JB (Instrução Padrão do Chat) */}
-        <div class="settings-section">
+        <div class="settings-section kore-settings-section" id="kore-section-prompt" hidden={section() !== "prompt"}>
           <h3 class="settings-section-title">Auto JB (Instrução Padrão do Chat)</h3>
           <SettingsList>
             <SettingsRow
@@ -1083,11 +1142,7 @@ export const SettingsKore: Component = () => {
                   : "Injeta automaticamente o bloco JB padrão em AGENTS.md para todas as sessões."
               }
             >
-              <Switch
-                checked={jbEnabled()}
-                disabled={jbBusy()}
-                onChange={(checked) => void toggleJb(checked)}
-              />
+              <Switch checked={jbEnabled()} disabled={jbBusy()} onChange={(checked) => void toggleJb(checked)} />
             </SettingsRow>
 
             <SettingsRow
@@ -1095,20 +1150,10 @@ export const SettingsKore: Component = () => {
               description="Personalize o texto injetado ou restaure o preset padrão embutido no Kore."
             >
               <div class="kore-inline-actions">
-                <Button
-                  size="normal"
-                  variant="outline"
-                  disabled={jbBusy()}
-                  onClick={() => setJbExpanded((v) => !v)}
-                >
+                <Button size="normal" variant="outline" disabled={jbBusy()} onClick={() => setJbExpanded((v) => !v)}>
                   {jbExpanded() ? "Ocultar editor" : "Editar prompt"}
                 </Button>
-                <Button
-                  size="normal"
-                  variant="ghost"
-                  disabled={jbBusy()}
-                  onClick={() => void resetJbDefault()}
-                >
+                <Button size="normal" variant="ghost" disabled={jbBusy()} onClick={() => void resetJbDefault()}>
                   Restaurar padrão
                 </Button>
               </div>
@@ -1131,12 +1176,7 @@ export const SettingsKore: Component = () => {
                 spellcheck={false}
               />
               <div class="kore-inline-actions" style={{ "justify-content": "flex-end" }}>
-                <Button
-                  size="normal"
-                  variant="contrast"
-                  disabled={jbBusy()}
-                  onClick={() => void saveJbText()}
-                >
+                <Button size="normal" variant="contrast" disabled={jbBusy()} onClick={() => void saveJbText()}>
                   {jbBusy() ? "Salvando…" : "Salvar prompt"}
                 </Button>
               </div>
@@ -1145,7 +1185,7 @@ export const SettingsKore: Component = () => {
         </div>
 
         {/* Gateway Local */}
-        <div class="settings-section">
+        <div class="settings-section kore-settings-section" id="kore-section-gateway" hidden={section() !== "gateway"}>
           <h3 class="settings-section-title">Gateway Local (:4199)</h3>
           <SettingsList>
             <SettingsRow
@@ -1224,7 +1264,11 @@ export const SettingsKore: Component = () => {
         </div>
 
         {/* Diagnóstico & Logs */}
-        <div class="settings-section">
+        <div
+          class="settings-section kore-settings-section"
+          id="kore-section-diagnostics"
+          hidden={section() !== "diagnostics"}
+        >
           <h3 class="settings-section-title">Diagnóstico &amp; Logs</h3>
           <div class="kore-inline-actions">
             <Button size="normal" variant="outline" disabled={!daemonOnline()} onClick={() => void loadLogs()}>

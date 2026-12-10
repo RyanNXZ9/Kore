@@ -38,10 +38,36 @@ MAX_PROBES = 4             # alternatives tried per address (the quota is per mo
 DISCOVER_TTL = 3600.0      # the free list is re-read from OpenCode at most once an hour
 DISCOVER_EMPTY_TTL = 600.0  # when the CLI lists nothing, retry at most every 10 min (keeps /health cheap)
 _DISCOVERED: dict = {"at": 0.0, "models": []}
-_DRAFTS = (
-    Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "ai.opencode.desktop" / "drafts.sqlite",
-    Path.home() / ".config" / "ai.opencode.desktop" / "drafts.sqlite",
-)
+def _draft_db_paths() -> list[Path]:
+    """Locate drafts.sqlite across Kore (com.kore.desktop*) and OpenCode (ai.opencode.desktop*) installs."""
+    appdata = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+    roots = [appdata, Path.home() / ".config"]
+    out: list[Path] = []
+    seen: set[str] = set()
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for pattern in ("com.kore.desktop*", "ai.opencode.desktop*"):
+            try:
+                for entry in root.glob(pattern):
+                    if entry.is_dir():
+                        cand = entry / "drafts.sqlite"
+                        key = str(cand).lower()
+                        if key not in seen:
+                            seen.add(key)
+                            out.append(cand)
+            except OSError:
+                pass
+
+    # No Linux o OpenCode grava em $XDG_DATA_HOME/opencode (ou ~/.local/share/opencode).
+    # auto_resume já limpa esse caminho; a troca de modelo também deve alcançá-lo.
+    xdg_data = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    cand = Path(xdg_data) / "opencode" / "drafts.sqlite"
+    key = str(cand).lower()
+    if key not in seen:
+        seen.add(key)
+        out.append(cand)
+    return out
 
 
 def _settings() -> dict:
@@ -79,7 +105,7 @@ def discover_free_models() -> list[str]:
         oc = find_opencode_cli()
         if not oc:
             return list(_DISCOVERED["models"])
-        res = subprocess.run([oc, "models"], capture_output=True, timeout=30, creationflags=NO_WINDOW_FLAGS,
+        res = subprocess.run([oc, "models", "--standalone"], capture_output=True, timeout=30, creationflags=NO_WINDOW_FLAGS,
                              stdin=subprocess.DEVNULL)
         text = re.sub(r"\x1b\[[0-9;]*m", "", res.stdout.decode("utf-8", errors="replace"))
         found = [ln.strip() for ln in text.splitlines() if _is_free(ln.strip())]
@@ -145,7 +171,7 @@ def set_session_model(session_ids: list[str], model: str) -> int:
     if not sids:
         return 0
     changed = 0
-    for db_path in _DRAFTS:
+    for db_path in _draft_db_paths():
         if not db_path.is_file():
             continue
         try:

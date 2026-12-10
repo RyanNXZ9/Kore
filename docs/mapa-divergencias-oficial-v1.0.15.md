@@ -466,7 +466,7 @@ Blobs dos estágios `merge-tree` (1 = base, 2 = `HEAD`, 3 = `origin/main`): `kor
 - **Oficial:** `VERSION = "1.0.1"` → `"1.0.15"` (`:18`); `EMBEDDED_RELAY_PORT`/`EMBEDDED_USQUE_PORT` (`:23-24`); `MEMORY_DIR` (`:41`); 6 chaves em `DEFAULT_SETTINGS` (`:62-67`); `ensure_dirs()` inclui `MEMORY_DIR` (`:77-78`).
 - **Fork:** `VERSION = "1.1.0"`; raiz de estado multiplataforma XDG (`:30-37`); `find_opencode_desktop(skip_shadow=False)` (`:181`), `find_opencode_asar(skip_shadow=False)` com overrides `KORE_ASAR_PATH`/`KORE_REAL_APP` e layouts nix/flox (`:204`), `find_opencode_cli()` com `KORE_OPENCODE_CLI`/`OUC_REAL_BIN` (`:243`); `_opencode_process_names()`/`_is_opencode_cmdline()` (`:288`); `_linux_autostart()` e alias `set_windows_autostart` (`:384`); `daemon_launch_argv()` (`:431`), `daemon_launch_command()` (`:447`), `spawn_detached(args, pdeathsig=False, env=None)` (`:455-459`).
 - **Conflito:** apenas a linha 18 — mesma constante, valores `1.1.0` × `1.0.15` (base `1.0.1`). Todo o resto é auto-mesclado.
-- **Resolução sugerida:** manter portabilidade + settings oficiais; escolher um `VERSION` (decisão de release: `1.1.0` se for o fork Linux, `1.0.15` se publicado como linha oficial). **Não descartar** a assinatura estendida de `spawn_detached` — `kore_network.py:168` do fork depende de `pdeathsig`/`env`.
+- **Resolução:** manter portabilidade + settings oficiais; a decisão de release adotada depois foi **`1.0.15` em tudo** (ver §10). **Não descartar** a assinatura estendida de `spawn_detached` — `kore_network.py:168` do fork depende de `pdeathsig`/`env`.
 
 ### 8.2 `src/kore_daemon.py` — imports adjacentes
 
@@ -556,10 +556,89 @@ Blobs dos estágios `merge-tree` (1 = base, 2 = `HEAD`, 3 = `origin/main`): `kor
 - `assets/usque.exe` **não está versionado** (`git ls-tree origin/main assets/` só lista `README.md` e `usque.sha256`). O build falha explicitamente sem o binário provisionado (`build_kore.ps1:29-31`), e `warp_embedded.locate_binary()` valida o SHA antes de spawnar.
 - `src/model_fallback.py:40` (`_draft_db_paths()`) não inclui `~/.local/share/opencode/drafts.sqlite`, ao contrário de `auto_resume.clear_opencode_free_limit()`. Lacuna observada, não corrigida no oficial.
 - `src/zen_proxy.py:564-565`: docstring de `NoRealIpError` ("Never fall back to a direct connection") ficou desatualizada após a correção do v1.0.12.
-- `latest.json` e `version_info.txt` apontam para o instalador **Windows** (`KoreSetup.exe`) e versão `1.0.15`; `kore_common.VERSION` no fork é `1.1.0`. Publicar metadados de release oficiais no fork Linux exigirá decisão explícita de versionamento.
+- `latest.json` e `version_info.txt` apontam para o instalador **Windows** (`KoreSetup.exe`) e versão `1.0.15`; antes da integração, `kore_common.VERSION` no fork era `1.1.0` (decisão adotada: `1.0.15` — §10).
 
 **Inferências assinaladas ao longo do documento:** motivações de commits deduzidas do código, escolha de `VERSION` como política de release, troca de `render()` por `scheduleRender()` em `loadMemory`, gating de `is_admin` por `os.name == "nt"`, e os diagnósticos de `NameError`/`ValueError` pós-merge. Todo o restante foi lido diretamente dos diffs/blobs.
 
 **Verificação realizada:** apenas comandos Git de inspeção (`fetch`, `log`, `diff`, `merge-base`, `apply --check`, `merge-tree`, `cat-file`); nenhum merge, commit, push ou alteração de arquivo de código foi executado. Não houve necessidade de rodar `pytest`/typecheck/build porque esta tarefa é documental — os testes de integração listados na §8.9 são recomendações para quem aplicar o merge, não resultados já obtidos.
 
-**Estado do workspace:** este `.md` é o único arquivo novo criado; as modificações pré-existentes (`CHANGELOG.md`, `docs/electron-performance.md`, `src/opennexus_themes.py` e os três arquivos em `scripts/`/`tests/`) permanecem intactas.
+**Estado do workspace na ocasião do mapa:** este `.md` era o único arquivo novo; as modificações pré-existentes (`CHANGELOG.md`, `docs/electron-performance.md`, `src/opennexus_themes.py` e os três arquivos em `scripts/`/`tests/`) permaneciam intactas. Elas foram commitadas em `54f07dcf` antes da integração descrita na §10.
+
+## 10. Desfecho da integração (2026-12-10)
+
+A integração foi aplicada sobre `54f07dcf`, preservando as modificações do fork. **As 41 alterações oficiais foram trazidas**, com as 7 conflitos resolvidos conforme as recomendações acima, mais três ajustes de compatibilidade:
+
+| Ajuste | Motivo |
+|---|---|
+| `_PORT_WARN_CACHE` restaurado em `src/kore_network.py` | O fork apagara a definição usada pelo guardião de porta oficial |
+| `opennexus_memory._project_key_and_name()` usa `PureWindowsPath` para caminhos com `\` | Dois testes oficiais falhavam no Linux (`Path` POSIX não extrai `Comp500` de `C:\...\Comp500`) |
+| `flake.nix` copia `scripts/` e inclui `$PWD/scripts` no `PYTHONPATH` | Nix não encontrava `perf_trace_report` do commit de performance do fork |
+
+Decisões tomadas explicitamente:
+
+1. **Versionamento:** `VERSION = "1.0.15"` em `src/kore_common.py`, `version = "1.0.15"` e `--subst-var-by version "1.0.15"` em `flake.nix`; `latest.json`/`version_info.txt` já vinham com `1.0.15`. Histórico (CHANGELOG/docs) mantido como registro.
+2. **WARP embutido:** `assets/usque.exe` v4.2.1 provisionado a partir do release upstream. ZIP validado por SHA-256 (`f6f7f0a1…` = `checksums.txt` upstream) e binário validado contra `assets/usque.sha256` (`122f2e40…`, 13.038.080 bytes). O arquivo está no diretório de build, mas permanece **ignorado pelo git** (`.gitignore:7` — mesma política do oficial); para versioná-lo seria preciso uma exceção explícita no `.gitignore`.
+3. **Provider `xingchi`:** chave literal em `kore-bridge.ts:326` mantida conforme decisão do usuário (valor não reproduzido neste documento).
+
+Verificação executada após a integração:
+
+```bash
+git diff --cached --check                       # OK
+.venv/bin/python -m compileall -q src tests     # OK
+.venv/bin/python -m pytest tests -q             # 89 passed, 1 skipped
+node --check /tmp/.../kore.js                   # OK (bundle gerado)
+node --check kore_shim/main.js                  # OK
+nix build .#checks.x86_64-linux.tests .#kore .#koreDesktop --no-link   # EXIT=0
+```
+
+Typecheck/lint da árvore `Opencode/opencode-dev/**/*.tsx` **não foi executado**: não há toolchain local instalada para esse subprojeto. Nenhum commit, merge state (`MERGE_HEAD`) ou worktree temporário permaneceu; as mudanças ficaram staged para revisão.
+
+### 10.1 Compatibilidade Linux da camada v1.0.15
+
+Varredura adicional das premissas Windows do código oficial, com correções **cross-platform** (Windows continua usando seus caminhos e binários):
+
+| Incompatibilidade | Correção |
+|---|---|
+| `warp_embedded.locate_binary()` procurava apenas `assets/usque.exe` (PE), que não executa no Linux | `_binary_names()` seleciona `usque.exe`/`usque.sha256` no Windows e `usque`/`usque-linux.sha256` nos demais; binário Linux v4.2.1 provisionado (SHA-256 `a3ad4dce…` validado contra o release upstream), empacotado por `Kore.spec`/`flake.nix` e verificado em `_inspect_tracked_usque()` pelo nome do processo |
+| `_is_our_proxy_owner()` só reconhecia binários em `%LOCALAPPDATA%`/`Programs\Kore` | Passa a reconhecer também `kore`/`kore-daemon`/`kore-setup` com `--worker keeper`, incluindo caminhos do store Nix |
+| `_find_geoip_files()` procurava GeoIP só em `TOR_DIR` (portátil Windows) | Passa a procurar também em `/usr/share/tor`, `/etc/tor`, `/var/lib/tor` e junto do binário Tor (`share/tor`) |
+| `model_fallback._draft_db_paths()` ignorava `$XDG_DATA_HOME/opencode/drafts.sqlite` | Inclui o caminho XDG (já usado por `auto_resume.clear_opencode_free_limit()`) |
+| `opennexus_memory` usava `Path` POSIX para caminhos `C:\...` | `PureWindowsPath` quando há `\` (corrigido na integração, §10) |
+
+Regressões adicionadas em `tests/test_v1015_linux_compat.py` (6 casos): seleção e validação do par binário/checksum por plataforma, nome do processo usque, dono de porta no store Nix, GeoIP do sistema e drafts XDG.
+
+Verificação intermediária: `git diff --cached --check` OK, `compileall` OK, pytest → 96 passed, `node --check` OK, `nix build …` EXIT=0, com `assets/usque` executável e íntegro no store Nix. O binário Linux responde a `register --accept-tos` e `http-proxy -p … --always-reconnect [--http2]`, confirmado via `--help`.
+
+Uma auditoria posterior (concluída após a verificação em execução) encontrou e corrigiu mais pontos, também de forma cross-platform:
+
+| Incompatibilidade | Correção |
+|---|---|
+| `kore-bridge.ts` descobria o daemon só como `Kore.exe`/`KoreSetup.exe` | `findDaemonCommand()` procura `kore-daemon` no PATH, `~/.nix-profile/bin` e `/run/current-system/sw/bin` em não-Windows; Windows mantém os `.exe`; spawn no Linux não repete `--daemon` (o wrapper já o inclui) |
+| `EXPECTED_DAEMON_VERSION = "1.0.14"` vs daemon 1.0.15 | Atualizado para `1.0.15` |
+| Updater baixava/executava `KoreSetup.exe` em qualquer plataforma | `kore-github.ts` ignora manifests `.exe` fora do Windows e bloqueia o spawn por extensão |
+| `usque` era spawnado sem `preexec_fn` no Linux | `preexec_fn=win_job.preexec_fn()` (None no Windows) em `register` e `http-proxy` |
+| `_is_our_relay_owner` só reconhecia nomes Windows | Inclui `kore`/`kore-daemon`/`kore-setup` e `kore-daemon` no cmdline |
+| `rotate_now()` e `zen_guard` só rotacionavam via `warp-cli` | Passam a usar `warp_embedded.rotate()` quando `ready_for_egress()` (backend embutido) |
+| `rotate_lock_ctx` era no-op no Linux | flock com polling até `timeout`, com semântica de `waited` igual à do mutex Windows |
+| `zen_guard` montava `sys.path` com `LOCALAPPDATA` vazio (`.` relativo) no Linux | Usa `ouc_common.SCRIPTS_DIR` (XDG) fora do Windows |
+| literais `Kore.exe`/`pythonw.exe` em fallback | Nomes escolhidos por `os.name`, com os mesmos fallbacks |
+| rótulo "Iniciar serviço Kore com o Windows" | "Iniciar serviço Kore com o sistema" |
+
+Novas regressões: `test_is_our_relay_owner_recognizes_nix_daemon`, `test_rotate_lock_ctx_serializes_on_posix` e `test_preexec_fn_matches_platform`. Verificação final: **98 passed, 1 skipped**; `node --experimental-strip-types --check` nos dois `.ts` alterados OK; `node --check` no bundle/shim OK; `git diff --cached --check` OK; `nix build .#checks.x86_64-linux.tests .#kore .#koreDesktop --no-link` → **EXIT=0**.
+
+### 10.2 Bridge genérico de providers e mudanças TS órfãs
+
+O provider `xingchi` do v1.0.14 vivia **somente** em `kore-bridge.ts:349-413`. O desktop Linux carrega o `app.asar` upstream via shim e o Windows deste repo só empacota o exe Python (`build_kore.ps1:46`), então aquele código nunca rodava. A ponte foi reescrita de forma **genérica**:
+
+- `src/kore_providers.py` conhece apenas o formato `providers` do OpenCode (`packages/schema/src/config/provider.ts:113-122`): um bloco por ID com `name`, `package`, `settings`, `headers`, `models`. O Kore não implementa autenticação, seleção de modelo nem runtime — apenas mescla blocos em `~/.config/opencode/opencode.json`.
+- **Registro editável:** `KORE_DIR/providers.json`, criado na primeira execução a partir de `src/kore_providers_defaults.json` (dados padrão do XingChi, empacotados também no `Kore.spec`). Para adicionar outro provider ou vários, basta editar esse JSON — nenhuma função é específica de provider.
+- **Ids e chaves:** qualquer id `[A-Za-z0-9][A-Za-z0-9._-]*`; `KORE_PROVIDER_API_KEY_<ID>` define a chave na injeção; chaves existentes nunca são sobrescritas.
+- **Apagar chave:** `kore-setup --provider-clear-key <id>`, `POST /api/providers` com `{"action":"clear_key","id":"…"}` ou botão na UI; o bloco permanece com `apiKey: ""`, então `ensure_all()` não restaura o padrão e o usuário pode editar o JSON com a própria chave.
+- **Outras operações:** `--providers`, `--provider-set-key <id> <chave>`, `--provider-test <id>`; na UI, botão "Testar endpoint" por provider.
+- **Endpoints:** `GET /api/providers` e `POST /api/providers` (`ensure`, `clear_key`, `set_key`, `test`), todos por `id`.
+- **Status seguro:** `key_mode` (`default`/`custom`/`empty`), modelos e baseURL, sem expor chaves.
+- **Teste de endpoint:** `GET <baseURL>/models` com `Authorization: Bearer …`, headers extras do bloco e, quando disponível, o proxy Kore `:41987`. Teste real com a chave padrão do XingChi: HTTP **200**, modelo **`gpt-6.1-sol`** listado. O registro também declara `gpt-6-astra`, mas ele não apareceu em `/models` (provedor Responses pode não listá-lo); fato registrado, não inferido.
+
+Outras mudanças TS órfãs portadas: os padrões de limite de `background.tsx:25-27` entraram na detecção do bundle (`kore_ui_js.py:291`); rótulo da aba de plugins → "Loja de plugins". Itens não portáveis por desenho: 6 seções do `settings-kore.tsx`, lifecycle do `plugin-host.tsx` (o daemon já filtra instalados/habilitados), auto-upgrade por SHA do `kore-bridge.ts` (Linux usa perfil Nix) e handlers IPC do app empacotado.
+
+Regressões em `tests/test_kore_providers.py` usam ids fictícios (`alpha`, `beta`) para provar genericidade: múltiplos providers, idempotência, chave por provider, override por env, não exposição, teste de endpoint com resposta falsa e endpoints do daemon. Verificação final: **108 passed**, `compileall`, `node --check`, `git diff --cached --check` e `nix build …` EXIT=0.

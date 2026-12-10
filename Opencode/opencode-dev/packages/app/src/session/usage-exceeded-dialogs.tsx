@@ -54,7 +54,7 @@ export function useUsageExceededDialogs(_input?: {
     sdk().event.on("session.step.failed", (evt) => {
       const errType = evt.data.error.type
       if (errType === "provider.free-limit" || errType === "provider.go-limit" || errType === "chatgpt.usage-limit") {
-        notifyKoreRelay(errType)
+        notifyKoreRelay(errType, { sessionId: evt.data.sessionID, wallAt: Date.now() })
       }
     }),
   )

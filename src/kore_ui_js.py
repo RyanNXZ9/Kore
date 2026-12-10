@@ -164,7 +164,7 @@ _KORE_NATIVE_UI_JS = r'''
         <button type="button" class="kr-side-btn" role="tab" id="krTab-overview" data-tab="overview" aria-controls="krBody" aria-selected="true">Visão geral</button>
         <button type="button" class="kr-side-btn" role="tab" id="krTab-network" data-tab="network" aria-controls="krBody" aria-selected="false">Conexão &amp; Limite</button>
         <button type="button" class="kr-side-btn" role="tab" id="krTab-themes" data-tab="themes" aria-controls="krBody" aria-selected="false">Aparência &amp; Temas</button>
-        <button type="button" class="kr-side-btn" role="tab" id="krTab-plugins" data-tab="plugins" aria-controls="krBody" aria-selected="false">Plugins (Vercel)</button>
+        <button type="button" class="kr-side-btn" role="tab" id="krTab-plugins" data-tab="plugins" aria-controls="krBody" aria-selected="false">Loja de plugins</button>
         <button type="button" class="kr-side-btn" role="tab" id="krTab-settings" data-tab="settings" aria-controls="krBody" aria-selected="false">Configurações</button>
         <div class="kr-side-foot">
           <span id="krSideStatus">Conectando…</span>
@@ -228,6 +228,9 @@ _KORE_NATIVE_UI_JS = r'''
   let pluginQuery = '';
   let pluginCat = 'all';
   let logsData = null;
+  let memoryData = { projects: [], active: { key: 'global', name: 'global', path: '', entries: [] }, max_entries: 25 };
+  let providerData = { providers: [] };
+  let memoryKey = '';
   let pluginRev = '';
   const pluginCleanups = [];
 
@@ -286,7 +289,9 @@ _KORE_NATIVE_UI_JS = r'''
       const r = dlg.getBoundingClientRect();
       if (r.width < 120 || r.height < 80) continue;
       const txt = (dlg.innerText || dlg.textContent || '').toLowerCase();
-      if ((txt.includes('free limit reached') || txt.includes('free messages reset'))
+      if ((txt.includes('free limit reached') || txt.includes('free messages reset')
+           || txt.includes('free messages for today') || txt.includes('mensagens gratuitas de hoje')
+           || txt.includes('serão redefinidas'))
           && (txt.includes('opencode go') || txt.includes('subscribe') || txt.includes("don't show again"))) {
         const btns = Array.from(dlg.querySelectorAll('button, [role="button"]'));
         const target = btns.find(b => (b.innerText || '').toLowerCase().includes("don't show again"))
@@ -460,7 +465,28 @@ _KORE_NATIVE_UI_JS = r'''
       const scope = net.warp_scope || 'isolated';
       const gw = state.gateway || {};
       const gstats = gw.stats || {};
+      const we = state.warp_embedded || {};
+      const weErr = we.last_error ? String(we.last_error).slice(0, 120) : '';
+      const weStatusLabel = we.ready ? 'ready' : (weErr ? 'erro' : 'parado');
+      const weBackend = String(cfg.warp_backend || we.backend || 'auto');
+      const mem = memoryData || { projects: [], active: { key: 'global', name: 'global', entries: [] }, max_entries: 25 };
+      const memActive = mem.active || { key: 'global', name: 'global', entries: [] };
+      const memEntries = Array.isArray(memActive.entries) ? memActive.entries : [];
+      const memMax = Number(mem.max_entries || cfg.memory_max_entries || 25);
+      const memProjects = Array.isArray(mem.projects) && mem.projects.length
+        ? mem.projects
+        : [{ key: memActive.key || 'global', name: memActive.name || 'global', count: memEntries.length }];
       const guardTail = (logsData && logsData.guard && logsData.guard.length) ? logsData.guard.join('\n') : 'Sem registros recentes no guard.log.';
+      const providerList = (providerData.providers || []);
+      const providerCards = providerList.length ? providerList.map(p => `
+        <div class="kr-card">
+          <div class="kr-row"><h3>${esc(p.name || p.id)}</h3><span class="kr-tag">${esc(p.key_mode || 'missing')} · ${esc((p.models || []).length)} modelos</span></div>
+          <p class="kr-sub">ID <span class="kr-mono">${esc(p.id)}</span> · ${esc((p.models || []).join(', '))}</p>
+          <div class="kr-row" style="gap:8px;justify-content:flex-start">
+            <button type="button" class="kr-btn danger" data-provider-clear="${esc(p.id)}">Remover chave</button>
+            <button type="button" class="kr-btn" data-provider-test="${esc(p.id)}">Testar endpoint</button>
+          </div>
+        </div>`).join('') : '<div class="kr-card"><p class="kr-sub">Nenhum provider registrado. Edite <span class="kr-mono">~/.local/share/Kore/providers.json</span>.</p></div>';
       setBody(`
         <div class="kr-card">
           <div class="kr-row"><h3>Modo de saída</h3><span class="kr-mono">${esc(net.public_ip || '—')}</span></div>
@@ -491,6 +517,30 @@ _KORE_NATIVE_UI_JS = r'''
         </div>
         <div class="kr-card">
           <div class="kr-row">
+            <h3>WARP embutido</h3>
+            <span class="kr-tag">${esc(weStatusLabel)}${we.usque_pid ? ' · PID ' + esc(we.usque_pid) : ''}</span>
+          </div>
+          <p class="kr-sub">Status: <span class="kr-mono">${esc(weStatusLabel)}</span> · Relay :${esc(we.relay_port || 41992)} · Binário: ${we.binary_ok ? 'OK ✓' : 'ausente'}${weErr ? ' · ' + esc(weErr) : ''}</p>
+          <div class="kr-row">
+            <span>Backend WARP</span>
+            <select class="kr-select" data-cfg="warp_backend" style="width:190px">
+              <option value="auto" ${weBackend === 'auto' ? 'selected' : ''}>auto (CLI → embutido)</option>
+              <option value="cli" ${weBackend === 'cli' ? 'selected' : ''}>cli (warp-cli)</option>
+              <option value="embedded" ${weBackend === 'embedded' ? 'selected' : ''}>embedded (usque)</option>
+            </select>
+          </div>
+          <div class="kr-row">
+            <span>Usar HTTP/2 no WARP embutido</span>
+            <input class="kr-switch" type="checkbox" data-cfg="warp_embedded_http2" ${cfg.warp_embedded_http2 !== false ? 'checked' : ''}>
+          </div>
+          <div class="kr-row" style="gap:8px;justify-content:flex-start">
+            <button type="button" class="kr-btn primary" id="krWeStart">Iniciar</button>
+            <button type="button" class="kr-btn" id="krWeStop">Parar</button>
+            <button type="button" class="kr-btn" id="krWeRotate">Rotacionar</button>
+          </div>
+        </div>
+        <div class="kr-card">
+          <div class="kr-row">
             <div>
               <h3>Gateway Kore (:4199) · Failover Keyless &amp; TLS</h3>
               <p class="kr-sub">Cascata entre 4 modelos free + 6 backends keyless, fingerprint TLS Chrome/Edge e saneamento de contexto.</p>
@@ -508,6 +558,41 @@ _KORE_NATIVE_UI_JS = r'''
           ${gw.running ? '<div><button type="button" class="kr-btn" id="krGwClearCd">Limpar cooldowns de modelos</button></div>' : ''}
         </div>
         <div class="kr-card">
+          <div class="kr-row">
+            <h3>Memória por projeto</h3>
+            <span class="kr-tag">${memEntries.length}/${memMax}</span>
+          </div>
+          <p class="kr-sub">Grave um fato com #memoria: &lt;texto&gt; em qualquer mensagem, ou adicione aqui.</p>
+          <div class="kr-row">
+            <span>Ativar memória por projeto</span>
+            <input class="kr-switch" type="checkbox" data-cfg="memory_enabled" ${cfg.memory_enabled !== false ? 'checked' : ''}>
+          </div>
+          <div class="kr-row">
+            <span>Auto-capturar tags &lt;memory&gt; nas respostas</span>
+            <input class="kr-switch" type="checkbox" data-cfg="memory_autolearn" ${cfg.memory_autolearn === true ? 'checked' : ''}>
+          </div>
+          <div class="kr-row">
+            <select class="kr-select" id="krMemProject">
+              ${memProjects.map(p => `<option value="${esc(p.key)}" ${p.key === memActive.key ? 'selected' : ''}>${esc(p.name)} (${Number(p.count || 0)})</option>`).join('')}
+            </select>
+            <button type="button" class="kr-btn danger" id="krMemClearProj">Limpar</button>
+          </div>
+          <div class="kr-row">
+            <input class="kr-input" id="krMemInput" placeholder="Adicionar fato durável para este projeto…">
+            <button type="button" class="kr-btn primary" id="krMemAdd">Adicionar</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;max-height:170px;overflow:auto">
+            ${memEntries.length ? memEntries.map((e, idx) => {
+              const dt = e.at ? new Date(Number(e.at) * 1000).toLocaleDateString('pt-BR') : '';
+              return `<div class="kr-row" style="padding:6px 8px;border:1px solid var(--kr-line);border-radius:8px;background:rgba(0,0,0,.22)">
+                <div style="min-width:0;flex:1"><div style="font-size:12px;word-break:break-word">${esc(e.text)}</div><span class="kr-sub">${esc(dt)}${e.source ? ' · ' + esc(e.source) : ''}</span></div>
+                <button type="button" class="kr-btn danger" data-mem-del="${idx}" style="padding:4px 8px;font-size:11px">Remover</button>
+              </div>`;
+            }).join('') : '<p class="kr-sub">Nenhum fato salvo para este projeto ainda.</p>'}
+          </div>
+        </div>
+        ${providerCards}
+        <div class="kr-card">
           <h3>Automação no limite</h3>
           <div class="kr-row"><span>Trocar para Tor automaticamente após falhas no WARP</span><input class="kr-switch" type="checkbox" data-net="auto_tor" ${net.auto_tor !== false ? 'checked' : ''}></div>
           <div class="kr-row"><span>Enviar "continue" automaticamente após trocar IP</span><input class="kr-switch" type="checkbox" data-net="auto_resume" ${net.auto_resume !== false ? 'checked' : ''}></div>
@@ -519,6 +604,62 @@ _KORE_NATIVE_UI_JS = r'''
           <pre class="kr-logbox">${esc(guardTail)}</pre>
         </div>
       `);
+      const runWeAction = async (action, label) => {
+        toast(label);
+        try {
+          const r = await api('/api/warp-embedded', { method: 'POST', body: { action } });
+          toast(r.msg || 'WARP embutido atualizado.');
+        } catch (err) { toast(err.message); }
+        await refresh(false);
+      };
+      body.querySelector('#krWeStart').onclick = () => runWeAction('start', 'Iniciando WARP embutido…');
+      body.querySelector('#krWeStop').onclick = () => runWeAction('stop', 'Parando WARP embutido…');
+      body.querySelector('#krWeRotate').onclick = () => runWeAction('rotate', 'Rotacionando identidade WARP embutida…');
+      body.querySelectorAll('[data-provider-clear]').forEach(btn => {
+        btn.onclick = async () => {
+          try {
+            const r = await api('/api/providers', { method: 'POST', body: { action: 'clear_key', id: btn.dataset.providerClear } });
+            toast(r.key_mode === 'empty' ? 'Chave removida.' : 'Chave atualizada.');
+            await loadProviders();
+          } catch (err) { toast(err.message); }
+        };
+      });
+      body.querySelectorAll('[data-provider-test]').forEach(btn => {
+        btn.onclick = async () => {
+          toast('Testando endpoint do provider…');
+          try {
+            const r = await api('/api/providers', { method: 'POST', body: { action: 'test', id: btn.dataset.providerTest } });
+            toast(r.ok ? ('OK · ' + (r.models || []).length + ' modelos') : ('Falha: ' + (r.error || r.status)));
+          } catch (err) { toast(err.message); }
+        };
+      });
+      body.querySelector('#krMemProject').onchange = e => { memoryKey = e.target.value; loadMemory(memoryKey); };
+      body.querySelector('#krMemAdd').onclick = async () => {
+        const inp = body.querySelector('#krMemInput');
+        const txt = inp.value.trim();
+        if (!txt) return;
+        try {
+          await api('/api/memory', { method: 'POST', body: { action: 'add', key: memActive.key || 'global', name: memActive.name || 'global', path: memActive.path || '', text: txt } });
+          inp.value = '';
+          toast('Fato salvo na memória.');
+          await loadMemory(memActive.key || 'global');
+        } catch (err) { toast(err.message); }
+      };
+      body.querySelector('#krMemClearProj').onclick = async () => {
+        try {
+          await api('/api/memory', { method: 'POST', body: { action: 'clear_project', key: memActive.key || 'global' } });
+          toast('Memória do projeto limpa.');
+          await loadMemory('');
+        } catch (err) { toast(err.message); }
+      };
+      body.querySelectorAll('[data-mem-del]').forEach(btn => {
+        btn.onclick = async () => {
+          try {
+            await api('/api/memory', { method: 'POST', body: { action: 'delete', key: memActive.key || 'global', index: Number(btn.dataset.memDel) } });
+            await loadMemory(memActive.key || 'global');
+          } catch (err) { toast(err.message); }
+        };
+      });
       body.querySelector('#krGwToggle').onchange = async e => {
         const act = e.target.checked ? 'start' : 'stop';
         toast(act === 'start' ? 'Iniciando Gateway Kore (:4199)…' : 'Parando Gateway Kore…');
@@ -561,7 +702,13 @@ _KORE_NATIVE_UI_JS = r'''
       };
       body.querySelector('#krReloadLogs').onclick = () => loadLogs();
       body.querySelectorAll('[data-net]').forEach(el => { el.onchange = async () => { await api('/api/network', { method: 'POST', body: { [el.dataset.net]: el.checked } }); await refresh(false); }; });
-      body.querySelectorAll('[data-cfg]').forEach(el => { el.onchange = async () => { await api('/api/settings', { method: 'POST', body: { [el.dataset.cfg]: el.checked } }); await refresh(false); }; });
+      body.querySelectorAll('[data-cfg]').forEach(el => {
+        el.onchange = async () => {
+          const val = el.type === 'checkbox' ? el.checked : el.value;
+          await api('/api/settings', { method: 'POST', body: { [el.dataset.cfg]: val } });
+          await refresh(false);
+        };
+      });
       return;
     }
 
@@ -799,7 +946,7 @@ _KORE_NATIVE_UI_JS = r'''
     setBody(`
       <div class="kr-card">
         <h3>Preferências do Kore</h3>
-        <div class="kr-row"><span>Iniciar serviço Kore com o Windows</span><input class="kr-switch" type="checkbox" data-cfg="start_with_windows" ${cfg.start_with_windows !== false ? 'checked' : ''}></div>
+        <div class="kr-row"><span>Iniciar serviço Kore com o sistema</span><input class="kr-switch" type="checkbox" data-cfg="start_with_windows" ${cfg.start_with_windows !== false ? 'checked' : ''}></div>
         <div class="kr-row"><span>Mostrar wordmark "kore" na tela inicial</span><input class="kr-switch" type="checkbox" data-cfg="kore_wordmark" ${cfg.kore_wordmark !== false ? 'checked' : ''}></div>
         <p class="kr-sub">Integração app.asar: ${asar.patched ? 'Ativa ✓' : 'Pendente'} · Backup original: ${asar.backup_exists ? 'Salvo ✓' : '—'}${asar.opencode_version ? ' · OpenCode ' + esc(asar.opencode_version) : ''}</p>
         ${asar.legacy_patch ? '<p class="kr-sub" style="color:var(--kr-warn)">Limpeza pendente: bloco legado (opennexus-extras) detectado no app.asar. Feche o OpenCode e rode o Kore para limpar.</p>' : ''}
@@ -845,6 +992,21 @@ _KORE_NATIVE_UI_JS = r'''
   async function loadThemes() { try { themeCatalog = await api('/api/themes'); if (!backdrop.hidden && (activeTab === 'themes' || activeTab === 'overview')) scheduleRender(); } catch (e) {} }
   async function loadPlugins(force = false) { try { pluginCatalog = await api('/api/plugins' + (force ? '?force=1' : '')); if (!backdrop.hidden && (activeTab === 'plugins' || activeTab === 'overview')) scheduleRender(); } catch (e) {} }
   async function loadLogs() { try { logsData = await api('/api/logs'); if (!backdrop.hidden && activeTab === 'network') scheduleRender(); } catch (e) {} }
+  async function loadMemory(key = '') {
+    try {
+      const q = key ? ('?key=' + encodeURIComponent(key)) : '';
+      memoryData = await api('/api/memory' + q);
+      if (memoryData && memoryData.active && memoryData.active.key) memoryKey = memoryData.active.key;
+      // Usa o agendamento do fork em vez de render() direto para não reintroduzir reflow.
+      if (!backdrop.hidden && activeTab === 'network') scheduleRender();
+    } catch (e) {}
+  }
+  async function loadProviders() {
+    try {
+      providerData = await api('/api/providers');
+      if (!backdrop.hidden && activeTab === 'network') scheduleRender();
+    } catch (e) {}
+  }
 
   let lastTrigger = null;
   let chromeQueued = false;
@@ -862,7 +1024,7 @@ _KORE_NATIVE_UI_JS = r'''
     loadUsage(false);
     loadThemes();
     loadPlugins(false);
-    if (activeTab === 'network') loadLogs();
+    if (activeTab === 'network') { loadLogs(); loadMemory(memoryKey); loadProviders(); }
     scheduleRender();
     window.dispatchEvent(new Event('kore-modal-toggle'));
     requestAnimationFrame(() => {
@@ -886,7 +1048,7 @@ _KORE_NATIVE_UI_JS = r'''
       activeTab = b.dataset.tab;
       if (activeTab === 'themes' && !themeCatalog) loadThemes();
       if (activeTab === 'plugins') loadPlugins(false);
-      if (activeTab === 'network') loadLogs();
+      if (activeTab === 'network') { loadLogs(); loadMemory(memoryKey); loadProviders(); }
       scheduleRender();
     };
   });

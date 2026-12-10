@@ -8,6 +8,16 @@ SRC = ROOT / 'src'
 IS_WINDOWS = sys.platform == 'win32'
 
 datas = []
+# Cada plataforma empacota apenas o par de binário/checksum que usa.
+asset_pairs = (('usque.exe', 'usque.sha256'),) if IS_WINDOWS else (('usque', 'usque-linux.sha256'),)
+for binary_name, checksum_name in asset_pairs:
+    for asset_name in (binary_name, checksum_name):
+        asset_path = ROOT / 'assets' / asset_name
+        if asset_path.is_file():
+            datas.append((str(asset_path), 'assets'))
+provider_defaults = SRC / 'kore_providers_defaults.json'
+if provider_defaults.is_file():
+    datas.append((str(provider_defaults), '.'))
 binaries = []
 hiddenimports = [p.stem for p in sorted(SRC.glob('*.py'))]
 

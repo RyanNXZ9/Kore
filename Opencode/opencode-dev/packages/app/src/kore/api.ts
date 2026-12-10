@@ -355,7 +355,10 @@ export async function koreApi<T = Record<string, unknown>>(
       data = { ok: res.ok, raw: res.text }
     }
     if (!res.ok) {
-      const msg = typeof data.error === "string" ? data.error : `HTTP ${res.status}`
+      const msg =
+        (typeof data.error === "string" && data.error.trim()) ||
+        (typeof data.message === "string" && data.message.trim()) ||
+        `HTTP ${res.status}`
       throw new Error(msg)
     }
     return data as T
@@ -382,12 +385,17 @@ export async function koreApi<T = Record<string, unknown>>(
     data = { ok: res.ok, raw: text }
   }
   if (!res.ok) {
-    const msg = typeof data.error === "string" ? data.error : `HTTP ${res.status}`
+    const msg =
+      (typeof data.error === "string" && data.error.trim()) ||
+      (typeof data.message === "string" && data.message.trim()) ||
+      `HTTP ${res.status}`
     throw new Error(msg)
   }
   return data as T
 }
 
+const seenAutoRotateWalls = new Map<string, number>()
+let autoRotateInFlight = false
 let lastAutoRotateAt = 0
 
 export function emitKoreToast(message: string, durationMs = 5000): void {
@@ -395,24 +403,50 @@ export function emitKoreToast(message: string, durationMs = 5000): void {
   window.dispatchEvent(new CustomEvent("kore:toast", { detail: { message, durationMs } }))
 }
 
-export function triggerKoreAutoRotate(reason = "limit"): void {
+export function triggerKoreAutoRotate(
+  reason = "limit",
+  opts?: { sessionId?: string; wallAt?: number },
+): void {
   if (!visualConfig().autoRotateOnLimit) return
   const now = Date.now()
-  if (now - lastAutoRotateAt < 30_000) return
+  const sid = opts?.sessionId?.trim() || "global"
+  // Suppress redundant DOM fallback triggers right after an explicit session.step.failed rotation
+  if (sid === "global" && now - lastAutoRotateAt < 15_000) return
+  const wallKey = opts?.wallAt ? `${sid}:${opts.wallAt}` : `${sid}:${Math.floor(now / 12_000)}`
+  if (seenAutoRotateWalls.has(wallKey)) return
+  if (autoRotateInFlight) return
+  seenAutoRotateWalls.set(wallKey, now)
+  if (seenAutoRotateWalls.size > 100) {
+    const oldest = seenAutoRotateWalls.keys().next().value
+    if (oldest) seenAutoRotateWalls.delete(oldest)
+  }
+
+  autoRotateInFlight = true
   lastAutoRotateAt = now
-  emitKoreToast(`Kore: limite detectado (${reason}) — trocando IP automaticamente…`, 9000)
-  void koreApi<{ ok: boolean; ip?: string; message?: string }>("/api/rotate", {
+  emitKoreToast(`Kore: limite detectado (${reason}) — trocando IP…`, 9000)
+  void koreApi<{ ok: boolean; ip?: string; verified_by?: string; message?: string; error?: string }>("/api/rotate", {
     method: "POST",
-    body: {},
+    body: { reason, session_id: sid === "global" ? "" : sid },
   })
     .then((res) => {
       if (res.ok) {
-        emitKoreToast(res.ip ? `Kore: novo IP ativo (${res.ip})` : res.message || "Kore: IP trocado com sucesso.", 6000)
-      } else if (res.message) {
-        emitKoreToast(`Kore: ${res.message}`, 6000)
+        const via = res.verified_by ? ` (${res.verified_by})` : ""
+        emitKoreToast(
+          res.ip ? `Kore: nova rota confirmada — ${res.ip}${via}` : res.message || "Kore: nova rota confirmada.",
+          6500,
+        )
+      } else {
+        const err = res.error || res.message || "rota esgotada"
+        emitKoreToast(`Kore: rota esgotada — ${err}`, 8000)
       }
     })
-    .catch(() => {})
+    .catch((err) => {
+      const msg = err instanceof Error ? err.message : String(err)
+      emitKoreToast(`Kore: falha ao trocar IP — ${msg}`, 7000)
+    })
+    .finally(() => {
+      autoRotateInFlight = false
+    })
 }
 
 export interface KoreStatusResponse {
@@ -425,17 +459,27 @@ export interface KoreStatusResponse {
     custom_proxy: string
     custom_type: string
     public_ip: string
+    verified_ip?: string
+    verified_by?: string
     rotating: boolean
     healing: boolean
     tor_downloading: boolean
     phase: string
     hops: number
+    day_hops?: number
     failed_hops: number
+    backoff_until?: number
     last_message: string
+    last_error?: string
+    last_wall_at?: number
+    last_rotate_ok?: boolean | null
+    pending_chats?: number
     proxy_running: boolean
     proxy_port: number
+    proxy_owner?: { pid: number; name: string; exe?: string; cmdline: string } | null
+    proxy_foreign_owner?: { pid: number; name: string; exe?: string; cmdline: string } | null
     keeper_running: boolean
-    keeper_port_owner?: { pid: number; name: string; cmdline: string } | null
+    keeper_port_owner?: { pid: number; name: string; exe?: string; cmdline: string } | null
     guard_running: boolean
     warp_installed: boolean
     warp_connected: boolean

@@ -1,7 +1,7 @@
 ﻿{
-    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.9/Kore-Setup-x64.exe",
-    "notes":  "Adiciona o botao Seus Plugins abaixo de Ajuda na tela inicial com hub unificado para qualquer plugin (painel/catalogo, temas CSS e scripts), SDK window.KorePlugins e hot-reload imediato ao instalar ou ativar plugins.",
-    "published_at":  "2026-12-09T16:49:43Z",
-    "version":  "1.0.9",
-    "sha256":  "167f92c632c9459ec7fc6a4b4f8ec6596ab7982596f2df119e58028d4b9f0968"
+    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.15/KoreSetup.exe",
+    "notes":  "WARP embutido (usque.exe v4.2.1 com verificação SHA-256 e relay fail-closed em :41992/:41993) com seleção de backend (auto/cli/embedded) e fallback determinístico, além de memória durável por projeto (<learned_memory>) via #memoria: e painel na UI.",
+    "published_at":  "2026-12-10T16:20:00Z",
+    "version":  "1.0.15",
+    "sha256":  "847788cb6d93aedef38b0b472106ef9834dce84e00b0df96db6d6c133b3c4939"
 }
