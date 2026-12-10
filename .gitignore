@@ -33,7 +33,7 @@ node_modules/
 !.flox/env/
 .flox/env/*
 !.flox/env/manifest.toml
-!.flox/env/manifest.lock
+.flox/env/manifest.lock
 packages/*/dist/
 packages/*/out/
 Opencode/opencode-dev/dist/
