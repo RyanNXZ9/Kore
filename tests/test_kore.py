@@ -486,9 +486,72 @@ def test_kore_modal_performance_and_accessibility() -> None:
     assert 'role="tablist"' in js and 'role="tabpanel"' in js
     assert 'aria-labelledby="krTitle"' in js
     assert "kore-modal-toggle" in js and "modalOpen()" in js
-    assert "t.closest('#koreBackdrop')" in js
+    assert "SELF_SELECTOR" in js and '[class*="nxp-"]' in js
     assert "card.classList.toggle('active'" in js
     assert "sig !== lastStateSig" in js
+
+
+def test_forced_reflow_hotspots_removed() -> None:
+    ui_src = (ROOT / "src" / "kore_ui_js.py").read_text(encoding="utf-8")
+    assert "chromeTimer = setInterval" in ui_src
+    assert "mo.observe(document.documentElement" not in ui_src
+    assert "kore-theme-applied" in THEME_JS
+    assert "window.__koreComposerRect" in THEME_JS
+    assert "cachedAccent" in PRISM_JS
+    assert "composerRect || measureComposer()" in PRISM_JS
+    assert "getComputedStyle(comp).position" not in PRISM_JS
+    assert "400 - (performance.now() - lastScanAt)" in PRISM_JS
+    assert "clearTimeout(scanTimer)" in PRISM_JS
+    assert "spot.style.transform = 'translateX('" in PRISM_JS
+    assert "mascotDock.style.transform = 'translate('" in PRISM_JS
+    assert "host.prepend(button)" not in SPOTIFY_JS
+    assert "button.style.left=Math.round(r.left+6)" in SPOTIFY_JS
+    assert "const modalVisible =" in PRISM_JS
+    assert "spot.style.willChange = 'transform'" in PRISM_JS
+    assert "spot.style.willChange = 'auto'" in PRISM_JS
+
+
+def test_trace_driven_animation_scheduling() -> None:
+    # Trace showed step() called ~70x/s and Spotify attach() ~70x/s; both now
+    # wait out the frame budget / coalesce relevant DOM changes.
+    assert "waitTimer = setTimeout(step" in THEME_JS
+    assert "function clearLoop()" in THEME_JS
+    assert "queueAttach()" in SPOTIFY_JS
+    assert "cachedHost" in SPOTIFY_JS
+
+
+def test_image_preview_has_no_theme_blur_or_mask(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    assert opennexus_themes.select("ascii:aurora")["ok"] is True
+    css = opennexus_themes.appearance()["css"]
+    assert "backdrop-filter" not in css
+    js = build_kore_bundle_js()
+    assert '[data-slot="image-preview-body"]{mask-image:none!important' in js
+    assert '[data-component="image-preview"],[data-component="dialog-v2"]' in THEME_JS
+    assert "overlayObserver.observe(document.body" in THEME_JS
+    assert "backdrop-filter" not in SPOTIFY_JS
+
+
+def test_shim_reinjects_loader_after_reload() -> None:
+    # A reload reuses the WebContents but creates a new JS context; the shim
+    # must drop its "already injected" marker on document navigation.
+    main = (ROOT / "kore_shim" / "main.js").read_text(encoding="utf-8")
+    assert "wc.on('did-start-navigation'" in main
+    assert "injectedWcs.delete(wc)" in main
+    assert "attempts.delete(wc)" in main
+    assert "isSameDocument" in main
+
+
+def test_electron_performance_deferrals() -> None:
+    js = build_kore_bundle_js()
+    assert js.count("requestIdleCallback") >= 3
+    assert "idleWork(() => syncPluginBundle(), { timeout: 1000 })" in js
+    assert "data-tc-theme" in js  # theme runtime stays eager, not deferred
+
+    main = (ROOT / "kore_shim" / "main.js").read_text(encoding="utf-8")
+    assert "appendFileSync" not in main
+    assert "fs.promises.appendFile" in main
+    assert "cachedTemplate" in main
 
 
 def test_kore_hides_native_mention_popup() -> None:
@@ -502,11 +565,68 @@ def test_kore_hides_native_mention_popup() -> None:
 def test_animations_do_not_self_trigger() -> None:
     # The HUD rewrite used to trigger Prism's own MutationObserver in a loop.
     assert "if (pill.dataset.h !== html)" in PRISM_JS
-    assert "MOUNT_SELECTOR" in PRISM_JS
-    assert "Array.from(r.addedNodes).concat(Array.from(r.removedNodes))" in PRISM_JS
-    assert "petBeat++ % 3" in PRISM_JS
+    assert "const mo = new MutationObserver(records => {" in PRISM_JS
+    assert "r.target.closest(SELF_SELECTOR)" in PRISM_JS
+    assert "Array.from(r.addedNodes)" not in PRISM_JS
+    assert "querySelectorAll('[data-component=composer]')" in PRISM_JS
+    assert "petBeat++ % 3" not in PRISM_JS
+    assert "Repositioning happens on throttled scans/resizes" in PRISM_JS
     assert "backdrop-filter" not in PRISM_JS
     assert "dt >= 50" in THEME_JS
+    assert "requestAnimationFrame(step)" not in THEME_JS
+    assert "waitTimer = setTimeout(step, Math.max(1, 50 - (now - lastTick)))" in THEME_JS
+
+
+def test_hot_paths_do_not_read_geometry_per_frame() -> None:
+    step = THEME_JS.split("function step(now) {", 1)[1].split("function startLoop()", 1)[0]
+    assert "getBoundingClientRect" not in step
+    assert "document.getElementById" not in step
+    assert "document.querySelector" not in step
+    assert "modalOpen()" in step  # cached flag, not a DOM query
+    assert "window.addEventListener('kore-composer-rect'" in THEME_JS
+    assert "window.dispatchEvent(new CustomEvent('kore-composer-rect'" in PRISM_JS
+    assert "cachedHostBox" in SPOTIFY_JS
+    assert "visible(cachedHost)" not in SPOTIFY_JS
+    assert "const observer=new MutationObserver(()=>queueAttach())" in SPOTIFY_JS
+    assert "queueAttach(true)" in SPOTIFY_JS
+    # Soft gradients already fade out; animating a blurred layer repaints every frame.
+    theme_src = (ROOT / "src" / "opennexus_themes.py").read_text(encoding="utf-8")
+    assert "filter:blur(18px);animation:tcGhostMist" not in theme_src
+    assert "animation:tcGhostMist" in theme_src  # motion kept, blur dropped
+    assert "filter:blur(5px)" not in PRISM_JS
+    assert "animation:nxpBreath" in PRISM_JS
+
+
+def test_kore_bundle_is_cached_and_revalidated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    tok_file = tmp_path / "daemon.token"
+    monkeypatch.setattr(kore_common, "DAEMON_TOKEN_FILE", tok_file)
+    monkeypatch.setattr(kore_daemon._KoreHandler, "_cached_token", None)
+    monkeypatch.setattr(kore_daemon, "_bundle_cache", None)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), kore_daemon._KoreHandler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        tok = kore_common.daemon_token(create=True)
+        url = f"http://127.0.0.1:{srv.server_port}/kore.js?t={tok}"
+        with urllib.request.urlopen(url, timeout=10) as resp:
+            assert resp.status == 200
+            etag = resp.headers.get("ETag")
+            assert etag and etag.startswith('"')
+            assert resp.headers.get("Cache-Control") == "no-cache"
+            assert len(resp.read()) > 100_000
+        req = urllib.request.Request(url, headers={"If-None-Match": etag})
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            urllib.request.urlopen(req, timeout=10)
+        assert exc.value.code == 304
+        assert exc.value.headers.get("ETag") == etag
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    loader = (ROOT / "src" / "kore_loader.js").read_text(encoding="utf-8")
+    assert "Date.now()" not in loader
+    assert "v=kore1" in loader
 
 
 def test_themes_expose_opaque_surface_tokens(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -559,5 +679,6 @@ def test_mascot_theme_effects_follow_selected_palette(tmp_path: Path, monkeypatc
     assert "data-tc-theme=gengar" not in css
     assert "data-tc-theme=mewtwo" not in css
     assert "#9a5ee9" not in css
+    assert "tcGhostGlow" not in css  # box-shadow animation replaced by static glow
     assert "__KEY__" not in css and "__ACCENT__" not in css and "__EXTRA__" not in css
     assert accent in css

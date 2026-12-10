@@ -479,8 +479,8 @@ def _wallpaper_css(wp_cfg: dict | None, panel_hex: str = '#0f1218', card_hex: st
         f'html[data-tc-wp="1"]{{{body};background:{chrome_hex}!important}}'
         f'html[data-tc-wp="1"] body{{background:transparent!important}}'
         f'html[data-tc-wp="1"] #root,html[data-tc-wp="1"] main{{position:relative;z-index:1;background:transparent!important}}'
-        f'html[data-tc-wp="1"] [data-component=composer]{{background:{card_glass}!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-color:{border_hex}!important}}'
-        f'html[data-tc-wp="1"] [role=dialog],html[data-tc-wp="1"] [data-component=menu-v2-content],html[data-tc-wp="1"] [data-component=select-dialog],html[data-tc-wp="1"] [data-composer-pill]{{background:{dialog_glass}!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}}'
+        f'html[data-tc-wp="1"] [data-component=composer]{{background:{card_glass}!important;border-color:{border_hex}!important}}'
+        f'html[data-tc-wp="1"] [role=dialog],html[data-tc-wp="1"] [data-component=menu-v2-content],html[data-tc-wp="1"] [data-component=select-dialog],html[data-tc-wp="1"] [data-composer-pill]{{background:{dialog_glass}!important}}'
         f'#nx-wp-bg{{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:0;overflow:hidden}}'
         f'#nx-wp-bg .nx-wp-img{{position:absolute;inset:0;background-position:center;background-repeat:no-repeat}}'
         f'#nx-wp-bg .nx-wp-dim{{position:absolute;inset:0}}'
@@ -570,7 +570,7 @@ def stylesheet(key: str, custom_cfg: dict | None = None, wp_cfg: dict | None = N
         effects = '''
 html[data-tc-theme="__KEY__"] .tc-theme-mascot{display:block;position:fixed;right:26px;bottom:52px;width:180px;height:166px;pointer-events:none;z-index:1;opacity:.26;filter:drop-shadow(0 0 28px __ACCENT__55)}
 .tc-theme-mascot svg{width:100%;height:100%;overflow:visible}
-.tc-theme-mascot::before{content:'';position:absolute;inset:25% -35% -5%;z-index:-1;background:radial-gradient(ellipse,__ACCENT__60,transparent 68%);filter:blur(18px);animation:tcGhostMist 9s ease-in-out infinite alternate}
+.tc-theme-mascot::before{content:'';position:absolute;inset:25% -35% -5%;z-index:-1;background:radial-gradient(ellipse,__ACCENT__60,transparent 68%);animation:tcGhostMist 9s ease-in-out infinite alternate}
 .tc-ghost-body{animation:tcGhostFloat 5s ease-in-out infinite;transform-origin:120px 115px}
 .tc-ghost-shadow{animation:tcGhostShadow 5s ease-in-out infinite;transform-origin:120px 197px}
 .tc-ghost-eyes{animation:tcGhostEyes 7s ease-in-out infinite}
@@ -581,17 +581,16 @@ html[data-tc-theme="__KEY__"] .tc-theme-mascot{display:block;position:fixed;righ
 .tc-haunt-left{animation:tcHauntLeft 4s ease-in-out infinite;transform-origin:40px 130px}
 .tc-haunt-right{animation:tcHauntRight 4.5s ease-in-out infinite;transform-origin:222px 126px}
 __EXTRA__
-html[data-tc-theme="__KEY__"] [data-component=composer]{box-shadow:0 0 32px __ACCENT__1a;animation:tcGhostGlow 7s ease-in-out infinite}
+html[data-tc-theme="__KEY__"] [data-component=composer]{box-shadow:0 0 32px __ACCENT__1a}
 @keyframes tcGhostFloat{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-12px) rotate(2deg)}}
 @keyframes tcGhostShadow{0%,100%{transform:scaleX(1);opacity:.7}50%{transform:scaleX(.78);opacity:.35}}
 @keyframes tcGhostEyes{0%,86%,94%,100%{opacity:1}90%{opacity:.35}}
-@keyframes tcGhostGlow{0%,100%{box-shadow:0 0 25px __ACCENT__12}50%{box-shadow:0 0 42px __ACCENT__2d}}
 @keyframes tcGhostMist{from{transform:translateX(-10px) scale(.9);opacity:.45}to{transform:translateX(12px) scale(1.2);opacity:1}}
 @keyframes tcPsyTail{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(4deg)}}
 @keyframes tcPsyAura{0%,100%{transform:scale(.92);opacity:.45}50%{transform:scale(1.05);opacity:1}}
 @keyframes tcHauntLeft{0%,100%{transform:translate(0,0) rotate(-5deg)}50%{transform:translate(-6px,-12px) rotate(6deg)}}
 @keyframes tcHauntRight{0%,100%{transform:translate(0,-7px) rotate(4deg)}50%{transform:translate(6px,7px) rotate(-6deg)}}
-@media(prefers-reduced-motion:reduce){.tc-theme-mascot *,.tc-theme-mascot,.tc-theme-mascot::before,html[data-tc-theme="__KEY__"] [data-component=composer]{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.tc-theme-mascot *,.tc-theme-mascot,.tc-theme-mascot::before{animation:none!important}}
 @media(max-width:750px){html[data-tc-theme="__KEY__"] .tc-theme-mascot{width:110px;height:105px;right:12px;bottom:24px;opacity:.16}}
 '''
         extras = ''
@@ -624,8 +623,8 @@ html[data-tc-theme="{key}"] .tc-psy-aura,html[data-tc-theme="{key}"] .tc-psy-orb
             f'{sel}{{background:{a["sky"]}!important}}'
             f'{sel} body{{background:transparent!important}}'
             f'{sel} #root,{sel} main{{position:relative;z-index:1;background:transparent!important}}'
-            f'{sel} [data-component=composer]{{background:{card_glass}!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-color:{a["border"]}!important}}'
-            f'{sel} [role=dialog],{sel} [data-component=menu-v2-content],{sel} [data-component=select-dialog],{sel} [data-composer-pill]{{background:{dialog_glass}!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}}'
+            f'{sel} [data-component=composer]{{background:{card_glass}!important;border-color:{a["border"]}!important}}'
+            f'{sel} [role=dialog],{sel} [data-component=menu-v2-content],{sel} [data-component=select-dialog],{sel} [data-composer-pill]{{background:{dialog_glass}!important}}'
             f'#nx-ascii-bg{{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:0;display:block}}'
         )
     if wp_cfg and wp_cfg.get('enabled') and wp_cfg.get('file'):
@@ -926,9 +925,36 @@ THEME_JS = r'''
   bgCanvas.style.display = 'none';
   document.body.insertBefore(bgCanvas, wpBox.nextSibling);
   const bgCtx = bgCanvas.getContext('2d');
-  let asciiCfg = null, raf = 0, lastTick = 0, elapsed = 0, winBlurred = false;
+  let asciiCfg = null, waitTimer = 0, lastTick = 0, elapsed = 0, winBlurred = false;
   let wpRevLoaded = '', wpBlobUrl = '';
-  const modalOpen = () => { const b = document.getElementById('koreBackdrop'); return !!b && !b.hidden; };
+  let calmRect = null, overlayOpen = false;
+  function clearLoop() {
+    if (waitTimer) { clearTimeout(waitTimer); waitTimer = 0; }
+  }
+  function readModalOpen() {
+    const b = document.getElementById('koreBackdrop');
+    if (b && !b.hidden) return true;
+    // Image lightbox and native dialogs are portalled into body while open.
+    return !!document.querySelector('[data-component="image-preview"],[data-component="dialog-v2"]');
+  }
+  function refreshModal() { overlayOpen = readModalOpen(); }
+  // The canvas only needs the composer's box to dim the area behind it. Read
+  // geometry when it changes (Prism's scan, resize, loop start), never in the
+  // 20 fps tick: a layout read there forces style/layout on every frame.
+  function measureCalmRect() {
+    const cached = window.__koreComposerRect;
+    if (cached && performance.now() - cached.at < 1500) {
+      calmRect = { l: Math.max(0, cached.l - 24), r: cached.r + 24, t: 40 };
+      return;
+    }
+    const comp = document.querySelector('[data-component=composer]');
+    if (!comp) { calmRect = null; return; }
+    const r = comp.getBoundingClientRect();
+    calmRect = r.width > 180 ? { l: Math.max(0, r.left - 24), r: r.right + 24, t: 40 } : null;
+  }
+  const onComposerRect = () => measureCalmRect();
+  window.addEventListener('kore-composer-rect', onComposerRect);
+  const modalOpen = () => overlayOpen;
 
   function releaseWallpaperBlob() {
     if (wpBlobUrl) { try { URL.revokeObjectURL(wpBlobUrl); } catch (e) {} wpBlobUrl = ''; }
@@ -983,7 +1009,8 @@ THEME_JS = r'''
   }
 
   function step(now) {
-    raf = 0;
+    waitTimer = 0;
+    if (typeof now !== 'number') now = performance.now();
     if (disposed || !asciiCfg || typeof window.drawAsciiScene !== 'function') return;
     if (document.hidden || winBlurred || modalOpen()) return;
     if (!lastTick) lastTick = now;
@@ -992,12 +1019,7 @@ THEME_JS = r'''
       lastTick = now;
       if (!asciiCfg.paused) elapsed += Math.min(dt, 120) / 1000;
       const [w, h] = resizeBg();
-      const comp = document.querySelector('[data-component=composer]');
-      let calm = null;
-      if (comp) {
-        const r = comp.getBoundingClientRect();
-        if (r.width > 180) calm = { l: Math.max(0, r.left - 24), r: Math.min(w, r.right + 24), t: 40 };
-      }
+      const calm = calmRect ? { l: calmRect.l, r: Math.min(w, calmRect.r), t: calmRect.t } : null;
       try {
         window.drawAsciiScene(
           bgCtx, w, h, asciiCfg.theme, elapsed,
@@ -1007,12 +1029,14 @@ THEME_JS = r'''
         );
       } catch (e) {}
     }
-    if (!asciiCfg.paused) raf = requestAnimationFrame(step);
+    // One timer callback per 50 ms window: the previous rAF+timer pair woke
+    // the renderer twice per budget (~40/s) just to check state.
+    if (!asciiCfg.paused) waitTimer = setTimeout(step, Math.max(1, 50 - (now - lastTick)));
   }
 
   function startLoop() {
-    if (raf) cancelAnimationFrame(raf);
-    raf = 0; lastTick = 0;
+    clearLoop();
+    lastTick = 0;
     if (!asciiCfg) {
       bgCanvas.style.display = 'none';
       if (bgCanvas.width || bgCanvas.height) { bgCanvas.width = 0; bgCanvas.height = 0; }
@@ -1020,21 +1044,29 @@ THEME_JS = r'''
     }
     bgCanvas.style.display = 'block';
     if (typeof window.drawAsciiScene !== 'function') { ensureEngine(); return; }
-    if (!document.hidden && !winBlurred) raf = requestAnimationFrame(step);
+    measureCalmRect();
+    if (!document.hidden && !winBlurred && !modalOpen()) waitTimer = setTimeout(step, 50);
   }
 
   const onVis = () => { if (!document.hidden && !winBlurred && !modalOpen() && asciiCfg && !asciiCfg.paused) startLoop(); };
-  const onBlur = () => { winBlurred = true; if (raf) { cancelAnimationFrame(raf); raf = 0; } };
+  const onBlur = () => { winBlurred = true; clearLoop(); };
   const onWinFocus = () => { winBlurred = false; poll(); if (asciiCfg && !asciiCfg.paused) startLoop(); };
-  const onResize = () => { if (asciiCfg && !document.hidden && !winBlurred) startLoop(); };
+  const onResize = () => { if (asciiCfg && !document.hidden && !winBlurred) { measureCalmRect(); startLoop(); } };
   const onModal = () => {
-    if (modalOpen()) { if (raf) { cancelAnimationFrame(raf); raf = 0; } return; }
+    refreshModal();
+    if (modalOpen()) { clearLoop(); return; }
     if (!document.hidden && !winBlurred && asciiCfg && !asciiCfg.paused) startLoop();
   };
   document.addEventListener('visibilitychange', onVis);
   window.addEventListener('blur', onBlur);
   window.addEventListener('resize', onResize);
   window.addEventListener('kore-modal-toggle', onModal);
+  const overlayObserver = new MutationObserver(() => {
+    const was = overlayOpen;
+    refreshModal();
+    if (was !== overlayOpen) onModal();
+  });
+  overlayObserver.observe(document.body, { childList: true, attributes: true, attributeFilter: ['hidden'] });
 
   function paint(data) {
     if (!data || data.ok !== true || typeof data.id !== 'string' || typeof data.css !== 'string') return;
@@ -1047,6 +1079,7 @@ THEME_JS = r'''
     if (data.scheme === 'light' || data.scheme === 'dark') document.documentElement.setAttribute('data-color-scheme', data.scheme);
     else document.documentElement.removeAttribute('data-color-scheme');
     mascot.innerHTML = data.mascot || '';
+    window.dispatchEvent(new Event('kore-theme-applied'));
     applyWallpaper(data.wallpaper || null);
     window.__opennexusLastPrism = data.prism || null;
     if (data.prism && typeof window.__opennexusPrismApply === 'function') window.__opennexusPrismApply(data.prism);
@@ -1058,6 +1091,7 @@ THEME_JS = r'''
       try { localStorage.setItem(key, JSON.stringify({ok:true,id:data.id,css:data.css,mascot:'',ascii:data.ascii||null,wallpaper:data.wallpaper||null,prism:data.prism||null,revision:''})); } catch (e) {}
     }
   }
+  refreshModal();
   try { paint(JSON.parse(localStorage.getItem(key) || 'null')); } catch (e) {}
   async function poll() {
     if (pending || disposed) return;
@@ -1075,9 +1109,11 @@ THEME_JS = r'''
   window.addEventListener('focus', onWinFocus);
   poll();
   window.__opennexusTheme = {dispose() {
-    disposed = true; clearInterval(timer); if (raf) cancelAnimationFrame(raf);
+    disposed = true; clearInterval(timer); clearLoop();
     if (controller) controller.abort();
     releaseWallpaperBlob();
+    overlayObserver.disconnect();
+    window.removeEventListener('kore-composer-rect', onComposerRect);
     if (bgCanvas.width || bgCanvas.height) { bgCanvas.width = 0; bgCanvas.height = 0; }
     document.removeEventListener('visibilitychange', onVis);
     window.removeEventListener('blur', onBlur);

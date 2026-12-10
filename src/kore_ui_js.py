@@ -26,12 +26,15 @@ def build_kore_bundle_js() -> str:
         .replace("__KORE_WORDMARK_CSS__", json.dumps(wm_css))
     )
 
+    # Electron performance guide: defer non-critical work so the first paint
+    # of the renderer is not blocked by parsing/initializing optional modules.
+    idle = "(window.requestIdleCallback || function (fn) { return setTimeout(fn, 1); })"
     parts = [
         ui_js,
         "if (typeof window.drawAsciiScene !== 'function') { try { (function() {\n" + ASCII_SCENES_JS + "\n})(); } catch (e) { console.error('[Kore ASCII]', e); } }",
         "try {\n" + THEME_JS.replace("__PORT__", port_str) + "\n} catch (e) { console.error('[Kore Theme]', e); }",
-        "try {\n" + PRISM_JS.replace("__PORT__", port_str) + "\n} catch (e) { console.error('[Kore Prism]', e); }",
-        "try {\n" + SPOTIFY_JS.replace("__PORT__", port_str) + "\n} catch (e) { console.error('[Kore Media]', e); }",
+        "try {\n" + idle + "(() => {\n" + PRISM_JS.replace("__PORT__", port_str) + "\n}); } catch (e) { console.error('[Kore Prism]', e); }",
+        "try {\n" + idle + "(() => {\n" + SPOTIFY_JS.replace("__PORT__", port_str) + "\n}); } catch (e) { console.error('[Kore Media]', e); }",
     ]
     return "\n;\n".join(parts)
 
@@ -126,6 +129,8 @@ _KORE_NATIVE_UI_JS = r'''
   html[data-tc-theme] [data-component="composer-suggestions"]:has([data-suggestion-id^="skill:"]){display:none!important}
   html[data-tc-theme] [data-component="composer-suggestions"]:has([data-suggestion-id^="agent:"]){display:none!important}
   html[data-tc-theme] :is([data-component="composer-suggestions"],[data-component="popover-content"],[data-slot="popover-content"],[data-component="menu-v2-content"]){backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  /* Zooming a large image composites a mask over every frame; the fade is cosmetic. */
+  html[data-tc-theme] [data-slot="image-preview-body"]{mask-image:none!important;-webkit-mask-image:none!important}
   .kr-toast{position:fixed;right:22px;bottom:22px;z-index:2147483100;padding:10px 15px;border-radius:10px;background:color-mix(in srgb,var(--kore-raised,var(--surface-raised-base,#10141b)) 94%,transparent);border:1px solid var(--v2-border-border-base,var(--border-base,rgba(150,168,255,.4)));color:var(--v2-text-text-base,var(--text-base,#eef1f7));font-family:inherit;font-size:12.5px;font-weight:500;line-height:1.3;box-shadow:0 12px 32px rgba(0,0,0,.6)}
   .kr-toast[hidden]{display:none!important}
   @keyframes krFade{from{opacity:0}to{opacity:1}}
@@ -915,31 +920,31 @@ _KORE_NATIVE_UI_JS = r'''
   }
   document.addEventListener('keydown', onKey, true);
 
-  // Ignore mutations from the Kore dialog itself: re-rendering it must not
-  // re-trigger sidebar scans (forced layout) in a loop.
-  const mo = new MutationObserver(records => {
-    const relevant = records.some(r => {
-      const t = r.target;
-      if (!t || t.nodeType !== 1 || !t.closest) return false;
-      if (t.nodeName === 'STYLE' || t.nodeName === 'SCRIPT') return false;
-      return !t.closest('#koreBackdrop');
-    });
-    if (relevant) queueChrome();
-  });
-  mo.observe(document.documentElement, { childList: true, subtree: true });
+  // The global MutationObserver fired 429 times in a 10 s trace and each
+  // callback re-read every sidebar button's rect. A cheap 1 s check with an
+  // early exit when the Kore button is already mounted is enough.
+  const chromeTimer = setInterval(() => {
+    if (document.hidden) return;
+    const nb = document.getElementById('koreSidebarNavBtn');
+    if (nb && nb.isConnected) return;
+    queueChrome();
+  }, 1000);
   mountSidebarButton();
   refresh(false);
-  syncPluginBundle();
+  // Low-priority work runs in idle periods so it never competes with input
+  // or animation frames (Electron performance guide, item 4).
+  const idleWork = window.requestIdleCallback || function (fn) { return setTimeout(fn, 1); };
+  idleWork(() => syncPluginBundle(), { timeout: 1000 });
   const poll = setInterval(() => {
     if (!document.hidden) {
-      refresh(false);
-      syncPluginBundle();
+      idleWork(() => { refresh(false); syncPluginBundle(); }, { timeout: 1000 });
+      dismissFreeLimitModal();
     }
   }, 5000);
 
   window.__koreDispose = () => {
     clearInterval(poll);
-    mo.disconnect();
+    clearInterval(chromeTimer);
     document.removeEventListener('keydown', onKey, true);
     const nb = document.getElementById('koreSidebarNavBtn');
     if (nb) nb.remove();

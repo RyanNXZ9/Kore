@@ -27,7 +27,7 @@ function load(n){
 if(window.__koreMounted)return;
 var s=document.createElement('script');
 s.id='kore-runtime-script';s.async=true;
-s.src=base+'/kore.js?t='+encodeURIComponent(tok)+'&v='+Date.now();
+s.src=base+'/kore.js?t='+encodeURIComponent(tok)+'&v=kore1';
 s.onload=function(){window.__koreMounted=true;};
 s.onerror=function(){s.remove();if(n<15)setTimeout(function(){load(n+1);},2000);};
 document.head.appendChild(s);

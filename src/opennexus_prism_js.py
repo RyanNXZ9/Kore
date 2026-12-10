@@ -25,7 +25,8 @@ PRISM_JS = r'''
   let drawerOpen = false;
   let mouseX = -9999, mouseY = -9999;
   let typingUntil = 0;
-  let winBlurred = false, scanQueued = false, moveQueued = false;
+  let winBlurred = false, scanQueued = false, moveQueued = false, lastScanAt = 0, scanTimer = 0;
+  const modalVisible = () => !!document.querySelector('#koreBackdrop:not([hidden]),[data-component="dialog-v2"],[data-component="image-preview"]');
 
   const STYLE = document.createElement('style');
   STYLE.id = 'opennexus-prism-css';
@@ -43,7 +44,7 @@ PRISM_JS = r'''
     .nxp-pet{position:relative;pointer-events:auto;cursor:pointer;user-select:none;transition:transform .16s cubic-bezier(.22,1,.36,1)}
     .nxp-pet:hover{transform:translateY(-3px) scale(1.06)}
     .nxp-pet canvas{display:block;image-rendering:pixelated}
-    .nxp-pet[data-glow="1"]::after{content:"";position:absolute;left:50%;bottom:-2px;width:120%;height:12px;transform:translateX(-50%);border-radius:50%;background:radial-gradient(ellipse,color-mix(in srgb,var(--nxp-accent) 55%,transparent),color-mix(in srgb,var(--nxp-accent) 22%,transparent) 55%,transparent 75%);filter:blur(5px);pointer-events:none;z-index:-1;animation:nxpBreath 3.6s ease-in-out infinite}
+    .nxp-pet[data-glow="1"]::after{content:"";position:absolute;left:50%;bottom:-2px;width:120%;height:12px;transform:translateX(-50%);border-radius:50%;background:radial-gradient(ellipse,color-mix(in srgb,var(--nxp-accent) 55%,transparent),color-mix(in srgb,var(--nxp-accent) 22%,transparent) 55%,transparent 75%);pointer-events:none;z-index:-1;animation:nxpBreath 3.6s ease-in-out infinite}
     @keyframes nxpBreath{0%,100%{opacity:.65;transform:translateX(-50%) scale(.94)}50%{opacity:1;transform:translateX(-50%) scale(1.08)}}
     .nxp-spark{position:absolute;left:50%;top:-4px;font-size:11px;font-weight:700;pointer-events:none;color:var(--nxp-accent);animation:nxpSpark .75s ease-out forwards;text-shadow:0 0 8px currentColor}
     @keyframes nxpSpark{0%{opacity:1;transform:translate(-50%,0) scale(.7)}100%{opacity:0;transform:translate(var(--dx,0px),-26px) scale(1.25)}}
@@ -51,7 +52,7 @@ PRISM_JS = r'''
     [data-component=composer].nxp-anchor{position:relative}
     [data-component=composer].nxp-rim-on{position:relative}
     .nxp-rim-line{position:absolute;left:10px;right:10px;top:-1px;height:2px;border-radius:999px;pointer-events:none;z-index:15;opacity:.72;background:linear-gradient(90deg,transparent 0%,rgba(56,189,248,.85) 22%,var(--nxp-accent) 50%,rgba(244,114,182,.85) 78%,transparent 100%);filter:drop-shadow(0 0 6px color-mix(in srgb,var(--nxp-accent) 55%,transparent));transition:opacity .2s ease}
-    .nxp-rim-spot{position:absolute;top:-2px;width:110px;height:4px;border-radius:999px;pointer-events:none;z-index:16;opacity:0;background:radial-gradient(ellipse,color-mix(in srgb,var(--nxp-text) 95%,transparent),color-mix(in srgb,var(--nxp-accent) 70%,transparent) 45%,transparent 75%);transform:translateX(-50%);transition:opacity .18s ease}
+    .nxp-rim-spot{position:absolute;left:0;top:-2px;width:110px;height:4px;border-radius:999px;pointer-events:none;z-index:16;opacity:0;background:radial-gradient(ellipse,color-mix(in srgb,var(--nxp-text) 95%,transparent),color-mix(in srgb,var(--nxp-accent) 70%,transparent) 45%,transparent 75%);transform:translateX(-55px);transition:opacity .18s ease}
 
     .nxp-hud-pill{position:fixed;right:16px;bottom:12px;z-index:9990;display:inline-flex;align-items:center;gap:8px;padding:5px 11px;border-radius:999px;border:1px solid var(--nxp-line);background:var(--nxp-bg);color:var(--nxp-text);font-family:inherit;font-size:11.5px;font-weight:500;line-height:1.2;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.32);transition:transform .14s ease,border-color .16s ease}
     .nxp-hud-pill:hover{transform:translateY(-1px);border-color:var(--nxp-accent)}
@@ -123,9 +124,14 @@ PRISM_JS = r'''
       return Math.round(av + (bv - av) * t).toString(16).padStart(2, '0');
     }).join('');
   }
+  // Reading a custom property forces a style recalculation; the accent only
+  // changes when the theme changes, so cache it and invalidate on that event.
+  let cachedAccent = '';
+  const invalidateAccent = () => { cachedAccent = ''; };
+  window.addEventListener('kore-theme-applied', invalidateAccent);
   function themePetPalette(kind) {
     const base = PET_PALS[kind] || PET_PALS.clawd;
-    const accent = cssColorToHex(getComputedStyle(mascotDock).getPropertyValue('--nxp-accent'));
+    const accent = cachedAccent || (cachedAccent = cssColorToHex(getComputedStyle(mascotDock).getPropertyValue('--nxp-accent')));
     return {
       '#': mixHex(base['#'], accent, 0.55),
       s: mixHex(base.s, accent, 0.62),
@@ -369,13 +375,31 @@ PRISM_JS = r'''
     prunePets();
   }
 
+  let composerNode = null, composerRect = null;
   function findVisibleComposer() {
+    if (composerNode && composerNode.isConnected) return composerNode;
     const list = document.querySelectorAll('[data-component=composer]');
     for (let i = 0; i < list.length; i++) {
       const r = list[i].getBoundingClientRect();
-      if (r.width > 40 && r.height > 20) return list[i];
+      if (r.width > 40 && r.height > 20) { composerNode = list[i]; return composerNode; }
     }
     return null;
+  }
+  function measureComposer() {
+    const comp = findVisibleComposer();
+    if (!comp) {
+      composerRect = null; window.__koreComposerRect = null;
+      window.dispatchEvent(new CustomEvent('kore-composer-rect', { detail: null }));
+      return null;
+    }
+    composerRect = comp.getBoundingClientRect();
+    window.__koreComposerRect = {
+      l: composerRect.left, r: composerRect.right, t: composerRect.top,
+      w: composerRect.width, h: composerRect.height, at: performance.now(),
+    };
+    // The ASCII loop consumes this instead of measuring layout every tick.
+    window.dispatchEvent(new CustomEvent('kore-composer-rect', { detail: window.__koreComposerRect }));
+    return composerRect;
   }
 
   function positionMascotDock() {
@@ -388,8 +412,8 @@ PRISM_JS = r'''
       mascotDock.style.display = 'none';
       return;
     }
-    const r = comp.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0 || r.bottom < 0 || r.top > window.innerHeight) {
+    const r = composerRect || measureComposer();
+    if (!r || r.width <= 0 || r.height <= 0 || r.bottom < 0 || r.top > window.innerHeight) {
       mascotDock.style.display = 'none';
       return;
     }
@@ -402,8 +426,8 @@ PRISM_JS = r'''
     else if (pos === 'center') left = r.left + (r.width - dockW) / 2;
     left = Math.max(8, Math.min(window.innerWidth - dockW - 8, left));
     const top = Math.max(4, r.top - dockH + 5);
-    mascotDock.style.left = Math.round(left) + 'px';
-    mascotDock.style.top = Math.round(top) + 'px';
+    // transform avoids layout shifts; left/top on a fixed element still reflow.
+    mascotDock.style.transform = 'translate(' + Math.round(left) + 'px,' + Math.round(top) + 'px)';
   }
 
   function syncMascots() {
@@ -448,7 +472,7 @@ PRISM_JS = r'''
 
   function mountComposer(comp) {
     if (!comp || !comp.isConnected) return;
-    if (getComputedStyle(comp).position === 'static') comp.classList.add('nxp-anchor');
+    comp.classList.add('nxp-anchor');
     // Prism rim
     let rim = comp.querySelector(':scope > .nxp-rim-line');
     let spot = comp.querySelector(':scope > .nxp-rim-spot');
@@ -496,6 +520,7 @@ PRISM_JS = r'''
 
   function scan() {
     if (disposed) return;
+    measureComposer();
     document.querySelectorAll('[data-component=composer]').forEach(mountComposer);
     syncMascots();
     mountHomeWidget();
@@ -504,12 +529,10 @@ PRISM_JS = r'''
   }
 
   // ---- Animation tick (10fps pixel-art beat, paused when hidden/unfocused) ----
-  let petBeat = 0;
+  // Repositioning happens on throttled scans/resizes, never in this draw loop:
+  // getBoundingClientRect() here was the main forced-reflow source in the trace.
   const petTimer = setInterval(() => {
-    if (disposed || document.hidden || winBlurred || !cfg.mascot_enabled) return;
-    // Reading the composer rect forces layout; the composer rarely moves, so
-    // reposition every third beat instead of every beat.
-    if (petBeat++ % 3 === 0) positionMascotDock();
+    if (disposed || document.hidden || winBlurred || modalVisible() || !cfg.mascot_enabled) return;
     if (!petSlots.length) return;
     petStep++;
     const now = performance.now();
@@ -524,7 +547,7 @@ PRISM_JS = r'''
 
   function paintRimSpot() {
     moveQueued = false;
-    if (disposed || !cfg.prism_rim || document.hidden || winBlurred) return;
+    if (disposed || !cfg.prism_rim || document.hidden || winBlurred || modalVisible()) return;
     document.querySelectorAll('[data-component=composer].nxp-rim-on').forEach(comp => {
       const spot = comp.querySelector(':scope > .nxp-rim-spot');
       if (!spot) return;
@@ -532,10 +555,13 @@ PRISM_JS = r'''
       const near = mouseX >= r.left - 80 && mouseX <= r.right + 80 && mouseY >= r.top - 90 && mouseY <= r.bottom + 40;
       if (near) {
         const lx = Math.max(20, Math.min(r.width - 20, mouseX - r.left));
-        spot.style.left = lx + 'px';
+        spot.style.transform = 'translateX(' + (lx - 55) + 'px)';
         spot.style.opacity = '0.92';
+        // Promote only while moving (MDN: toggle will-change, don't keep it on).
+        spot.style.willChange = 'transform';
       } else if (spot.style.opacity !== '0') {
         spot.style.opacity = '0';
+        spot.style.willChange = 'auto';
       }
     });
   }
@@ -553,11 +579,12 @@ PRISM_JS = r'''
     }
     if (e.target && e.target.closest && e.target.closest('[data-component=composer]')) {
       typingUntil = performance.now() + 900;
+      queueScan();
     }
   };
   const onBlur = () => { winBlurred = true; };
   const onFocus = () => { winBlurred = false; queueScan(); };
-  const onViewport = () => { if (!disposed && cfg.mascot_enabled) positionMascotDock(); };
+  const onViewport = () => { if (!disposed && cfg.mascot_enabled) queueScan(); };
   window.addEventListener('mousemove', onMove, { passive: true });
   window.addEventListener('keydown', onKey, { passive: true });
   window.addEventListener('blur', onBlur);
@@ -585,27 +612,31 @@ PRISM_JS = r'''
     queueScan();
   }
 
+  // A full scan re-reads composer geometry and rewrites the HUD. The trace
+  // showed 429 scans in 10 s; cap it at one per 400 ms.
   function queueScan() {
     if (disposed || scanQueued || document.hidden) return;
     scanQueued = true;
-    requestAnimationFrame(() => { scanQueued = false; if (!disposed) scan(); });
+    const wait = Math.max(0, 400 - (performance.now() - lastScanAt));
+    scanTimer = setTimeout(() => {
+      scanQueued = false;
+      if (disposed) return;
+      lastScanAt = performance.now();
+      scan();
+    }, wait);
   }
 
   window.__opennexusPrismApply = applyConfig;
   if (window.__opennexusLastPrism) applyConfig(window.__opennexusLastPrism);
 
-  // Scan only when a composer/wordmark enters or leaves the DOM. Chat streaming
-  // and the HUD's own DOM writes must not re-trigger scans (feedback loop).
-  const MOUNT_SELECTOR = '[data-component=composer],[data-component=new-session-wordmark]';
+  // One throttled scan per burst of childList changes. The old observer
+  // iterated every added/removed node with matches()/querySelector() on each
+  // chat delta; that scan itself was the hot path. Check only the mutation
+  // target (O(records)) to ignore our own HUD writes and avoid a feedback loop.
+  const SELF_SELECTOR = '#koreBackdrop,[data-component="dialog-v2"],[data-component="image-preview"],[class*="nxp-"]';
   const mo = new MutationObserver(records => {
-    const relevant = records.some(r => {
-      const t = r.target;
-      if (!t || t.nodeType !== 1 || !t.closest || t.closest('#koreBackdrop')) return false;
-      return Array.from(r.addedNodes).concat(Array.from(r.removedNodes)).some(n =>
-        n.nodeType === 1 && ((n.matches && n.matches(MOUNT_SELECTOR)) ||
-          (n.querySelector && n.querySelector(MOUNT_SELECTOR))));
-    });
-    if (relevant) queueScan();
+    if (records.some(r => r.target && r.target.nodeType === 1 && r.target.closest && r.target.closest(SELF_SELECTOR))) return;
+    queueScan();
   });
   mo.observe(document.documentElement, { childList: true, subtree: true });
   const statsTimer = setInterval(() => fetchStats(false), 20000);
@@ -617,6 +648,8 @@ PRISM_JS = r'''
     dispose() {
       disposed = true;
       mo.disconnect();
+      clearTimeout(scanTimer);
+      window.removeEventListener('kore-theme-applied', invalidateAccent);
       clearInterval(petTimer);
       clearInterval(statsTimer);
       window.removeEventListener('mousemove', onMove);

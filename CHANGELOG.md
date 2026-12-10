@@ -26,6 +26,24 @@
 - **Sem animação duplicada**: ações de tema atualizam o controle clicado no lugar de recriar o DOM; polling de status só renderiza quando os campos usados pelo modal mudam.
 - **Loop de lag eliminado**: `renderPill()` parou de reescrever o HUD a cada scan (o próprio `MutationObserver` do Prism realimentava o scan); observer agora só reage à entrada/saída de composer/wordmark; blur do HUD/drawer/home/fab removido; reposicionamento dos mascotes a cada 360 ms e canvas ASCII limitado a ~20 fps.
 - **Popup de `@` removido**: a lista nativa de arquivos/skills/agents não aparece mais ao digitar `@` quando um tema Kore está ativo; sugestões de `/` continuam. Removido também o blur translúcido que os temas aplicavam a popups e menus nativos.
+
+### Performance Electron (documentado em `docs/electron-performance.md`)
+
+- Prism e player de música passam a inicializar em `requestIdleCallback`; UI, engine ASCII e temas permanecem imediatos.
+- Polling de plugins e status do daemon roda em tempo ocioso com timeout de 1 s.
+- Shim Electron: logging assíncrono no main process e cache do template/token do loader (sem `appendFileSync` repetido).
+- Glow dos mascotes de tema deixou de animar `box-shadow` (paint caro) e virou brilho estático derivado do accent.
+- **Zoom de imagem sem travamento**: temas ASCII/wallpaper não aplicam mais `backdrop-filter` a dialogs/menus nativos; máscara cosmética do lightbox desativada e canvas ASCII pausado enquanto o preview está aberto.
+- **Reload no modo dev**: o shim volta a injetar o loader após F5/DevTools reload; o marcador de "já injetado" era reutilizado com o mesmo `WebContents` e impedia o Kore de carregar.
+
+### Análise de trace (documentada em `docs/performance-trace-analysis.md`)
+
+- `step()` do canvas ASCII deixou de agendar `requestAnimationFrame` em cada frame quando ainda não venceu o intervalo de 50 ms; agora usa um timer e cancela ambos os agendamentos. O trace mostrava 358 ms em 392 chamadas.
+- `attach()` do player passou a ser agrupado em `requestAnimationFrame`, com observer sensível apenas a `.session-header-actions` e cache do host. O trace mostrava 172 ms em 393 chamadas.
+- Metodologia de análise (incluindo as armadilhas de colisão de IDs entre `ProfileChunk`s e de `Profile.id` repetido em dois processos) documentada com fontes oficiais.
+- **Forced reflow eliminado no runtime Kore**: observer global do botão substituído por checagem periódica com early exit; `scan()` limitado a 400 ms; accent dos mascotes cacheado via evento de tema; rect do composer medido só em scan/resize e reaproveitado pelo canvas ASCII; `getComputedStyle` removido do `mountComposer`. Trace anterior: 265 ms/429 chamadas no observer e 104 ms/429 no scan.
+- **CLS dos elementos injetados**: rim do composer e dock dos mascotes passaram a usar `transform` em vez de `left`/`top`; botão do Spotify saiu do fluxo do cabeçalho (era inserido via `prepend` e mudava a largura do container). CLS nativo do chat permanece fora de escopo.
+- **Painel `/model`**: Prism ignora mutações dentro de dialogs nativos e pausa mascotes/rim enquanto eles estão abertos; `will-change` do spot é ligado só durante o movimento. CLS das linhas de modelo é nativo do OpenCode.
 - Diagnóstico completo e referências em `docs/diagnostico-ui-kore.md`.
 
 ### Testes

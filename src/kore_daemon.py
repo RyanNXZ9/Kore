@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ctypes
+import hashlib
 import hmac
 import json
 import os
@@ -45,6 +46,19 @@ _ERROR_ALREADY_EXISTS = 183
 _ALLOWED_ORIGIN_SCHEMES = ("file://", "app://", "oc://", "opencode://", "tauri://")
 
 _NET = KoreNetworkEngine()
+_bundle_lock = threading.Lock()
+_bundle_cache: tuple[bytes, str] | None = None
+
+
+def _bundle_with_etag() -> tuple[bytes, str]:
+    """Build the 250 KB UI bundle once; reloads are answered with an ETag/304."""
+    global _bundle_cache
+    if _bundle_cache is None:
+        with _bundle_lock:
+            if _bundle_cache is None:
+                raw = build_kore_bundle_js().encode("utf-8")
+                _bundle_cache = (raw, hashlib.sha256(raw).hexdigest())
+    return _bundle_cache
 
 
 class _KoreHandler(BaseHTTPRequestHandler):
@@ -83,7 +97,7 @@ class _KoreHandler(BaseHTTPRequestHandler):
                 return True
         return False
 
-    def _cors_headers(self) -> None:
+    def _cors_headers(self, cache: str = "no-store") -> None:
         origin = (self.headers.get("Origin") or "").strip()
         low = origin.lower()
         if origin and (low == "null" or low.startswith(_ALLOWED_ORIGIN_SCHEMES)):
@@ -91,7 +105,7 @@ class _KoreHandler(BaseHTTPRequestHandler):
             self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-OpenNexus, X-Kore, X-Kore-Token")
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
 
     def _send_bytes(self, code: int, ctype: str, payload: bytes) -> None:
         self.send_response(code)
@@ -135,8 +149,21 @@ class _KoreHandler(BaseHTTPRequestHandler):
         if path == "/kore.js":
             if not self._authorized(qs):
                 return self._send_json(403, {"ok": False, "error": "Token ausente ou inválido."})
-            js = build_kore_bundle_js().encode("utf-8")
-            return self._send_bytes(200, "application/javascript; charset=utf-8", js)
+            js, digest = _bundle_with_etag()
+            etag = '"' + digest + '"'
+            if hmac.compare_digest((self.headers.get("If-None-Match") or "").strip(), etag):
+                self.send_response(304)
+                self._cors_headers("no-cache")
+                self.send_header("ETag", etag)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self._cors_headers("no-cache")
+            self.send_header("ETag", etag)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(js)))
+            self.end_headers()
+            self.wfile.write(js)
         if path == "/appearance":
             rev = (qs.get("rev") or [""])[0]
             return self._send_json(200, opennexus_themes.appearance(rev))
