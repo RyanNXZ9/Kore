@@ -16,7 +16,10 @@ atual. `build_kore.sh` e `build_kore.ps1` são atalhos para as implementações 
 | Verificar instalador Windows | `./scripts/verify/windows.ps1` |
 | Analisar trace | `python3 scripts/performance/trace_report.py Trace.json --out report.json` |
 
-`--skip-tests` omite os testes nos builds Linux. `--appimage` mantém a seleção
+Os builds Linux executam `tests/common` e `tests/linux`; `--skip-tests` omite
+essa etapa. No Windows, o Actions executa `tests/common` e `tests/windows` antes
+do build. Consulte [a organização dos testes](../tests/README.md).
+`--appimage` mantém a seleção
 explícita do modo padrão. O analisador ainda aceita o caminho antigo
 `scripts/perf_trace_report.py`, por meio de um pequeno atalho de compatibilidade.
 

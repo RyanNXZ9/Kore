@@ -23,7 +23,7 @@ def main() -> None:
     if args.backend_only:
         if not args.skip_tests:
             subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
-                            str(source / "tests")], cwd=source, check=True)
+                            str(source / "tests/common"), str(source / "tests/linux")], cwd=source, check=True)
         build_backend(source, output)
         print(f"Bundle gerado em {output / 'KoreSetup'} (mantenha o diretório completo)")
     else:

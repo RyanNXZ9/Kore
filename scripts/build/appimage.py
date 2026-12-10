@@ -98,7 +98,8 @@ def main() -> None:
     from kore_common import VERSION
 
     if not args.skip_tests:
-        run(sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(source / "tests"), cwd=source)
+        run(sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+            str(source / "tests/common"), str(source / "tests/linux"), cwd=source)
     # Fresh per-build workspace: never remove an existing caller-selected path.
     with tempfile.TemporaryDirectory(prefix="assembly-", dir=work) as temporary:
         assemble(source, args.output.resolve(), cache, inputs, Path(temporary), VERSION)

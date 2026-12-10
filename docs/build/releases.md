@@ -39,7 +39,9 @@ pelo publicador.
 
 1. O CI valida o JSON e mostra a versão e as notas no resumo da execução.
 2. Windows Server 2022 e Ubuntu 24.04, ambos x64, usam Python 3.12, instalam as
-   dependências, executam os testes e chamam os scripts de build existentes.
+   dependências e executam `tests/common` junto de `tests/windows` ou `tests/linux`,
+   respectivamente. Os testes da outra plataforma não são coletados nem importados.
+   Depois, chamam os scripts de build existentes. Veja [as suítes de testes](../../tests/README.md).
 3. Em cada checkout descartável, `metadata.py --prepare-build` sincroniza
    `src/kore_common.py` e `packaging/windows/version_info.txt` com a versão do JSON.
    Não há commit automático nem alteração de `latest.json`.

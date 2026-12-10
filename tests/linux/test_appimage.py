@@ -7,17 +7,13 @@ import shutil
 import subprocess
 import sys
 
-import pytest
 import psutil
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 import kore_common
 import kore_sandbox
-
-pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux packaging")
-
 
 def test_frozen_daemon_uses_persistent_wrapper(tmp_path, monkeypatch):
     wrapper = tmp_path / "persistent runtime" / "kore-daemon"

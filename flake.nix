@@ -285,6 +285,7 @@
               {
                 nativeBuildInputs = [
                   testPython
+                  pkgs.git
                   pkgs.bubblewrap
                   pkgs.util-linux
                 ];
@@ -295,7 +296,8 @@
                 cp -r ${./kore_shim} kore_shim
                 cp -r ${./scripts} scripts
                 cp -r ${./packaging} packaging
-                chmod -R u+w src tests kore_shim scripts packaging
+                cp -r ${./.agents} .agents
+                chmod -R u+w src tests kore_shim scripts packaging .agents
                 chmod +x packaging/appimage/AppRun
                 patchShebangs packaging/appimage/AppRun
                 export PYTHONPATH="$PWD/src:$PWD/scripts"
@@ -303,7 +305,7 @@
                 export HOME="$TMPDIR"
                 export XDG_CONFIG_HOME="$TMPDIR/.config"
                 export XDG_DATA_HOME="$TMPDIR/.local/share"
-                pytest -q tests
+                pytest -q tests/common tests/linux
                 touch $out
               '';
         }

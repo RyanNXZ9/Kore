@@ -186,7 +186,7 @@ Kore/
 ├── src/                       # Código Python e recursos usados em execução
 ├── kore_shim/                 # Integração Electron
 ├── Opencode/opencode-dev/      # Cliente Desktop (Electron + SolidJS + Bun)
-├── tests/                     # Testes existentes
+├── tests/                     # Suítes common/, linux/ e windows/
 ├── scripts/
 │   ├── build/                 # Build Linux, Windows e montagem AppImage
 │   ├── release/               # CHANGELOGS.json e preparação de releases
@@ -209,7 +209,8 @@ Kore/
 ```
 
 Consulte o [índice da documentação](docs/README.md) e o
-[guia dos scripts](scripts/README.md). Os caminhos citados em relatórios históricos
+[guia dos scripts](scripts/README.md). A [organização dos testes](tests/README.md)
+define quais suítes executar em cada sistema. Os caminhos citados em relatórios históricos
 descrevem a estrutura existente na data de cada relatório.
 
 ## Releases automáticas

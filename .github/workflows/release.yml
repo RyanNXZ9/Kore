@@ -83,10 +83,10 @@ jobs:
       - name: Preparar usque Windows com SHA-256 verificado
         if: runner.os == 'Windows'
         run: python scripts/release/prepare_usque.py
-      - name: Executar testes
+      - name: Executar testes comuns e de ${{ matrix.platform }}
         run: |
           python -m pytest -q -p no:cacheprovider --junitxml=build/release/tests.xml \
-            tests 2>&1 | tee build/release/tests.log
+            tests/common "tests/${{ matrix.platform }}" 2>&1 | tee build/release/tests.log
       - name: Compilar AppImage
         if: runner.os == 'Linux'
         env:

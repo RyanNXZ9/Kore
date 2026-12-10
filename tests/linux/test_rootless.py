@@ -1,7 +1,6 @@
-"""Rootless Linux tests: bwrap relay, killswitch flag, lane integration, loader, autostart."""
+"""Rootless Linux tests: bwrap relay, killswitch flag, lane integration and autostart."""
 from __future__ import annotations
 
-import os
 from pathlib import Path
 import socket
 import sys
@@ -9,19 +8,15 @@ import threading
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-import kore_asar
 import kore_common
 import kore_sandbox
 import ouc_firewall
 import zen_lane
-
-IS_LINUX = sys.platform.startswith("linux")
-IS_WINDOWS = os.name == "nt"
 
 
 def _echo_server() -> tuple[socket.socket, int, list[bytes]]:
@@ -48,8 +43,6 @@ def _echo_server() -> tuple[socket.socket, int, list[bytes]]:
 
 
 def test_proxy_bridge_unix_to_tcp_roundtrip(tmp_path: Path) -> None:
-    if IS_WINDOWS:
-        pytest.skip("AF_UNIX relay is Linux-only in this project")
     _server, port, received = _echo_server()
     bridge = kore_sandbox.ProxyBridge("127.0.0.1", port, socket_path=tmp_path / "bridge.sock")
     path = bridge.start()
@@ -105,8 +98,6 @@ def test_rootless_sandbox_blocks_direct_egress() -> None:
 
 
 def test_linux_killswitch_is_a_rootless_flag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    if not IS_LINUX:
-        pytest.skip("Linux-only")
     flag = tmp_path / "killswitch.flag"
     monkeypatch.setattr(ouc_firewall, "KILLSWITCH_FLAG", flag)
     monkeypatch.setattr(kore_sandbox, "sandbox_supported", lambda force=False: (True, "ok"))
@@ -129,8 +120,6 @@ def test_linux_killswitch_is_a_rootless_flag(tmp_path: Path, monkeypatch: pytest
 
 
 def test_linux_killswitch_reports_unavailable_sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    if not IS_LINUX:
-        pytest.skip("Linux-only")
     monkeypatch.setattr(ouc_firewall, "KILLSWITCH_FLAG", tmp_path / "killswitch.flag")
     monkeypatch.setattr(kore_sandbox, "sandbox_supported", lambda force=False: (False, "no userns"))
     ok, msg = ouc_firewall.install_killswitch()
@@ -139,9 +128,6 @@ def test_linux_killswitch_reports_unavailable_sandbox(tmp_path: Path, monkeypatc
 
 
 def test_zen_lane_uses_sandbox_instead_of_systemd_run(monkeypatch: pytest.MonkeyPatch) -> None:
-    if not IS_LINUX:
-        pytest.skip("Linux-only")
-
     class _FakeServer:
         def shutdown(self) -> None:
             pass
@@ -177,8 +163,6 @@ def test_zen_lane_uses_sandbox_instead_of_systemd_run(monkeypatch: pytest.Monkey
 
 
 def test_daemon_launch_prefers_stable_wrapper(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    if IS_WINDOWS:
-        pytest.skip("Linux daemon wrapper")
     exe = tmp_path / "kore-daemon"
     exe.write_text("#!/bin/sh\n", encoding="utf-8")
     exe.chmod(0o755)
@@ -187,24 +171,7 @@ def test_daemon_launch_prefers_stable_wrapper(tmp_path: Path, monkeypatch: pytes
     assert str(exe) in kore_common.daemon_launch_command()
 
 
-def test_loader_template_is_shared_and_substituted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    js = kore_asar.loader_js("http://127.0.0.1:41990", 'tok"en')
-    assert "__KORE_BASE__" not in js
-    assert "__KORE_TOKEN__" not in js
-    assert '"http://127.0.0.1:41990"' in js
-    assert 'tok\\"en' in js
-    assert (SRC / "kore_loader.js").is_file()
-    assert "loader.js" in (ROOT / "kore_shim" / "main.js").read_text(encoding="utf-8")
-
-    monkeypatch.setattr(kore_asar, "daemon_token", lambda create=True: "test-token")
-    tag = kore_asar._loader_tag()
-    assert 'id="kore-loader"' in tag
-    assert "test-token" in tag
-
-
 def test_linux_autostart_writes_xdg_entry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    if not IS_LINUX:
-        pytest.skip("Linux-only")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     ok, msg = kore_common.set_autostart(True, "/home/u/.nix-profile/bin/kore-daemon")
     assert ok, msg
@@ -240,8 +207,6 @@ def _prepare_lane(monkeypatch: pytest.MonkeyPatch, sandbox_ok: bool) -> None:
 
 
 def test_zen_lane_fails_closed_when_sandbox_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    if not IS_LINUX:
-        pytest.skip("Linux-only")
     _prepare_lane(monkeypatch, sandbox_ok=False)
     monkeypatch.setattr(
         zen_lane.subprocess,
@@ -252,8 +217,6 @@ def test_zen_lane_fails_closed_when_sandbox_missing(monkeypatch: pytest.MonkeyPa
 
 
 def test_zen_lane_fallback_runs_proxy_only_when_requested(monkeypatch: pytest.MonkeyPatch) -> None:
-    if not IS_LINUX:
-        pytest.skip("Linux-only")
     _prepare_lane(monkeypatch, sandbox_ok=False)
     monkeypatch.setenv("KORE_SANDBOX_FALLBACK", "1")
     calls: list[list[str]] = []
@@ -282,8 +245,6 @@ def test_build_bwrap_command_blocked_dns(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_proxy_bridge_socket_is_private(tmp_path: Path) -> None:
-    if IS_WINDOWS:
-        pytest.skip("AF_UNIX relay is Linux-only")
     bridge = kore_sandbox.ProxyBridge("127.0.0.1", 9, socket_path=tmp_path / "s.sock")
     path = bridge.start()
     try:
@@ -293,8 +254,6 @@ def test_proxy_bridge_socket_is_private(tmp_path: Path) -> None:
 
 
 def test_find_opencode_cli_honours_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    if IS_WINDOWS:
-        pytest.skip("executable bit/PATH semantics")
     import ouc_common
 
     exe = tmp_path / "opencode"
@@ -306,8 +265,7 @@ def test_find_opencode_cli_honours_override(tmp_path: Path, monkeypatch: pytest.
 
 
 def test_asar_shim_launcher_honours_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    if IS_WINDOWS:
-        pytest.skip("Linux shim")
+    import kore_asar
     shim = tmp_path / "opencode-desktop-kore"
     shim.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     shim.chmod(0o755)
@@ -318,8 +276,6 @@ def test_asar_shim_launcher_honours_override(tmp_path: Path, monkeypatch: pytest
 
 
 def test_desktop_env_sets_proxy_without_windows_flags() -> None:
-    if IS_WINDOWS:
-        pytest.skip("Linux desktop env")
     import kore_setup
 
     env = kore_setup._desktop_env()
@@ -328,8 +284,7 @@ def test_desktop_env_sets_proxy_without_windows_flags() -> None:
 
 
 def test_integration_mode_detects_flake_shim(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    if IS_WINDOWS:
-        pytest.skip("Windows always uses the asar patch")
+    import kore_asar
     for name in ("KORE_DESKTOP_ENTRY", "KORE_DESKTOP_RUNTIME", "KORE_DESKTOP_SHIM"):
         monkeypatch.delenv(name, raising=False)
     launcher = tmp_path / "opencode-desktop-kore"

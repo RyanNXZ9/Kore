@@ -94,7 +94,7 @@ Não houve `nix run`, restart de daemon/desktop nem encerramento de processos.
 
 O projeto `crynta/terax-ai` foi analisado como referência de engenharia de performance. Ele é Tauri/Rust/React/WASM/WebGPU, portanto nada de código é reaproveitável diretamente; o que foi extraído foi o **mecanismo**: regra de performance só existe se um teste falha quando ela é violada, e toda otimização precisa de medição comparável.
 
-### 6.1 Testes de orçamento — `tests/test_performance_budget.py`
+### 6.1 Testes de orçamento — `tests/common/test_performance_budget.py`
 
 Trava, no estilo dos `dist-budget.test.ts`, `eager-budget.test.ts` e `compositingBudget.test.ts` do terax:
 
@@ -128,7 +128,7 @@ python3 scripts/performance/trace_report.py Trace-depois.json --out candidato.js
 python3 scripts/performance/trace_report.py --compare base.json candidato.json
 ```
 
-A comparação imprime a direção do delta por métrica. O analisador não roda o app, não faz rede e não prova ganho sozinho: como no guia do Electron, é preciso repetir e comparar medianas. Os testes com trace sintético estão em `tests/test_perf_trace_report.py`.
+A comparação imprime a direção do delta por métrica. O analisador não roda o app, não faz rede e não prova ganho sozinho: como no guia do Electron, é preciso repetir e comparar medianas. Os testes com trace sintético estão em `tests/common/test_perf_trace_report.py`.
 
 ### 6.4 O que deliberadamente NÃO foi feito
 

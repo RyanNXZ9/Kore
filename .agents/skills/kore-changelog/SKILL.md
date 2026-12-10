@@ -124,7 +124,7 @@ linha e aspas. Mantenha somente `version` e `markdown`. O caminho de autoria é
 
 1. Execute `python scripts/release/metadata.py` e leia `build/release/notes.md`.
    Confira o JSON gravado contra o inventário; cada mudança precisa estar coberta.
-2. Execute `python -m pytest -q tests/test_release_automation.py` se alterou a
+2. Execute `python -m pytest -q tests/common/test_release_automation.py` se alterou a
    estrutura ou os scripts de release. Revise o diff e `git diff --check`.
 3. Entregue o caminho do JSON, versão, branch/base, escopo efetivamente lido,
    inclusão ou exclusão de mudanças locais e validações realizadas ou pendentes.

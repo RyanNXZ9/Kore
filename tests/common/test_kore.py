@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import base64
-import ctypes
 from http.server import ThreadingHTTPServer
 import io
 import json
@@ -18,7 +17,7 @@ import zipfile
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
@@ -270,14 +269,7 @@ def test_plugin_permissions_validation(tmp_path: Path, monkeypatch: pytest.Monke
     assert res["plugin"]["permissions"] == ["ui.inject"]
 
 
-def test_win_job_layout_and_invalid_pid() -> None:
-    if os.name == "nt" and ctypes.sizeof(ctypes.c_void_p) == 8:
-        assert ctypes.sizeof(win_job._JOBOBJECT_BASIC_LIMIT_INFORMATION) == 64
-        assert ctypes.sizeof(win_job._IO_COUNTERS) == 48
-        assert ctypes.sizeof(win_job._JOBOBJECT_EXTENDED_LIMIT_INFORMATION) == 144
-    else:
-        # Non-Windows uses the PDEATHSIG/registry backend; the Win32 structs are unused.
-        assert win_job.preexec_fn() is not None if os.name != "nt" else win_job.preexec_fn() is None
+def test_win_job_rejects_invalid_pid() -> None:
     assert win_job.assign(-1) is False
     assert win_job.assign(0) is False
     assert win_job.assign(99999999) is False
@@ -412,21 +404,6 @@ def test_save_wallpaper_data_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert opennexus_themes.save_wallpaper_data_url("data:image/png;base64,!!!")["ok"] is False
     monkeypatch.setattr(opennexus_themes, "MAX_WALLPAPER_BYTES", 10)
     assert opennexus_themes.save_wallpaper_data_url(data_url)["ok"] is False
-
-
-def test_catalog_ready_in_shim_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _theme_sandbox(tmp_path, monkeypatch)
-    shim = tmp_path / "opencode-desktop-kore"
-    shim.write_text("#!/bin/sh\n", encoding="utf-8")
-    shim.chmod(0o755)
-    monkeypatch.setenv("KORE_DESKTOP_ENTRY", str(shim))
-    assert kore_asar.integration_mode() == "shim"
-    catalog = opennexus_themes.catalog_state()
-    assert catalog["ready"] is True
-    assert "até 2 segundos" in catalog["message"]
-    monkeypatch.delenv("KORE_DESKTOP_ENTRY", raising=False)
-    monkeypatch.setattr(kore_asar, "_shim_launcher", lambda: None)
-    assert opennexus_themes.catalog_state()["ready"] is False
 
 
 def test_appearance_has_scheme_and_canvas_hooks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

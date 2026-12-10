@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 import model_fallback
 import ouc_common
@@ -16,8 +16,6 @@ import ouc_common
 
 @pytest.fixture
 def discovery_cli(tmp_path, monkeypatch):
-    if os.name == "nt":
-        pytest.skip("Executable script fixture requires a Unix shebang")
     cli = tmp_path / "models-cli"
     cli.write_text(f"#!{sys.executable}\n" + '''
 import os, sqlite3, time
