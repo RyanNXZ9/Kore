@@ -1,8 +1,8 @@
 # UTF-8
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 0, 14, 0),
-    prodvers=(1, 0, 14, 0),
+    filevers=(1, 0, 15, 0),
+    prodvers=(1, 0, 15, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -17,11 +17,11 @@ VSVersionInfo(
         [
           StringStruct(u'CompanyName', u'Kore'),
           StringStruct(u'FileDescription', u'Kore Setup & OpenCode Integration'),
-          StringStruct(u'FileVersion', u'1.0.14.0'),
+          StringStruct(u'FileVersion', u'1.0.15.0'),
           StringStruct(u'InternalName', u'KoreSetup'),
           StringStruct(u'OriginalFilename', u'KoreSetup.exe'),
           StringStruct(u'ProductName', u'Kore'),
-          StringStruct(u'ProductVersion', u'1.0.14.0'),
+          StringStruct(u'ProductVersion', u'1.0.15.0'),
         ]
       )
     ]),

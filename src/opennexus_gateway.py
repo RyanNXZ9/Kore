@@ -25,8 +25,10 @@ from pathlib import Path
 from typing import Any
 
 from ouc_common import DEST_DIR, LANE_DIR, OPENCODE_DATA_DIR, append_log, ensure_dirs
+import kore_common
 import opennexus_context
 import opennexus_impersonate
+import opennexus_memory
 import opennexus_personas
 
 GATEWAY_LOG = DEST_DIR / "logs" / "gateway.log"
@@ -246,6 +248,9 @@ def _active_proxy_url() -> str | None:
             if isinstance(tgt, tuple) and len(tgt) == 2:
                 return f"socks5h://{tgt[0]}:{tgt[1]}"
         elif mode == "warp":
+            import warp_embedded
+            if warp_embedded.ready_for_egress():
+                return f"http://127.0.0.1:{kore_common.EMBEDDED_RELAY_PORT}"
             from ouc_common import current_warp_scope
             if current_warp_scope() == "isolated":
                 with socket.create_connection(("127.0.0.1", 40000), timeout=0.25):
@@ -273,14 +278,21 @@ def _rotate_egress() -> dict[str, Any]:
         elif mode == "custom":
             rotated, detail = rotate_custom_proxy()
         elif mode == "warp":
-            from ouc_common import find_warp_cli, keeper_pause_ctx, hop_once
-            warp_bin = find_warp_cli()
-            if not warp_bin:
-                detail = "warp (warp-cli not installed)"
+            import warp_embedded
+            if warp_embedded.ready_for_egress():
+                res_emb = warp_embedded.rotate()
+                rotated = bool(res_emb.get("ok"))
+                detail = f"warp-embedded: {res_emb.get('msg') or ('rotated' if rotated else 'failed')}"
             else:
-                with keeper_pause_ctx("opennexus-gateway", seconds=300):
-                    res = hop_once(warp_bin)
-                rotated = bool(res)
+                from ouc_common import find_warp_cli, keeper_pause_ctx, hop_once
+                warp_bin = find_warp_cli()
+                if not warp_bin:
+                    detail = "warp-cli (not installed)"
+                else:
+                    with keeper_pause_ctx("opennexus-gateway", seconds=300):
+                        res = hop_once(warp_bin)
+                    rotated = bool(res)
+                    detail = "warp-cli: rotated" if rotated else "warp-cli: failed"
         elif mode == "vpn":
             # VPN mode does not rotate automatically; continue safely.
             rotated = False
@@ -413,17 +425,40 @@ def _build_attempt_plan(
     return plan
 
 
-def _prepare_payload(raw_payload: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]:
+def _memory_header_value(meta: dict[str, Any]) -> str:
+    raw_proj = str(meta.get("project") or "global")
+    safe_proj = "".join(ch if 32 <= ord(ch) <= 126 and ch not in ";\r\n" else "_" for ch in raw_proj).strip() or "global"
+    captured = int(meta.get("captured") or 0)
+    injected = int(meta.get("injected") or 0)
+    return f"project={safe_proj[:64]}; captured={captured}; injected={injected}"
+
+
+def _prepare_payload(raw_payload: dict[str, Any], settings: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     caps: dict[str, Any] = {}
     if isinstance(settings.get("gateway_context_caps"), dict):
         caps.update(settings["gateway_context_caps"])
     if settings.get("gateway_max_tokens"):
         caps["max_tokens"] = settings["gateway_max_tokens"]
     out = opennexus_context.sanitize(raw_payload, caps)
+    mem_enabled = bool(settings.get("memory_enabled", True))
+    out, meta = opennexus_memory.consume(out, settings) if mem_enabled else (out, {})
+    key, name = opennexus_memory.project_from_payload(out)
+    meta.setdefault("key", key)
+    meta.setdefault("project", name)
+    meta.setdefault("captured", 0)
+    meta.setdefault("injected", 0)
+    if mem_enabled and opennexus_memory.entries(key):
+        out, injected = opennexus_memory.apply_with_meta(out, key)
+        meta.update({"project": name, "key": key, "injected": injected})
+    if os.environ.get("KORE_MEMORY_DEBUG") == "1":
+        for msg in (out.get("messages") or []):
+            if isinstance(msg, dict) and str(msg.get("role") or "").lower() in ("system", "developer"):
+                opennexus_memory._write_debug_sample(opennexus_memory._extract_text(msg.get("content"), limit=4096))
+                break
     persona_id = settings.get("gateway_persona")
     if persona_id:
         out = opennexus_personas.apply(out, str(persona_id))
-    return out
+    return out, meta
 
 
 class _GatewayHandler(BaseHTTPRequestHandler):
@@ -506,7 +541,7 @@ class _GatewayHandler(BaseHTTPRequestHandler):
             if want_stream:
                 _STATS["stream_requests"] += 1
 
-        prepared = _prepare_payload(req_obj, settings)
+        prepared, mem_meta = _prepare_payload(req_obj, settings)
         plan = _build_attempt_plan(prepared, settings)
 
         last_status = 502
@@ -597,6 +632,7 @@ class _GatewayHandler(BaseHTTPRequestHandler):
                     self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                     self.send_header("Cache-Control", "no-cache, no-transform")
                     self.send_header("Connection", "close")
+                    self.send_header("X-Kore-Memory", _memory_header_value(mem_meta))
                     self.end_headers()
                     try:
                         if is_sse and stream_iter is not None:
@@ -616,11 +652,21 @@ class _GatewayHandler(BaseHTTPRequestHandler):
                     return
 
                 data = resp.read_all()
+                if settings.get("memory_enabled", True) and settings.get("memory_autolearn"):
+                    extra_cap = opennexus_memory.capture_autolearn(
+                        data,
+                        str(mem_meta.get("key") or "global"),
+                        str(mem_meta.get("project") or "global"),
+                        str(mem_meta.get("path") or ""),
+                    )
+                    if extra_cap:
+                        mem_meta["captured"] = int(mem_meta.get("captured") or 0) + extra_cap
                 self.send_response(code)
                 self._cors_headers()
                 self.send_header("Content-Type", ctype or "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Kore-Memory", _memory_header_value(mem_meta))
                 self.end_headers()
                 self.wfile.write(data)
                 return

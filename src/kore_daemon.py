@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import threading
 import urllib.parse
 import webbrowser
 from typing import Any
@@ -32,10 +33,12 @@ import kore_plugins
 from kore_ui_js import build_kore_bundle_js
 import opennexus_gateway
 import opennexus_impersonate
+import opennexus_memory
 import opennexus_spotify
 import opennexus_themes
 import opennexus_usage
 import ouc_migrate
+import warp_embedded
 import win_job
 
 _DAEMON_MUTEX_NAME = "Local\\Kore-Daemon"
@@ -164,7 +167,15 @@ class _KoreHandler(BaseHTTPRequestHandler):
                 "gateway": gw,
                 "settings": load_settings(),
                 "asar": kore_asar.status(),
+                "warp_embedded": warp_embedded.status(),
             })
+        if path == "/api/warp-embedded":
+            if not self._authorized(qs):
+                return self._send_json(403, {"ok": False, "error": "Token ausente ou inválido."})
+            return self._send_json(200, warp_embedded.status())
+        if path == "/api/memory":
+            req_key = ((qs.get("key") or [""])[0] or "").strip() or None
+            return self._send_json(200, opennexus_memory.listing(active_key=req_key))
         if path == "/api/gateway":
             gw = opennexus_gateway.status()
             gw["impersonate_available"] = bool(opennexus_impersonate.is_available())
@@ -212,6 +223,42 @@ class _KoreHandler(BaseHTTPRequestHandler):
         if path == "/api/heal-warp":
             res = _NET.heal_warp()
             return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/warp-embedded":
+            act = str(body.get("action") or "status").strip().lower()
+            if act == "start":
+                res = warp_embedded.start()
+                return self._send_json(200 if res.get("ok") else 400, {**res, "status": warp_embedded.status()})
+            if act == "stop":
+                res = warp_embedded.stop()
+                return self._send_json(200 if res.get("ok") else 400, {**res, "status": warp_embedded.status()})
+            if act == "rotate":
+                res = warp_embedded.rotate()
+                return self._send_json(200 if res.get("ok") else 400, {**res, "status": warp_embedded.status()})
+            if act == "status":
+                return self._send_json(200, {"ok": True, **warp_embedded.status()})
+            return self._send_json(400, {"ok": False, "error": f"Ação desconhecida: {act}"})
+        if path == "/api/memory":
+            act = str(body.get("action") or "").strip().lower()
+            key = str(body.get("key") or "global").strip() or "global"
+            if act == "add":
+                name = str(body.get("name") or key).strip() or key
+                mpath = str(body.get("path") or "").strip()
+                res = opennexus_memory.add(key, name, mpath, str(body.get("text") or ""), source="ui")
+                return self._send_json(200 if res.get("ok") else 400, res)
+            if act == "delete":
+                try:
+                    idx = int(body.get("index"))
+                except (TypeError, ValueError):
+                    return self._send_json(400, {"ok": False, "error": "Índice inválido."})
+                res = opennexus_memory.delete(key, idx)
+                return self._send_json(200 if res.get("ok") else 400, res)
+            if act == "clear_project":
+                res = opennexus_memory.clear(key)
+                return self._send_json(200 if res.get("ok") else 400, res)
+            if act == "clear_all":
+                res = opennexus_memory.clear(None)
+                return self._send_json(200 if res.get("ok") else 400, res)
+            return self._send_json(400, {"ok": False, "error": f"Ação de memória desconhecida: {act}"})
         if path == "/api/network":
             st = _NET.update_options(body)
             return self._send_json(200, {"ok": True, "network": st})
@@ -370,6 +417,10 @@ def run_daemon() -> int:
         except KeyboardInterrupt:
             pass
     finally:
+        try:
+            warp_embedded.stop()
+        except Exception:
+            pass
         try:
             _NET.stop()
         except Exception:

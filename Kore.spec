@@ -6,6 +6,10 @@ ROOT = Path(SPECPATH).resolve()
 SRC = ROOT / 'src'
 
 datas = []
+for asset_name in ('usque.exe', 'usque.sha256'):
+    asset_path = ROOT / 'assets' / asset_name
+    if asset_path.is_file():
+        datas.append((str(asset_path), 'assets'))
 binaries = []
 hiddenimports = [p.stem for p in sorted(SRC.glob('*.py'))]
 

@@ -862,6 +862,14 @@ def _open_upstream(
         sock.settimeout(None)
         return sock
 
+    try:
+        import warp_embedded
+        if warp_embedded.ready_for_egress():
+            return warp_embedded.open_tunnel(clean_host, port)
+    except Exception as exc:
+        _record_event("repair", f"embedded warp tunnel: {exc}", host=clean_host)
+        raise
+
     from proxy_chain import is_relay_mode, open_multi_egress_upstream
     if is_relay_mode():
         return open_multi_egress_upstream(host, port, None)

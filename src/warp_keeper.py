@@ -321,6 +321,28 @@ def _wireguard_loop() -> None:
         time.sleep(5)
 
 
+def _embedded_watch() -> None:
+    """Keep the embedded WARP backend alive when resolved backend enables it (15 s tick)."""
+    import kore_common
+    import warp_embedded
+
+    last_err = ""
+    while True:
+        try:
+            if _egress_mode() in ("warp", "clean") and warp_embedded.enabled() and not is_keeper_paused():
+                res = warp_embedded.ensure()
+                if not res.get("ok"):
+                    msg = str(res.get("msg") or "embedded ensure failed")
+                    if msg != last_err:
+                        kore_common.append_log(f"warp_embedded: {msg}", path=KEEPER_LOG_FILE, level="warn")
+                        last_err = msg
+                else:
+                    last_err = ""
+        except Exception as exc:
+            kore_common.append_log(f"warp_embedded watch error: {exc}", path=KEEPER_LOG_FILE, level="warn")
+        time.sleep(15.0)
+
+
 def main() -> int:
     ensure_dirs()
     mutex = acquire_mutex(MUTEX_KEEPER)
@@ -339,6 +361,7 @@ def main() -> int:
     threading.Thread(target=_desktop_brand_loop, daemon=True).start()
     threading.Thread(target=_extras_helper, daemon=True).start()
     threading.Thread(target=_wireguard_loop, daemon=True).start()
+    threading.Thread(target=_embedded_watch, daemon=True).start()
     if warp_bin:
         threading.Thread(target=_warp_path_watch, args=(warp_bin,), daemon=True).start()
     for _ in range(40):
@@ -374,6 +397,13 @@ def main() -> int:
                     ):
                         if not is_killswitch_installed():
                             install_killswitch()
+                try:
+                    import warp_embedded
+                    if warp_embedded.enabled() and not is_keeper_paused():
+                        warp_embedded.ensure()
+                except Exception as exc:
+                    import kore_common
+                    kore_common.append_log(f"warp_embedded tick error: {exc}", path=KEEPER_LOG_FILE, level="warn")
             elif mode == "tor":
                 # Ensure Tor daemon is healthy if managed
                 try:
