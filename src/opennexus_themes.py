@@ -270,8 +270,16 @@ def _mix(h1: str, h2: str, t: float) -> str:
 
 def _on_color(h: str) -> str:
     r, g, b = _hex_rgb(h)
-    lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
-    return '#090d14' if lum > 0.56 else '#ffffff'
+
+    def channel(value: int) -> float:
+        c = value / 255.0
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+    lum = 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    # Pick whichever of near-black/white has the larger WCAG contrast ratio.
+    dark = (lum + 0.05) / 0.05
+    light = 1.05 / (lum + 0.05)
+    return '#090d14' if dark >= light else '#ffffff'
 
 
 def _clean_custom(raw) -> dict:
@@ -336,7 +344,7 @@ THEMES = [
     _theme('opennexus', 'OpenNexus · Obsidian Sky', 'Preto profundo, bordas translúcidas e destaque azul-claro.', 'dark',
            '#05070b #030407 #0a0f18 #111927 #182336 #1e2d45 #38bdf8 #f1f5f9 #94a3b8 #64748b #38bdf8 #7dd3fc #030712 #34d399 #f87171 #fbbf24 #38bdf8'),
     _theme('opennexus-light', 'OpenNexus · Daylight', 'Superfície clara arquitetônica com detalhes pretos e azul-claro.', 'light',
-           '#f4f7fb #eaf0f7 #ffffff #f1f5f9 #e2e8f0 #cbd5e1 #0284c7 #090d16 #475569 #64748b #0ea5e9 #090d16 #ffffff #059669 #dc2626 #d97706 #0284c7'),
+           '#f4f7fb #eaf0f7 #ffffff #f1f5f9 #e2e8f0 #cbd5e1 #0284c7 #090d16 #475569 #64748b #0ea5e9 #090d16 #090d14 #059669 #dc2626 #d97706 #0284c7'),
     _theme('aurora', 'Aurora', 'Verde boreal, menta e a tranquilidade da meia-noite.', 'dark',
            '#0b1718 #071011 #122325 #193033 #224044 #29464a #3d666a #e0f4ef #a1bfba #789b96 #84e5c0 #8fcfdf #08231b #9ce3ad #f59da6 #e4ce94 #9fccef'),
     _theme('nebula', 'Nebula', 'Índigo profundo com luzes violeta e azul glacial.', 'dark',
@@ -442,10 +450,10 @@ def _wallpaper_css(wp_cfg: dict | None, panel_hex: str = '#0f1218', card_hex: st
                    chrome_hex: str = '#0b0e14', border_hex: str = '#2a3242', light: bool = False) -> str:
     if not wp_cfg or not wp_cfg.get('enabled') or not wp_cfg.get('file'):
         return ''
-    panel_glass = _rgba(panel_hex, 0.44 if light else 0.40)
-    chrome_glass = _rgba(chrome_hex, 0.58 if light else 0.54)
-    card_glass = _rgba(card_hex, 0.80 if light else 0.76)
-    dialog_glass = _rgba(panel_hex, 0.90 if light else 0.88)
+    panel_glass = _rgba(panel_hex, 0.92 if light else 0.90)
+    chrome_glass = _rgba(chrome_hex, 0.94 if light else 0.92)
+    card_glass = _rgba(card_hex, 0.96 if light else 0.94)
+    dialog_glass = _rgba(panel_hex, 0.97 if light else 0.96)
     vars_map = {
         '--background-base': 'transparent',
         '--background-stronger': 'transparent',
@@ -532,10 +540,12 @@ def stylesheet(key: str, custom_cfg: dict | None = None, wp_cfg: dict | None = N
     if key.startswith('ascii:'):
         a = t['ascii']
         light = bool(a['light'])
-        panel_glass = _rgba(a['panel'], 0.44 if light else 0.40)
-        chrome_glass = _rgba(a['chrome'], 0.58 if light else 0.54)
-        card_glass = _rgba(a['card'], 0.78 if light else 0.74)
-        inset_glass = _rgba(p['deep'], 0.56 if light else 0.52)
+        # High alpha: native menus/popups read these tokens and must stay legible
+        # over the animated canvas; the wallpaper itself remains visible in the gaps.
+        panel_glass = _rgba(a['panel'], 0.92 if light else 0.90)
+        chrome_glass = _rgba(a['chrome'], 0.94 if light else 0.92)
+        card_glass = _rgba(a['card'], 0.96 if light else 0.94)
+        inset_glass = _rgba(p['deep'], 0.88 if light else 0.86)
         assign('background-base background-stronger v2-background-bg-base', 'transparent')
         assign('background-strong v2-background-bg-deep', chrome_glass)
         assign('surface-inset-base surface-inset-strong', inset_glass)
@@ -545,14 +555,22 @@ def stylesheet(key: str, custom_cfg: dict | None = None, wp_cfg: dict | None = N
     for name, value in list(variables.items()):
         variables['--color-' + name[2:]] = value
     body = ';'.join(f'{name}:{value}!important' for name, value in variables.items())
-    css = f'html[data-tc-theme="{key}"]{{color-scheme:{t["scheme"]};{body}}}'
+    # Glass aliases above are intentionally translucent; overlays that carry text
+    # need an opaque base so their contrast does not depend on the ASCII canvas.
+    opaque = (
+        f'--kore-panel:{p["panel"]};--kore-raised:{p["raised"]};'
+        f'--kore-deep:{p["deep"]};--kore-text:{p["text"]};--kore-muted:{p["muted"]};'
+        f'--kore-accent:{p["accent"]};--kore-on-accent:{p["on_accent"]}'
+    )
+    css = f'html[data-tc-theme="{key}"]{{color-scheme:{t["scheme"]};{body};{opaque}}}'
     css += f'html[data-tc-theme="{key}"] body{{background:{p["bg"]};color:{p["text"]}}}'
     css += '.tc-theme-mascot{display:none}'
     if key in ('gengar', 'mewtwo', 'haunter'):
+        accent = p['accent']
         effects = '''
-html[data-tc-theme=gengar] .tc-theme-mascot{display:block;position:fixed;right:26px;bottom:52px;width:180px;height:166px;pointer-events:none;z-index:1;opacity:.26;filter:drop-shadow(0 0 28px #9c60ec55)}
+html[data-tc-theme="__KEY__"] .tc-theme-mascot{display:block;position:fixed;right:26px;bottom:52px;width:180px;height:166px;pointer-events:none;z-index:1;opacity:.26;filter:drop-shadow(0 0 28px __ACCENT__55)}
 .tc-theme-mascot svg{width:100%;height:100%;overflow:visible}
-.tc-theme-mascot::before{content:'';position:absolute;inset:25% -35% -5%;z-index:-1;background:radial-gradient(ellipse,#a76bea60,transparent 68%);filter:blur(18px);animation:tcGhostMist 9s ease-in-out infinite alternate}
+.tc-theme-mascot::before{content:'';position:absolute;inset:25% -35% -5%;z-index:-1;background:radial-gradient(ellipse,__ACCENT__60,transparent 68%);filter:blur(18px);animation:tcGhostMist 9s ease-in-out infinite alternate}
 .tc-ghost-body{animation:tcGhostFloat 5s ease-in-out infinite;transform-origin:120px 115px}
 .tc-ghost-shadow{animation:tcGhostShadow 5s ease-in-out infinite;transform-origin:120px 197px}
 .tc-ghost-eyes{animation:tcGhostEyes 7s ease-in-out infinite}
@@ -560,25 +578,29 @@ html[data-tc-theme=gengar] .tc-theme-mascot{display:block;position:fixed;right:2
 .tc-psy-aura{animation:tcPsyAura 6s ease-in-out infinite;transform-origin:126px 123px}
 .tc-psy-orbits{animation:tcPsyAura 8s ease-in-out infinite;transform-origin:124px 121px}
 .tc-psy-sparks{animation:tcGhostEyes 4s ease-in-out infinite}
-html[data-tc-theme=mewtwo] .tc-theme-mascot{width:245px;height:245px;opacity:.5;right:20px;bottom:40px}
-html[data-tc-theme=mewtwo] .tc-ghost-body{transform-origin:250px 250px}
-html[data-tc-theme=mewtwo] .tc-psy-aura,html[data-tc-theme=mewtwo] .tc-psy-orbits{transform-origin:250px 250px}
 .tc-haunt-left{animation:tcHauntLeft 4s ease-in-out infinite;transform-origin:40px 130px}
 .tc-haunt-right{animation:tcHauntRight 4.5s ease-in-out infinite;transform-origin:222px 126px}
-html[data-tc-theme=gengar] [data-component=composer]{box-shadow:0 0 32px #9a5ee91a;animation:tcGhostGlow 7s ease-in-out infinite}
+__EXTRA__
+html[data-tc-theme="__KEY__"] [data-component=composer]{box-shadow:0 0 32px __ACCENT__1a;animation:tcGhostGlow 7s ease-in-out infinite}
 @keyframes tcGhostFloat{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-12px) rotate(2deg)}}
 @keyframes tcGhostShadow{0%,100%{transform:scaleX(1);opacity:.7}50%{transform:scaleX(.78);opacity:.35}}
 @keyframes tcGhostEyes{0%,86%,94%,100%{opacity:1}90%{opacity:.35}}
-@keyframes tcGhostGlow{0%,100%{box-shadow:0 0 25px #9a5ee912}50%{box-shadow:0 0 42px #9a5ee92d}}
+@keyframes tcGhostGlow{0%,100%{box-shadow:0 0 25px __ACCENT__12}50%{box-shadow:0 0 42px __ACCENT__2d}}
 @keyframes tcGhostMist{from{transform:translateX(-10px) scale(.9);opacity:.45}to{transform:translateX(12px) scale(1.2);opacity:1}}
 @keyframes tcPsyTail{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(4deg)}}
 @keyframes tcPsyAura{0%,100%{transform:scale(.92);opacity:.45}50%{transform:scale(1.05);opacity:1}}
 @keyframes tcHauntLeft{0%,100%{transform:translate(0,0) rotate(-5deg)}50%{transform:translate(-6px,-12px) rotate(6deg)}}
 @keyframes tcHauntRight{0%,100%{transform:translate(0,-7px) rotate(4deg)}50%{transform:translate(6px,7px) rotate(-6deg)}}
-@media(prefers-reduced-motion:reduce){.tc-theme-mascot *,.tc-theme-mascot,.tc-theme-mascot::before,html[data-tc-theme=gengar] [data-component=composer]{animation:none!important}}
-@media(max-width:750px){html[data-tc-theme=gengar] .tc-theme-mascot{width:110px;height:105px;right:12px;bottom:24px;opacity:.16}}
+@media(prefers-reduced-motion:reduce){.tc-theme-mascot *,.tc-theme-mascot,.tc-theme-mascot::before,html[data-tc-theme="__KEY__"] [data-component=composer]{animation:none!important}}
+@media(max-width:750px){html[data-tc-theme="__KEY__"] .tc-theme-mascot{width:110px;height:105px;right:12px;bottom:24px;opacity:.16}}
 '''
-        css += effects.replace('data-tc-theme=gengar', 'data-tc-theme=' + key)
+        extras = ''
+        if key == 'mewtwo':
+            extras = f'''html[data-tc-theme="{key}"] .tc-theme-mascot{{width:245px;height:245px;opacity:.5;right:20px;bottom:40px}}
+html[data-tc-theme="{key}"] .tc-ghost-body{{transform-origin:250px 250px}}
+html[data-tc-theme="{key}"] .tc-psy-aura,html[data-tc-theme="{key}"] .tc-psy-orbits{{transform-origin:250px 250px}}
+'''
+        css += effects.replace('__KEY__', key).replace('__ACCENT__', accent).replace('__EXTRA__', extras)
     if key == 'custom':
         st = t.get('style') or DEFAULT_CUSTOM
         font_val = FONT_CSS.get(st.get('font', 'default'), '')
@@ -906,6 +928,7 @@ THEME_JS = r'''
   const bgCtx = bgCanvas.getContext('2d');
   let asciiCfg = null, raf = 0, lastTick = 0, elapsed = 0, winBlurred = false;
   let wpRevLoaded = '', wpBlobUrl = '';
+  const modalOpen = () => { const b = document.getElementById('koreBackdrop'); return !!b && !b.hidden; };
 
   function releaseWallpaperBlob() {
     if (wpBlobUrl) { try { URL.revokeObjectURL(wpBlobUrl); } catch (e) {} wpBlobUrl = ''; }
@@ -962,10 +985,10 @@ THEME_JS = r'''
   function step(now) {
     raf = 0;
     if (disposed || !asciiCfg || typeof window.drawAsciiScene !== 'function') return;
-    if (document.hidden || winBlurred) return;
+    if (document.hidden || winBlurred || modalOpen()) return;
     if (!lastTick) lastTick = now;
     const dt = now - lastTick;
-    if (dt >= 42 || elapsed === 0) {
+    if (dt >= 50 || elapsed === 0) {
       lastTick = now;
       if (!asciiCfg.paused) elapsed += Math.min(dt, 120) / 1000;
       const [w, h] = resizeBg();
@@ -1000,13 +1023,18 @@ THEME_JS = r'''
     if (!document.hidden && !winBlurred) raf = requestAnimationFrame(step);
   }
 
-  const onVis = () => { if (!document.hidden && !winBlurred && asciiCfg && !asciiCfg.paused) startLoop(); };
+  const onVis = () => { if (!document.hidden && !winBlurred && !modalOpen() && asciiCfg && !asciiCfg.paused) startLoop(); };
   const onBlur = () => { winBlurred = true; if (raf) { cancelAnimationFrame(raf); raf = 0; } };
   const onWinFocus = () => { winBlurred = false; poll(); if (asciiCfg && !asciiCfg.paused) startLoop(); };
   const onResize = () => { if (asciiCfg && !document.hidden && !winBlurred) startLoop(); };
+  const onModal = () => {
+    if (modalOpen()) { if (raf) { cancelAnimationFrame(raf); raf = 0; } return; }
+    if (!document.hidden && !winBlurred && asciiCfg && !asciiCfg.paused) startLoop();
+  };
   document.addEventListener('visibilitychange', onVis);
   window.addEventListener('blur', onBlur);
   window.addEventListener('resize', onResize);
+  window.addEventListener('kore-modal-toggle', onModal);
 
   function paint(data) {
     if (!data || data.ok !== true || typeof data.id !== 'string' || typeof data.css !== 'string') return;
@@ -1055,6 +1083,7 @@ THEME_JS = r'''
     window.removeEventListener('blur', onBlur);
     window.removeEventListener('resize', onResize);
     window.removeEventListener('focus', onWinFocus);
+    window.removeEventListener('kore-modal-toggle', onModal);
     wpBox.remove(); bgCanvas.remove(); style.remove(); mascot.remove();
     document.documentElement.removeAttribute('data-tc-theme');
     document.documentElement.removeAttribute('data-color-scheme');

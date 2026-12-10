@@ -1,5 +1,37 @@
 # Changelog
 
+## Não publicado — paridade visual de temas
+
+### Corrigido
+
+- **Mascotes, neon e estatísticas agora acompanham o tema**: a camada Prism deixou de usar azul/roxo e fundos escuros fixos; rim do composer, glow, pílula de tokens, drawer de uso, heatmap e barras por modelo passaram a derivar das variáveis semânticas do tema ativo.
+- **Paleta dos mascotes**: as oito paletas seguem a identidade de cada personagem, mas passam a ser misturadas com o accent do tema; spark e glow também são temáticos.
+- **Modal Kore em temas claros**: inputs, segmented controls, switches, cartões, logbox e toast passaram a usar superfícies derivadas do tema; texto sobre accent usa `on_accent`. Variáveis `--kr-warn`/`--kr-ok` definidas e cores de status semânticas adotadas.
+- **Fontes**: famílias literais removidas do Prism e do modal; shorthands `font: ... inherit` (inválidos em CSS) substituídos, e código/monospace passaram a usar `--v2-font-family-code`.
+- **Player de música**: paleta temática aplicada mesmo no tema `default` (sem `data-tc-theme`).
+- **Mascotes de tema (Gengar/Mewtwo/Haunter)**: glow e névoa derivados do accent, sem seletores duplicados.
+- **Transparência**: cenas ASCII e wallpapers passaram a usar superfícies com alpha ≥ 0,90 nos tokens `--v2-background-bg-layer-01/02`, `--background-strong` e afins. Menus e popups nativos deixaram de ficar transparentes sobre o canvas animado; o wallpaper continua visível nas áreas fora dos painéis.
+- **Contraste sobre accent**: `on_accent` dos temas embutidos agora é escolhido por razão de contraste WCAG (corrigido `opennexus-light`); temas ASCII/customizados usam a mesma regra.
+- **Erro "Failed to fetch" ao trocar tema/pets**: `kore_daemon.py` chamava `opennexus_themes.set_prism()`, que não existe — o handler lançava `AttributeError` e fechava a conexão sem resposta. Agora chama `save_prism()`. `api()` também envia o token como `?t=` e inclui o status HTTP na mensagem de erro.
+- **Mascotes mais responsivos ao tema**: a mistura com o accent foi elevada para 50–72%, mantendo a identidade de cada personagem mas tornando a mudança visível.
+
+### UI do modal Kore
+
+- **Menos travamento ao abrir**: renderizações assíncronas são agrupadas em um `requestAnimationFrame` (`scheduleRender`), em vez de recriar o corpo do modal até cinco vezes seguidas.
+- **Scroll e foco preservados** a cada atualização (inclusive no polling de 5 s), com posição por aba.
+- **Observers desacoplados do modal**: nem o Kore nem o Prism mais varrem/releem layout por causa das próprias re-renderizações do diálogo.
+- **Canvas ASCII pausado** enquanto o modal está aberto; `backdrop-filter` em tela cheia removido (render software do Electron).
+- **Acessibilidade**: `role=tablist/tab/tabpanel`, foco inicial e focus trap, navegação por setas, Escape, retorno de foco e toast `aria-live`.
+- **Controles**: chevron temático no `<select>`, `:focus-visible`, color picker dimensionado e `content-visibility` nos cards de tema.
+- **Sem animação duplicada**: ações de tema atualizam o controle clicado no lugar de recriar o DOM; polling de status só renderiza quando os campos usados pelo modal mudam.
+- **Loop de lag eliminado**: `renderPill()` parou de reescrever o HUD a cada scan (o próprio `MutationObserver` do Prism realimentava o scan); observer agora só reage à entrada/saída de composer/wordmark; blur do HUD/drawer/home/fab removido; reposicionamento dos mascotes a cada 360 ms e canvas ASCII limitado a ~20 fps.
+- **Popup de `@` removido**: a lista nativa de arquivos/skills/agents não aparece mais ao digitar `@` quando um tema Kore está ativo; sugestões de `/` continuam. Removido também o blur translúcido que os temas aplicavam a popups e menus nativos.
+- Diagnóstico completo e referências em `docs/diagnostico-ui-kore.md`.
+
+### Testes
+
+- Nove regressões cobrindo bundle Prism temático, tokens do modal, player, efeitos dos mascotes de tema, opacidade das superfícies, contraste de `on_accent`, envio do token e boas práticas de UI do modal.
+
 ## 1.1.1 — paridade visual Linux/NixOS
 
 ### Corrigido

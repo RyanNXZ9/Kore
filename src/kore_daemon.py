@@ -249,7 +249,7 @@ class _KoreHandler(BaseHTTPRequestHandler):
             res = opennexus_themes.set_ascii_opts(body)
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/themes/prism":
-            res = opennexus_themes.set_prism(body)
+            res = opennexus_themes.save_prism(body)
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/themes/wallpaper":
             if body.get("data_url"):
