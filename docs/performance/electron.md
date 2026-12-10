@@ -118,14 +118,14 @@ Verificação executada com Node e um DOM falso, sobre o código real extraído 
 
 200 mutações de chat ⇒ **0 consultas**; a abertura de um overlay ⇒ 1 consulta. O teste `test_overlay_observer_cost_is_zero_for_chat_mutations` reproduz isso.
 
-### 6.3 Analisador de trace — `scripts/perf_trace_report.py`
+### 6.3 Analisador de trace — `scripts/performance/trace_report.py`
 
 Converte traces do DevTools (formato Chrome Trace Event, lista crua ou envelope `traceEvents`) em JSON comparável: long tasks, tempo de `FunctionCall` agrupado por função (com o cache-buster `?t=` normalizado), `Layout`/`UpdateLayoutTree`/`Paint`/`RasterTask`/`Commit`, e self time do CPU profile por `hitCount`.
 
 ```sh
-python3 scripts/perf_trace_report.py Trace-antes.json --out base.json
-python3 scripts/perf_trace_report.py Trace-depois.json --out candidato.json
-python3 scripts/perf_trace_report.py --compare base.json candidato.json
+python3 scripts/performance/trace_report.py Trace-antes.json --out base.json
+python3 scripts/performance/trace_report.py Trace-depois.json --out candidato.json
+python3 scripts/performance/trace_report.py --compare base.json candidato.json
 ```
 
 A comparação imprime a direção do delta por métrica. O analisador não roda o app, não faz rede e não prova ganho sozinho: como no guia do Electron, é preciso repetir e comparar medianas. Os testes com trace sintético estão em `tests/test_perf_trace_report.py`.

@@ -83,7 +83,7 @@ As 8 long tasks são dominadas por **V8 module compile/evaluate, `CpuProfiler::S
 |---|---|---|
 | `step()` | 358 ms / 392 chamadas; rAF a cada frame mesmo abaixo do orçamento de 50 ms | Um único `setTimeout(step, 50 - dt)` por janela (sem rAF); `clearLoop()` cancela o timer; `startLoop`, blur, modal e dispose usam `clearLoop()`. O rect do composer chega por evento (`kore-composer-rect`), então o tick não faz `getBoundingClientRect`. O desenho continua em ~20 fps. |
 | `attach()` do player | 172 ms / 393 chamadas; observer disparava em toda mutação do chat | `queueAttach()` agrupa em um `requestAnimationFrame`; o observer é O(1) (sem iterar nós) e `cachedHost`/`cachedHostBox` evitam re-medir o host — geometria só é lida quando o host muda ou no resize. |
-| Animações/popups/reload (rodadas anteriores) | documentado em `docs/electron-performance.md` | blurs removidos, canvas pausado em modal/lightbox, módulos adiados, log assíncrono, reinjeção no reload. |
+| Animações/popups/reload (rodadas anteriores) | documentado em [electron.md](electron.md) | blurs removidos, canvas pausado em modal/lightbox, módulos adiados, log assíncrono, reinjeção no reload. |
 
 ---
 

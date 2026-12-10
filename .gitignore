@@ -11,6 +11,11 @@ out/
 *.log
 *.tmp
 manifest_*.xml
+# These directories contain maintained source/configuration, not build outputs.
+!scripts/build/
+!scripts/build/**
+!docs/build/
+!docs/build/**
 
 # Python
 __pycache__/
@@ -23,7 +28,12 @@ venv/
 node_modules/
 .turbo/
 .vite/
-.flox
+# Share the declarative environment, not local Flox state.
+.flox/*
+!.flox/env/
+.flox/env/*
+!.flox/env/manifest.toml
+!.flox/env/manifest.lock
 packages/*/dist/
 packages/*/out/
 Opencode/opencode-dev/dist/

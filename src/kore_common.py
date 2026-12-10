@@ -299,7 +299,7 @@ def _opencode_process_names() -> tuple[str, ...]:
         return ("opencode.exe", "opencode desktop.exe")
     # Linux: the Electron desktop binary may be 'ai.opencode' (deb/rpm, nix libexec)
     # or 'opencode' (AppImage); 'opencode-desktop'/'opencode2-desktop' are the launchers.
-    return ("opencode", "opencode-desktop", "opencode2-desktop", "ai.opencode")
+    return ("opencode", "opencode-desktop", "opencode2-desktop", "ai.opencode", "kore-desktop")
 
 
 def _is_opencode_cmdline(parts: list[str] | tuple[str, ...]) -> bool:
@@ -437,28 +437,45 @@ def _stable_kore_daemon() -> str | None:
     return shutil.which("kore-daemon")
 
 
+def kore_launch_argv(*args: str) -> list[str]:
+    """Re-enter Kore with its packaged runtime, or with the source interpreter."""
+    if os.name != "nt":
+        wrapper = os.environ.get("KORE_SETUP_BIN", "")
+        if wrapper and Path(wrapper).is_file():
+            return [wrapper, *args]
+    if getattr(sys, "frozen", False):
+        installed = KORE_DIR / "Kore.exe" if os.name == "nt" else Path(sys.executable)
+        exe = installed if installed.is_file() else Path(sys.executable).resolve()
+        return [str(exe), *args]
+    script = Path(__file__).resolve().parent / "kore_setup.py"
+    pyw = Path(sys.executable).with_name("pythonw.exe") if os.name == "nt" else None
+    py = pyw if pyw and pyw.is_file() else Path(sys.executable)
+    return [str(py), str(script), *args]
+
+
 def daemon_launch_argv() -> list[str]:
     """Command that starts the background daemon (no shell needed)."""
-    if getattr(sys, "frozen", False):
-        installed = KORE_DIR / ("Kore.exe" if os.name == "nt" else "Kore")
-        exe = installed if installed.is_file() else Path(sys.executable).resolve()
-        return [str(exe), "--daemon"]
     if os.name != "nt":
         stable = _stable_kore_daemon()
         if stable:
             return [stable]
-    script = Path(__file__).resolve().parent / "kore_setup.py"
-    pyw = Path(sys.executable).with_name("pythonw.exe") if os.name == "nt" else None
-    py = pyw if pyw and pyw.is_file() else Path(sys.executable)
-    return [str(py), str(script), "--daemon"]
+    return kore_launch_argv("--daemon")
 
 
 def daemon_launch_command() -> str:
     argv = daemon_launch_argv()
     if os.name == "nt":
         return " ".join(f'"{a}"' if " " in a else a for a in argv)
-    import shlex
-    return " ".join(shlex.quote(a) for a in argv)
+    # XDG Exec quoting differs from shell quoting (Desktop Entry Specification §7).
+    def quote(arg: str) -> str:
+        if not any(c in arg for c in ' \t\n"\'\\><~|&;$*?#()`%'):
+            return arg
+        escaped = arg.replace('%', '%%')
+        for char in ('\\', '"', '`', '$'):
+            escaped = escaped.replace(char, '\\' + char)
+        escaped = escaped.replace('\\', '\\\\').replace('\n', '\\n').replace('\t', '\\t')
+        return '"' + escaped + '"'
+    return " ".join(quote(a) for a in argv)
 
 
 def spawn_detached(

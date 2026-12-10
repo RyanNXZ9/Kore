@@ -1,0 +1,11 @@
+{
+  "desktop_version": "2.5.1",
+  "desktop": {
+    "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-desktop-linux-amd64.deb",
+    "sha256": "9c0b7bb8da25c628a7dec41779d242b0fc330a6577238e29d382eb636324d3f2"
+  },
+  "runtime": {
+    "url": "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64",
+    "sha256": "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46"
+  }
+}

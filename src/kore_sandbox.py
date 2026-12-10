@@ -285,7 +285,7 @@ def build_bwrap_command(
     if not exe:
         raise FileNotFoundError("bubblewrap (bwrap) não encontrado")
     py = python or sys.executable
-    script = str(Path(__file__).resolve())
+    entry = [py, "--sandbox"] if getattr(sys, "frozen", False) else [py, str(Path(__file__).resolve())]
     mode = (dns_mode or DEFAULT_DNS_MODE or "host").lower()
     proxy_url = f"http://{listen_host}:{int(listen_port)}"
     cmd = [
@@ -334,8 +334,7 @@ def build_bwrap_command(
         "no_proxy",
         "127.0.0.1,localhost,::1",
         "--",
-        py,
-        script,
+        *entry,
         "--sandbox-child",
         "--socket",
         str(socket_path),
@@ -463,8 +462,8 @@ def launch_sandboxed(
         base = Path(socket_path) if socket_path else (LANE_DIR / "sandbox" / f"desktop-{os.getpid()}.sock")
         base.parent.mkdir(parents=True, exist_ok=True)
         cmd = [
-            sys.executable,
-            str(Path(__file__).resolve()),
+            *([sys.executable, "--sandbox"] if getattr(sys, "frozen", False)
+              else [sys.executable, str(Path(__file__).resolve())]),
             "--supervise",
             "--socket",
             str(base),

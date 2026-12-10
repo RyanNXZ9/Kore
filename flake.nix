@@ -286,6 +286,7 @@
                 nativeBuildInputs = [
                   testPython
                   pkgs.bubblewrap
+                  pkgs.util-linux
                 ];
               }
               ''
@@ -293,7 +294,10 @@
                 cp -r ${./tests} tests
                 cp -r ${./kore_shim} kore_shim
                 cp -r ${./scripts} scripts
-                chmod -R u+w src tests kore_shim scripts
+                cp -r ${./packaging} packaging
+                chmod -R u+w src tests kore_shim scripts packaging
+                chmod +x packaging/appimage/AppRun
+                patchShebangs packaging/appimage/AppRun
                 export PYTHONPATH="$PWD/src:$PWD/scripts"
                 # HOME gravável: os testes e o Kore escrevem em ~/.local/share.
                 export HOME="$TMPDIR"

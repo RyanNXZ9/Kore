@@ -1,0 +1,77 @@
+schema-version = "1.19.0"
+
+# Ambiente opcional de desenvolvimento/build. Os scripts também aceitam
+# dependências equivalentes instaladas por outros gerenciadores.
+[install]
+# Python e seus módulos são resolvidos juntos, separados das ferramentas nativas.
+python312 = { pkg-path = "python312", pkg-group = "python" }
+pyinstaller = { pkg-path = "python312Packages.pyinstaller", pkg-group = "python" }
+psutil = { pkg-path = "python312Packages.psutil", pkg-group = "python" }
+pillow = { pkg-path = "python312Packages.pillow", pkg-group = "python" }
+curl-cffi = { pkg-path = "python312Packages.curl-cffi", pkg-group = "python" }
+pytest = { pkg-path = "python312Packages.pytest", pkg-group = "python" }
+uv.pkg-path = "uv"
+
+# Build e empacotamento Linux.
+bash.pkg-path = "bash"
+# Ambos fornecem kill; bash tem prioridade 5, coreutils 6, util-linux 7.
+coreutils = { pkg-path = "coreutils", priority = 6 }
+util-linux = { pkg-path = "util-linux", priority = 7 }
+gcc.pkg-path = "gcc"
+pkg-config.pkg-path = "pkg-config"
+binutils.pkg-path = "binutils"
+patchelf.pkg-path = "patchelf"
+dpkg.pkg-path = "dpkg"
+squashfsTools.pkg-path = "squashfsTools"
+desktop-file-utils.pkg-path = "desktop-file-utils"
+zlib.pkg-path = "zlib"
+
+# Ferramentas e bibliotecas do desktop.
+curl.pkg-path = "curl"
+tor.pkg-path = "tor"
+bubblewrap.pkg-path = "bubblewrap"
+xdotool.pkg-path = "xdotool"
+dbus.pkg-path = "dbus"
+pulseaudio.pkg-path = "pulseaudio"
+gtk3.pkg-path = "gtk3"
+alsa-lib.pkg-path = "alsa-lib"
+nspr.pkg-path = "nspr"
+nss.pkg-path = "nss"
+libXScrnSaver.pkg-path = "libXScrnSaver"
+libdrm.pkg-path = "libdrm"
+libgbm.pkg-path = "libgbm"
+
+# Ferramentas já usadas no desenvolvimento do repositório.
+nodejs.pkg-path = "nodejs"
+cargo.pkg-path = "cargo"
+xray.pkg-path = "xray"
+opencode.pkg-path = "opencode"
+opencode-desktop.pkg-path = "opencode-desktop"
+usque.pkg-path = "usque"
+
+[hook]
+on-activate = '''
+  # Use o Python declarativo, sem depender da .venv pessoal do checkout.
+  export PYTHON="$FLOX_ENV/bin/python3"
+
+  # Toda adaptação ao layout Flox fica neste manifesto. O empacotador só
+  # conhece as opções genéricas KORE_LIBRARY_PATH e KORE_ELF_INTERPRETER.
+  kore_gcc_lib="$(dirname "$(gcc -print-file-name=libstdc++.so.6)")"
+  kore_zlib_dir="$(dirname "$(readlink -f "$FLOX_ENV/lib/libz.so.1")")"
+  export LD_LIBRARY_PATH="$kore_gcc_lib:$kore_zlib_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  kore_loaders=("$(dirname "$(gcc -print-file-name=libc.so.6)")"/ld-linux*.so.*)
+  export KORE_ELF_INTERPRETER="${kore_loaders[0]}"
+  export KORE_LIBRARY_PATH="$("$PYTHON" - <<'PY'
+import os
+from pathlib import Path
+root = Path(os.environ["FLOX_ENV"]) / "lib"
+directories = {p.resolve().parent for d in (root, root / "nss", root / "pulseaudio")
+               for p in d.glob("*.so*") if p.is_file()}
+print(os.pathsep.join(str(p) for p in sorted(directories)))
+PY
+  )"
+  unset kore_gcc_lib kore_zlib_dir kore_loaders
+'''
+
+[options]
+systems = ["x86_64-linux", "aarch64-linux"]

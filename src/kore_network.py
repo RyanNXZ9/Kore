@@ -16,6 +16,7 @@ from typing import Any
 from kore_common import (
     KORE_DIR,
     append_log,
+    kore_launch_argv,
     is_port_open,
     spawn_detached,
 )
@@ -76,14 +77,7 @@ def _save_app_settings(patch: dict[str, Any]) -> dict[str, Any]:
 
 
 def _worker_cmd(role: str) -> list[str]:
-    if getattr(sys, "frozen", False):
-        installed = KORE_DIR / ("Kore.exe" if os.name == "nt" else "Kore")
-        exe = str(installed if installed.is_file() else Path(sys.executable).resolve())
-        return [exe, "--worker", role]
-    script = Path(__file__).resolve().parent / "kore_setup.py"
-    pyw = Path(sys.executable).with_name("pythonw.exe") if os.name == "nt" else None
-    py = str(pyw if pyw and pyw.is_file() else Path(sys.executable))
-    return [py, str(script), "--worker", role]
+    return kore_launch_argv("--worker", role)
 
 
 # Restaurado: o fork Linux removeu esta definição, mas o guardião de porta do

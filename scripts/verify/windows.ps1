@@ -1,5 +1,5 @@
 ﻿$ErrorActionPreference = "Stop"
-$root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $srcExe = Join-Path $root "dist\KoreSetup.exe"
 if (-not (Test-Path $srcExe)) {
     Write-Error "Artefato não encontrado: $srcExe"

@@ -5,7 +5,7 @@
 - **Observer de overlays deixou de consultar o DOM a cada mutação do chat**: só reage a mudanças que podem abrir/fechar `koreBackdrop` ou um dialog portalled. Verificado com DOM falso: 200 mutações de chat geram 0 consultas (antes: 2 por mutação).
 - **Testes de orçamento** (`tests/test_performance_budget.py`), inspirados nos testes de bundle/compositing do terax-ai: tamanho do `/kore.js`, uma cópia de cada runtime, ordem eager/deferrida, cadência mínima dos timers, ausência de `getBoundingClientRect` em callbacks periódicos e de layers compositing forçadas.
 - **Analisador de trace** (`scripts/perf_trace_report.py`): converte traces do DevTools em JSON comparável e imprime deltas entre antes/depois (long tasks, `FunctionCall`, Layout/Style/Paint, self time). Fecha o ponto "ganhos não medidos" do guia de performance.
-- Documentação atualizada em `docs/electron-performance.md`, incluindo o que foi deliberadamente não portado do terax (WebGPU/Worker/divisão do bundle).
+- Documentação atualizada em `docs/performance/electron.md`, incluindo o que foi deliberadamente não portado do terax (WebGPU/Worker/divisão do bundle).
 
 ## Não publicado — paridade visual de temas
 
@@ -34,7 +34,7 @@
 - **Loop de lag eliminado**: `renderPill()` parou de reescrever o HUD a cada scan (o próprio `MutationObserver` do Prism realimentava o scan); observer agora só reage à entrada/saída de composer/wordmark; blur do HUD/drawer/home/fab removido; reposicionamento dos mascotes a cada 360 ms e canvas ASCII limitado a ~20 fps.
 - **Popup de `@` removido**: a lista nativa de arquivos/skills/agents não aparece mais ao digitar `@` quando um tema Kore está ativo; sugestões de `/` continuam. Removido também o blur translúcido que os temas aplicavam a popups e menus nativos.
 
-### Performance Electron (documentado em `docs/electron-performance.md`)
+### Performance Electron (documentado em `docs/performance/electron.md`)
 
 - Prism e player de música passam a inicializar em `requestIdleCallback`; UI, engine ASCII e temas permanecem imediatos.
 - Polling de plugins e status do daemon roda em tempo ocioso com timeout de 1 s.
@@ -43,7 +43,7 @@
 - **Zoom de imagem sem travamento**: temas ASCII/wallpaper não aplicam mais `backdrop-filter` a dialogs/menus nativos; máscara cosmética do lightbox desativada e canvas ASCII pausado enquanto o preview está aberto.
 - **Reload no modo dev**: o shim volta a injetar o loader após F5/DevTools reload; o marcador de "já injetado" era reutilizado com o mesmo `WebContents` e impedia o Kore de carregar.
 
-### Análise de trace (documentada em `docs/performance-trace-analysis.md`)
+### Análise de trace (documentada em `docs/performance/trace-analysis.md`)
 
 - `step()` do canvas ASCII deixou de agendar `requestAnimationFrame` em cada frame quando ainda não venceu o intervalo de 50 ms; agora usa um timer e cancela ambos os agendamentos. O trace mostrava 358 ms em 392 chamadas.
 - `attach()` do player passou a ser agrupado em `requestAnimationFrame`, com observer sensível apenas a `.session-header-actions` e cache do host. O trace mostrava 172 ms em 393 chamadas.
@@ -51,7 +51,7 @@
 - **Forced reflow eliminado no runtime Kore**: observer global do botão substituído por checagem periódica com early exit; `scan()` limitado a 400 ms; accent dos mascotes cacheado via evento de tema; rect do composer medido só em scan/resize e reaproveitado pelo canvas ASCII; `getComputedStyle` removido do `mountComposer`. Trace anterior: 265 ms/429 chamadas no observer e 104 ms/429 no scan.
 - **CLS dos elementos injetados**: rim do composer e dock dos mascotes passaram a usar `transform` em vez de `left`/`top`; botão do Spotify saiu do fluxo do cabeçalho (era inserido via `prepend` e mudava a largura do container). CLS nativo do chat permanece fora de escopo.
 - **Painel `/model`**: Prism ignora mutações dentro de dialogs nativos e pausa mascotes/rim enquanto eles estão abertos; `will-change` do spot é ligado só durante o movimento. CLS das linhas de modelo é nativo do OpenCode.
-- Diagnóstico completo e referências em `docs/diagnostico-ui-kore.md`.
+- Diagnóstico completo e referências em `docs/troubleshooting/ui.md`.
 
 ### Testes
 
@@ -112,7 +112,7 @@
   exportados pelos wrappers.
 - **Testes**: relay UNIX/TCP, bloqueio de egresso, killswitch rootless, lane,
   loader compartilhado, autostart XDG e preferência por wrapper estável.
-- **Docs**: `docs/linux-nixos.md` com arquitetura, DNS, variáveis e
+- **Docs**: `docs/build/nixos.md` com arquitetura, DNS, variáveis e
   troubleshooting.
 
 ### Windows

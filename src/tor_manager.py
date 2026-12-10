@@ -53,6 +53,8 @@ def _find_geoip_files() -> tuple[Path | None, Path | None]:
             geo6 = p
 
     roots: list[Path] = [TOR_DIR]
+    if os.environ.get("KORE_BUNDLE_ROOT"):
+        roots.append(Path(os.environ["KORE_BUNDLE_ROOT"]) / "usr/share/tor")
     # No Linux/Nix o Tor do sistema costuma trazer os arquivos em share/tor,
     # não dentro do diretório portátil usado no Windows; no Windows esses
     # caminhos simplesmente não existem e são ignorados.

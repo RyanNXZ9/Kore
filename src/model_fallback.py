@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
@@ -38,6 +39,7 @@ MAX_PROBES = 4             # alternatives tried per address (the quota is per mo
 DISCOVER_TTL = 3600.0      # the free list is re-read from OpenCode at most once an hour
 DISCOVER_EMPTY_TTL = 600.0  # when the CLI lists nothing, retry at most every 10 min (keeps /health cheap)
 _DISCOVERED: dict = {"at": 0.0, "models": []}
+_DISCOVERY_LOCK = threading.Lock()
 def _draft_db_paths() -> list[Path]:
     """Locate drafts.sqlite across Kore (com.kore.desktop*) and OpenCode (ai.opencode.desktop*) installs."""
     appdata = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
@@ -93,20 +95,27 @@ def discover_free_models() -> list[str]:
 
     OpenCode adds and retires free models often (beam, flint, iceman, mimo, nemotron, tidepool ... today), so a
     fixed list leaves chats on a newer free model without any fallback. Empty when the CLI can't be asked."""
-    now = time.time()
-    if _DISCOVERED["models"] and now - _DISCOVERED["at"] < DISCOVER_TTL:
+    # Health requests can overlap while the CLI starts. Serve the current cache
+    # without blocking those requests or starting another standalone server.
+    if not _DISCOVERY_LOCK.acquire(blocking=False):
         return list(_DISCOVERED["models"])
-    if not _DISCOVERED["models"] and _DISCOVERED["at"] and now - _DISCOVERED["at"] < DISCOVER_EMPTY_TTL:
-        return []
     try:
+        now = time.time()
+        if _DISCOVERED["models"] and now - _DISCOVERED["at"] < DISCOVER_TTL:
+            return list(_DISCOVERED["models"])
+        if not _DISCOVERED["models"] and _DISCOVERED["at"] and now - _DISCOVERED["at"] < DISCOVER_EMPTY_TTL:
+            return []
         import re
         import subprocess
         from ouc_common import NO_WINDOW_FLAGS, find_opencode_cli
         oc = find_opencode_cli()
         if not oc:
             return list(_DISCOVERED["models"])
+        _DISCOVERED["at"] = now
+        # Listing models needs no chat database. A private in-memory DB avoids
+        # racing the desktop's first-run migrations (OpenCode 2.5.1 OPENCODE_DB).
         res = subprocess.run([oc, "models", "--standalone"], capture_output=True, timeout=30, creationflags=NO_WINDOW_FLAGS,
-                             stdin=subprocess.DEVNULL)
+                             stdin=subprocess.DEVNULL, env=os.environ | {"OPENCODE_DB": ":memory:"})
         text = re.sub(r"\x1b\[[0-9;]*m", "", res.stdout.decode("utf-8", errors="replace"))
         found = [ln.strip() for ln in text.splitlines() if _is_free(ln.strip())]
         # Cache both outcomes: the discovered list (1h) and the empty one (10 min), so
@@ -114,6 +123,8 @@ def discover_free_models() -> list[str]:
         _DISCOVERED.update(at=now, models=sorted(set(found)))
     except Exception as exc:
         append_log(LOG_FILE, f"couldn't list the free models: {exc}")
+    finally:
+        _DISCOVERY_LOCK.release()
     return list(_DISCOVERED["models"])
 
 

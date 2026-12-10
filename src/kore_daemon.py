@@ -25,6 +25,7 @@ from kore_common import (
     daemon_launch_command,
     daemon_token,
     ensure_dirs,
+    kore_launch_argv,
     load_settings,
     save_settings,
     set_windows_autostart,
@@ -390,14 +391,7 @@ class _KoreHandler(BaseHTTPRequestHandler):
                 return self._send_json(200, {"ok": True})
             return self._send_json(400, {"ok": False, "error": "URL inválida."})
         if path == "/api/uninstall":
-            if getattr(sys, "frozen", False):
-                target = KORE_DIR / ("Kore.exe" if os.name == "nt" else "Kore")
-                exe = str(target if target.is_file() else Path(sys.executable).resolve())
-                spawn_detached([exe, "--uninstall", "--wait"])
-            else:
-                pyw = Path(sys.executable).with_name("pythonw.exe") if os.name == "nt" else None
-                py = str(pyw if pyw and pyw.is_file() else Path(sys.executable))
-                spawn_detached([py, str(Path(__file__).resolve().parent / "kore_setup.py"), "--uninstall", "--wait"])
+            spawn_detached(kore_launch_argv("--uninstall", "--wait"))
             return self._send_json(200, {"ok": True, "message": "Desinstalação agendada: o OpenCode será fechado e restaurado ao original."})
         return self._send_json(404, {"ok": False, "error": "Rota não encontrada."})
 

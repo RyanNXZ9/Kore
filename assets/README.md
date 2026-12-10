@@ -1,4 +1,14 @@
-# Embedded WARP Binary (`usque.exe`)
+# Assets
+
+- `branding/`: original application icon (`app.ico`) and README logo.
+- `screenshots/`: README screenshots.
+- `usque*`: WARP binaries and checksums. These stay at the top level because
+  the application resolves them at these paths; Linux and Windows binaries are
+  different platform artifacts, not duplicate files.
+
+The build derives the AppImage PNG from `branding/app.ico`.
+
+## Embedded WARP Binary (`usque.exe`)
 
 Kore bundles the official Windows amd64 binary of **usque** (Cloudflare WARP MASQUE CLI) so the `embedded` WARP backend can establish a tunnel without requiring `warp-cli.exe` to be installed on the host.
 

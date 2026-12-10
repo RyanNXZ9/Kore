@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Persist the complete bundle before starting processes that outlive the FUSE mount.
+set -euo pipefail
+source_dir="$(dirname "$(readlink -f "$0")")"
+bundle_id="$(cat "$source_dir/bundle.id")"
+[[ "$bundle_id" =~ ^[a-f0-9]{64}$ ]] || { echo 'Kore: bundle.id inválido' >&2; exit 1; }
+runtime_base="${XDG_DATA_HOME:-$HOME/.local/share}/Kore/runtimes"
+destination="$runtime_base/$bundle_id"
+if [ "$source_dir" != "$destination" ]; then
+    mkdir -p "$runtime_base"
+    (
+        flock 9
+        if [ ! -f "$destination/.complete" ]; then
+            stage="$(mktemp -d "$runtime_base/.install-XXXXXXXX")"
+            trap 'rm -rf -- "$stage"' EXIT
+            cp -a --no-preserve=ownership "$source_dir/." "$stage/"
+            touch "$stage/.complete"
+            mv -T -- "$stage" "$destination"
+        fi
+    ) 9>"$runtime_base/.install.lock"
+    exec "$destination/AppRun" "$@"
+fi
+export KORE_BUNDLE_ROOT="$source_dir"
+export KORE_SETUP_BIN="$source_dir/AppRun"
+export KORE_DAEMON_BIN="$source_dir/usr/bin/kore-daemon"
+export KORE_DESKTOP_SHIM="$source_dir/usr/bin/opencode-desktop-kore"
+export KORE_DESKTOP_ENTRY="$KORE_DESKTOP_SHIM"
+export KORE_DESKTOP_RUNTIME="$source_dir/usr/lib/electron/kore-desktop"
+export KORE_REAL_RESOURCES="$source_dir/usr/lib/opencode/resources"
+export KORE_REAL_APP="$KORE_REAL_RESOURCES/app.asar"
+export KORE_OPENCODE_CLI="$KORE_REAL_RESOURCES/opencode-cli"
+export KORE_BWRAP="$source_dir/usr/bin/bwrap"
+export KORE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/Kore"
+export KORE_TOKEN_FILE="$KORE_DIR/run/daemon.token"
+export KORE_SHIM_LOG="$KORE_DIR/logs/shim.log"
+export PATH="$source_dir/usr/bin:$PATH"
+# AppImage-specific metadata must not let the stock desktop updater replace Kore.
+unset APPIMAGE APPDIR ARGV0
+exec "$source_dir/usr/bin/kore-setup" "$@"

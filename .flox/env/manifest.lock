@@ -1,0 +1,2623 @@
+{
+  "lockfile-version": 1,
+  "manifest": {
+    "schema-version": "1.19.0",
+    "install": {
+      "alsa-lib": {
+        "pkg-path": "alsa-lib"
+      },
+      "bash": {
+        "pkg-path": "bash"
+      },
+      "binutils": {
+        "pkg-path": "binutils"
+      },
+      "bubblewrap": {
+        "pkg-path": "bubblewrap"
+      },
+      "cargo": {
+        "pkg-path": "cargo"
+      },
+      "coreutils": {
+        "pkg-path": "coreutils",
+        "priority": 6
+      },
+      "curl": {
+        "pkg-path": "curl"
+      },
+      "curl-cffi": {
+        "pkg-path": "python312Packages.curl-cffi",
+        "pkg-group": "python"
+      },
+      "dbus": {
+        "pkg-path": "dbus"
+      },
+      "desktop-file-utils": {
+        "pkg-path": "desktop-file-utils"
+      },
+      "dpkg": {
+        "pkg-path": "dpkg"
+      },
+      "gcc": {
+        "pkg-path": "gcc"
+      },
+      "gtk3": {
+        "pkg-path": "gtk3"
+      },
+      "libXScrnSaver": {
+        "pkg-path": "libXScrnSaver"
+      },
+      "libdrm": {
+        "pkg-path": "libdrm"
+      },
+      "libgbm": {
+        "pkg-path": "libgbm"
+      },
+      "nodejs": {
+        "pkg-path": "nodejs"
+      },
+      "nspr": {
+        "pkg-path": "nspr"
+      },
+      "nss": {
+        "pkg-path": "nss"
+      },
+      "opencode": {
+        "pkg-path": "opencode"
+      },
+      "opencode-desktop": {
+        "pkg-path": "opencode-desktop"
+      },
+      "patchelf": {
+        "pkg-path": "patchelf"
+      },
+      "pillow": {
+        "pkg-path": "python312Packages.pillow",
+        "pkg-group": "python"
+      },
+      "pkg-config": {
+        "pkg-path": "pkg-config"
+      },
+      "psutil": {
+        "pkg-path": "python312Packages.psutil",
+        "pkg-group": "python"
+      },
+      "pulseaudio": {
+        "pkg-path": "pulseaudio"
+      },
+      "pyinstaller": {
+        "pkg-path": "python312Packages.pyinstaller",
+        "pkg-group": "python"
+      },
+      "pytest": {
+        "pkg-path": "python312Packages.pytest",
+        "pkg-group": "python"
+      },
+      "python312": {
+        "pkg-path": "python312",
+        "pkg-group": "python"
+      },
+      "squashfsTools": {
+        "pkg-path": "squashfsTools"
+      },
+      "tor": {
+        "pkg-path": "tor"
+      },
+      "usque": {
+        "pkg-path": "usque"
+      },
+      "util-linux": {
+        "pkg-path": "util-linux",
+        "priority": 7
+      },
+      "uv": {
+        "pkg-path": "uv"
+      },
+      "xdotool": {
+        "pkg-path": "xdotool"
+      },
+      "xray": {
+        "pkg-path": "xray"
+      },
+      "zlib": {
+        "pkg-path": "zlib"
+      }
+    },
+    "hook": {
+      "on-activate": "  # Use o Python declarativo, sem depender da .venv pessoal do checkout.\n  export PYTHON=\"$FLOX_ENV/bin/python3\"\n\n  # Toda adaptação ao layout Flox fica neste manifesto. O empacotador só\n  # conhece as opções genéricas KORE_LIBRARY_PATH e KORE_ELF_INTERPRETER.\n  kore_gcc_lib=\"$(dirname \"$(gcc -print-file-name=libstdc++.so.6)\")\"\n  kore_zlib_dir=\"$(dirname \"$(readlink -f \"$FLOX_ENV/lib/libz.so.1\")\")\"\n  export LD_LIBRARY_PATH=\"$kore_gcc_lib:$kore_zlib_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\"\n  kore_loaders=(\"$(dirname \"$(gcc -print-file-name=libc.so.6)\")\"/ld-linux*.so.*)\n  export KORE_ELF_INTERPRETER=\"${kore_loaders[0]}\"\n  export KORE_LIBRARY_PATH=\"$(\"$PYTHON\" - <<'PY'\nimport os\nfrom pathlib import Path\nroot = Path(os.environ[\"FLOX_ENV\"]) / \"lib\"\ndirectories = {p.resolve().parent for d in (root, root / \"nss\", root / \"pulseaudio\")\n               for p in d.glob(\"*.so*\") if p.is_file()}\nprint(os.pathsep.join(str(p) for p in sorted(directories)))\nPY\n  )\"\n  unset kore_gcc_lib kore_zlib_dir kore_loaders\n"
+    },
+    "options": {
+      "systems": [
+        "x86_64-linux",
+        "aarch64-linux"
+      ]
+    }
+  },
+  "packages": [
+    {
+      "attr_path": "python312Packages.curl-cffi",
+      "broken": false,
+      "derivation": "/nix/store/7v16qrhc16ihzfb4ibcx4fyjzdpdsjq7-python3.12-curl-cffi-0.14.0.drv",
+      "description": "Python binding for curl-impersonate via cffi",
+      "install_id": "curl-cffi",
+      "license": "MIT",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "name": "python3.12-curl-cffi-0.14.0",
+      "pname": "curl-cffi",
+      "rev": "3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "rev_count": 916364,
+      "rev_date": "2025-12-25T08:32:45Z",
+      "scrape_date": "2025-12-26T03:19:52.416987Z",
+      "stabilities": [
+        "stable",
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "0.14.0",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "dist": "/nix/store/y671racv0x10h50caq59w1bbnfwbjdam-python3.12-curl-cffi-0.14.0-dist",
+        "out": "/nix/store/8pjwr14gbqq6jbhc2pzchw3kdyrlll22-python3.12-curl-cffi-0.14.0"
+      },
+      "system": "aarch64-linux",
+      "group": "python",
+      "priority": 5
+    },
+    {
+      "attr_path": "python312Packages.curl-cffi",
+      "broken": false,
+      "derivation": "/nix/store/6v0z8f91iinrqpsx5fwfpc46d9qnzray-python3.12-curl-cffi-0.14.0.drv",
+      "description": "Python binding for curl-impersonate via cffi",
+      "install_id": "curl-cffi",
+      "license": "MIT",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "name": "python3.12-curl-cffi-0.14.0",
+      "pname": "curl-cffi",
+      "rev": "3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "rev_count": 916364,
+      "rev_date": "2025-12-25T08:32:45Z",
+      "scrape_date": "2025-12-26T03:52:12.437861Z",
+      "stabilities": [
+        "stable",
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "0.14.0",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "dist": "/nix/store/j6j7zzxsmr6yafla8f19xdpam57lz3a5-python3.12-curl-cffi-0.14.0-dist",
+        "out": "/nix/store/d48z628ryjgcahslpmp0qfh356v7k4is-python3.12-curl-cffi-0.14.0"
+      },
+      "system": "x86_64-linux",
+      "group": "python",
+      "priority": 5
+    },
+    {
+      "attr_path": "python312Packages.pillow",
+      "broken": false,
+      "derivation": "/nix/store/mp9pkcr2jcz8sjrpm3m4zf90mi6ah4sd-python3.12-pillow-12.0.0.drv",
+      "description": "Friendly PIL fork (Python Imaging Library)",
+      "install_id": "pillow",
+      "license": "MIT-CMU",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "name": "python3.12-pillow-12.0.0",
+      "pname": "pillow",
+      "rev": "3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "rev_count": 916364,
+      "rev_date": "2025-12-25T08:32:45Z",
+      "scrape_date": "2025-12-26T03:20:01.953942Z",
+      "stabilities": [
+        "stable",
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "12.0.0",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "dist": "/nix/store/xfzgfl2f7j1115041pq1ra3lnmwvhr2a-python3.12-pillow-12.0.0-dist",
+        "out": "/nix/store/6w7xh34xj26w884zmmiwlyawshww6hd4-python3.12-pillow-12.0.0"
+      },
+      "system": "aarch64-linux",
+      "group": "python",
+      "priority": 5
+    },
+    {
+      "attr_path": "python312Packages.pillow",
+      "broken": false,
+      "derivation": "/nix/store/nglf6bc2cn1vi0hq94vipziwv91hxcpd-python3.12-pillow-12.0.0.drv",
+      "description": "Friendly PIL fork (Python Imaging Library)",
+      "install_id": "pillow",
+      "license": "MIT-CMU",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "name": "python3.12-pillow-12.0.0",
+      "pname": "pillow",
+      "rev": "3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "rev_count": 916364,
+      "rev_date": "2025-12-25T08:32:45Z",
+      "scrape_date": "2025-12-26T03:52:22.297544Z",
+      "stabilities": [
+        "stable",
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "12.0.0",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "dist": "/nix/store/hhqs1gwswl59m310674id56ln0bmm04h-python3.12-pillow-12.0.0-dist",
+        "out": "/nix/store/341slf4ary2700z1b20186qyaqp46q2h-python3.12-pillow-12.0.0"
+      },
+      "system": "x86_64-linux",
+      "group": "python",
+      "priority": 5
+    },
+    {
+      "attr_path": "python312Packages.psutil",
+      "broken": false,
+      "derivation": "/nix/store/fb4s7pczrd9dkf0hamyyjc3k89yhyzxk-python3.12-psutil-7.1.2.drv",
+      "description": "Process and system utilization information interface",
+      "install_id": "psutil",
+      "license": "BSD-3-Clause",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "name": "python3.12-psutil-7.1.2",
+      "pname": "psutil",
+      "rev": "3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "rev_count": 916364,
+      "rev_date": "2025-12-25T08:32:45Z",
+      "scrape_date": "2025-12-26T03:20:02.573706Z",
+      "stabilities": [
+        "stable",
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "7.1.2",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "dist": "/nix/store/9m5q0f2c6jkjxy8g05pmrc0rlwidfxb6-python3.12-psutil-7.1.2-dist",
+        "out": "/nix/store/sm3ys5zq0frigv6vza97ips36rdvh7zw-python3.12-psutil-7.1.2"
+      },
+      "system": "aarch64-linux",
+      "group": "python",
+      "priority": 5
+    },
+    {
+      "attr_path": "python312Packages.psutil",
+      "broken": false,
+      "derivation": "/nix/store/0pvg5v5x791k0f824c2d3djai7cl28jr-python3.12-psutil-7.1.2.drv",
+      "description": "Process and system utilization information interface",
+      "install_id": "psutil",
+      "license": "BSD-3-Clause",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "name": "python3.12-psutil-7.1.2",
+      "pname": "psutil",
+      "rev": "3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "rev_count": 916364,
+      "rev_date": "2025-12-25T08:32:45Z",
+      "scrape_date": "2025-12-26T03:52:22.857600Z",
+      "stabilities": [
+        "stable",
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "7.1.2",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "dist": "/nix/store/xyr9xssxd77lvh5xnbxwbdn3a2gsnr7g-python3.12-psutil-7.1.2-dist",
+        "out": "/nix/store/1gr81cwz9ll3rx1nr2idfpcy224m4vcj-python3.12-psutil-7.1.2"
+      },
+      "system": "x86_64-linux",
+      "group": "python",
+      "priority": 5
+    },
+    {
+      "attr_path": "python312Packages.pyinstaller",
+      "broken": false,
+      "derivation": "/nix/store/gljqajs0w59c1lvkbasc6nypil9hg3cc-python3.12-pyinstaller-6.15.0.drv",
+      "description": "Tool to bundle a python application with dependencies into a single package",
+      "install_id": "pyinstaller",
+      "license": "[ MIT, Apache-2.0, GPL-2.0-or-later ]",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "name": "python3.12-pyinstaller-6.15.0",
+      "pname": "pyinstaller",
+      "rev": "3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "rev_count": 916364,
+      "rev_date": "2025-12-25T08:32:45Z",
+      "scrape_date": "2025-12-26T03:20:03.707980Z",
+      "stabilities": [
+        "stable",
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "6.15.0",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "dist": "/nix/store/jhf9r6irisaqsdn2l10r3ksf47sxwxmv-python3.12-pyinstaller-6.15.0-dist",
+        "out": "/nix/store/7zdcmnj9c5yfiwj9vddlck9s2104rlji-python3.12-pyinstaller-6.15.0"
+      },
+      "system": "aarch64-linux",
+      "group": "python",
+      "priority": 5
+    },
+    {
+      "attr_path": "python312Packages.pyinstaller",
+      "broken": false,
+      "derivation": "/nix/store/l84z2yhcsba5npfnlrcyw3wv20mwify5-python3.12-pyinstaller-6.15.0.drv",
+      "description": "Tool to bundle a python application with dependencies into a single package",
+      "install_id": "pyinstaller",
+      "license": "[ MIT, Apache-2.0, GPL-2.0-or-later ]",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "name": "python3.12-pyinstaller-6.15.0",
+      "pname": "pyinstaller",
+      "rev": "3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "rev_count": 916364,
+      "rev_date": "2025-12-25T08:32:45Z",
+      "scrape_date": "2025-12-26T03:52:23.998954Z",
+      "stabilities": [
+        "stable",
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "6.15.0",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "dist": "/nix/store/j6m00m5aq9785idsvndv45l1c5g1jxik-python3.12-pyinstaller-6.15.0-dist",
+        "out": "/nix/store/kg0wnqyd2a4xzr42l7rmd860zgw8m9kl-python3.12-pyinstaller-6.15.0"
+      },
+      "system": "x86_64-linux",
+      "group": "python",
+      "priority": 5
+    },
+    {
+      "attr_path": "python312Packages.pytest",
+      "broken": false,
+      "derivation": "/nix/store/ncfymyx8nvi9dgi3q23ng290rpjn4qbp-python3.12-pytest-8.4.2.drv",
+      "description": "Framework for writing tests",
+      "install_id": "pytest",
+      "license": "MIT",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "name": "python3.12-pytest-8.4.2",
+      "pname": "pytest",
+      "rev": "3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "rev_count": 916364,
+      "rev_date": "2025-12-25T08:32:45Z",
+      "scrape_date": "2025-12-26T03:20:05.017942Z",
+      "stabilities": [
+        "stable",
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "8.4.2",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "dist": "/nix/store/6xn417h7pk4dfapdwi9qwmifpl9qxbks-python3.12-pytest-8.4.2-dist",
+        "out": "/nix/store/qrali8ykpzbqfngwljmh6a14jdjpmb9n-python3.12-pytest-8.4.2",
+        "testout": "/nix/store/0396d2cfv2fasar9pfvwlhw92aybfl9n-python3.12-pytest-8.4.2-testout"
+      },
+      "system": "aarch64-linux",
+      "group": "python",
+      "priority": 5
+    },
+    {
+      "attr_path": "python312Packages.pytest",
+      "broken": false,
+      "derivation": "/nix/store/zq7qw5pfp3pg89gnmpcb4ffqmba4rk6b-python3.12-pytest-8.4.2.drv",
+      "description": "Framework for writing tests",
+      "install_id": "pytest",
+      "license": "MIT",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "name": "python3.12-pytest-8.4.2",
+      "pname": "pytest",
+      "rev": "3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "rev_count": 916364,
+      "rev_date": "2025-12-25T08:32:45Z",
+      "scrape_date": "2025-12-26T03:52:25.355416Z",
+      "stabilities": [
+        "stable",
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "8.4.2",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "dist": "/nix/store/16qx7v4mn09i0k549v86032hzj5r8nl8-python3.12-pytest-8.4.2-dist",
+        "out": "/nix/store/psdyxmfqfgci9zg0jg2wd93dph86dmz8-python3.12-pytest-8.4.2",
+        "testout": "/nix/store/cdqcj7rc4135zvfr2fns5b0nlrgbx6zv-python3.12-pytest-8.4.2-testout"
+      },
+      "system": "x86_64-linux",
+      "group": "python",
+      "priority": 5
+    },
+    {
+      "attr_path": "python312",
+      "broken": false,
+      "derivation": "/nix/store/qhm42a1wqax818vzdd5cww2161ghndnz-python3-3.12.12.drv",
+      "description": "High-level dynamically-typed programming language",
+      "install_id": "python312",
+      "license": "Python-2.0",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "name": "python3-3.12.12",
+      "pname": "python312",
+      "rev": "3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "rev_count": 916364,
+      "rev_date": "2025-12-25T08:32:45Z",
+      "scrape_date": "2025-12-26T03:19:49.148407Z",
+      "stabilities": [
+        "stable",
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "python3-3.12.12",
+      "outputs_to_install": [
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "debug": "/nix/store/b26kb9x8r02z43r0jjkj08rc5g1vf6ig-python3-3.12.12-debug",
+        "out": "/nix/store/yyns9w3mfdxn5jwqa3lbp461wq9nl5p7-python3-3.12.12"
+      },
+      "system": "aarch64-linux",
+      "group": "python",
+      "priority": 5
+    },
+    {
+      "attr_path": "python312",
+      "broken": false,
+      "derivation": "/nix/store/292x6hs174q68ibb9n1b3p4hpqsbyprh-python3-3.12.12.drv",
+      "description": "High-level dynamically-typed programming language",
+      "install_id": "python312",
+      "license": "Python-2.0",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "name": "python3-3.12.12",
+      "pname": "python312",
+      "rev": "3e2499d5539c16d0d173ba53552a4ff8547f4539",
+      "rev_count": 916364,
+      "rev_date": "2025-12-25T08:32:45Z",
+      "scrape_date": "2025-12-26T03:52:08.954314Z",
+      "stabilities": [
+        "stable",
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "python3-3.12.12",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "debug": "/nix/store/y2128xkl79k97arhvrsq2p2rmr0dim75-python3-3.12.12-debug",
+        "out": "/nix/store/fdibxyh7xcmqrc172y78awzhxs292gq1-python3-3.12.12"
+      },
+      "system": "x86_64-linux",
+      "group": "python",
+      "priority": 5
+    },
+    {
+      "attr_path": "alsa-lib",
+      "broken": false,
+      "derivation": "/nix/store/5a4s4lckh7ls4z3q2kkvsy4zf85s57kp-alsa-lib-1.2.16.1.drv",
+      "description": "ALSA, the Advanced Linux Sound Architecture libraries",
+      "install_id": "alsa-lib",
+      "license": "LGPL-2.1-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "alsa-lib-1.2.16.1",
+      "pname": "alsa-lib",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.099966Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "1.2.16.1",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "dev": "/nix/store/9kaphn5gf7a5y1g6lai380lz8gfl3461-alsa-lib-1.2.16.1-dev",
+        "out": "/nix/store/6036ifnsmi3ivr94fs0p3w20rz3bznyj-alsa-lib-1.2.16.1"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "alsa-lib",
+      "broken": false,
+      "derivation": "/nix/store/6n5wsx07ynlkc9i6n6hq6w8gq47zzjia-alsa-lib-1.2.16.1.drv",
+      "description": "ALSA, the Advanced Linux Sound Architecture libraries",
+      "install_id": "alsa-lib",
+      "license": "LGPL-2.1-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "alsa-lib-1.2.16.1",
+      "pname": "alsa-lib",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.071244Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "1.2.16.1",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "dev": "/nix/store/9ynxgd9ac64m8zs2xa8zwmqgy1g96awk-alsa-lib-1.2.16.1-dev",
+        "out": "/nix/store/3w63mji8n67sca937innh488qjhawanh-alsa-lib-1.2.16.1"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "bash",
+      "broken": false,
+      "derivation": "/nix/store/a2hb8vbm2pxs3w1n2phbdafs2v0wgqnf-bash-interactive-5.3p20.drv",
+      "description": "GNU Bourne-Again Shell, the de facto standard shell on Linux (for interactive use)",
+      "install_id": "bash",
+      "license": "GPL-3.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "bash-interactive-5.3p20",
+      "pname": "bash",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.110145Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "5.3p20",
+      "outputs_to_install": [
+        "man",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "debug": "/nix/store/3cv2z39h6kw5hafj8g5n88s2hclcpzn8-bash-interactive-5.3p20-debug",
+        "dev": "/nix/store/v5lh18qxx9xvbkp4z80bdg7cjn7ddg8z-bash-interactive-5.3p20-dev",
+        "doc": "/nix/store/qz24sm02ax73hkm7zsc90ji9wybc4vby-bash-interactive-5.3p20-doc",
+        "info": "/nix/store/j6acafaqyq5qfdniy4shbb7x1msh11bh-bash-interactive-5.3p20-info",
+        "man": "/nix/store/nw91xh1yc03asyxhvmz2cavyj0c7hkgv-bash-interactive-5.3p20-man",
+        "out": "/nix/store/ir02w1yymyy6z6qy7x9sdiacpxgn3snf-bash-interactive-5.3p20"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "bash",
+      "broken": false,
+      "derivation": "/nix/store/hx0aspm2xx5qclzfbfhw62g0wi4qx7hl-bash-interactive-5.3p20.drv",
+      "description": "GNU Bourne-Again Shell, the de facto standard shell on Linux (for interactive use)",
+      "install_id": "bash",
+      "license": "GPL-3.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "bash-interactive-5.3p20",
+      "pname": "bash",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.092027Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "5.3p20",
+      "outputs_to_install": [
+        "man",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "debug": "/nix/store/m8iv6azf7v5hbcm10vf2p5gsghn4sz2l-bash-interactive-5.3p20-debug",
+        "dev": "/nix/store/dk873bddl1gkgzsxbaplql33j4fxqrgz-bash-interactive-5.3p20-dev",
+        "doc": "/nix/store/skjdxfcalhzhi6shrk392jvii7ahlcch-bash-interactive-5.3p20-doc",
+        "info": "/nix/store/41bvfnl949h7zqrkx6dn8dsncclis50y-bash-interactive-5.3p20-info",
+        "man": "/nix/store/pxhz9f7mz49mfk08hs4gfmsjgmwwfk8c-bash-interactive-5.3p20-man",
+        "out": "/nix/store/f2vx9dwv62pmwpz26nsv94kq5jb7b3gp-bash-interactive-5.3p20"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "binutils",
+      "broken": false,
+      "derivation": "/nix/store/9xakg3wsd3b0yxsvpkcsynxinrs7ph2a-binutils-wrapper-2.46.drv",
+      "description": "Tools for manipulating binaries (linker, assembler, etc.) (wrapper script)",
+      "install_id": "binutils",
+      "license": "GPL-3.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "binutils-wrapper-2.46",
+      "pname": "binutils",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.111886Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "2.46",
+      "outputs_to_install": [
+        "man",
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "info": "/nix/store/l76z4mazfsqs3qzaqikb2faal8r8zmwp-binutils-wrapper-2.46-info",
+        "man": "/nix/store/rxll99b4357dmdasszjxzkf4r86a5vp6-binutils-wrapper-2.46-man",
+        "out": "/nix/store/dhfk1q9bfc9dsfabilkp0wkw2g13icfn-binutils-wrapper-2.46"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "binutils",
+      "broken": false,
+      "derivation": "/nix/store/d9psn9372gry1z0ggj6ccsf6v06r6vj6-binutils-wrapper-2.46.drv",
+      "description": "Tools for manipulating binaries (linker, assembler, etc.) (wrapper script)",
+      "install_id": "binutils",
+      "license": "GPL-3.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "binutils-wrapper-2.46",
+      "pname": "binutils",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.093501Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "2.46",
+      "outputs_to_install": [
+        "man",
+        "out",
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "info": "/nix/store/97hb4c86977cxmhi864vgrdgbx54gxlk-binutils-wrapper-2.46-info",
+        "man": "/nix/store/xsrbs2awfqfl8wccmvn4s58nsacpfhhp-binutils-wrapper-2.46-man",
+        "out": "/nix/store/xp6bgs9fzbdy5xxqp6dfxnpv89rgald7-binutils-wrapper-2.46"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "bubblewrap",
+      "broken": false,
+      "derivation": "/nix/store/863kgrjm0wig922rn7xslrd7lvmqxfml-bubblewrap-0.13.1.drv",
+      "description": "Unprivileged sandboxing tool",
+      "install_id": "bubblewrap",
+      "license": "LGPL-2.1-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "bubblewrap-0.13.1",
+      "pname": "bubblewrap",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.125823Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "0.13.1",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "dev": "/nix/store/i64rms38jijqlm3x11bipdvsj9wmqfs6-bubblewrap-0.13.1-dev",
+        "out": "/nix/store/2fy5vmnvn28vwi8y8ppypgwn350y1ixa-bubblewrap-0.13.1"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "bubblewrap",
+      "broken": false,
+      "derivation": "/nix/store/8ksb2di9wdg06qx28xh1sn2qpkrlz21v-bubblewrap-0.13.1.drv",
+      "description": "Unprivileged sandboxing tool",
+      "install_id": "bubblewrap",
+      "license": "LGPL-2.1-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "bubblewrap-0.13.1",
+      "pname": "bubblewrap",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.095050Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "0.13.1",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "dev": "/nix/store/n8ck3as5xndv9h3yc9g9pymv7z5saz7y-bubblewrap-0.13.1-dev",
+        "out": "/nix/store/dk88liwfgr1c3zgv1ic54kd01x58if5q-bubblewrap-0.13.1"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "cargo",
+      "broken": false,
+      "derivation": "/nix/store/92y9jr9mg47hlsj0bgjwq3sv0si4yfqf-cargo-1.99.1.drv",
+      "description": "Downloads your Rust project's dependencies and builds your project",
+      "install_id": "cargo",
+      "license": "[ MIT, Apache-2.0 ]",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "cargo-1.99.1",
+      "pname": "cargo",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.127146Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "1.99.1",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/1sizh28w89adzfxj33c5zaxk6p3373ar-cargo-1.99.1"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "cargo",
+      "broken": false,
+      "derivation": "/nix/store/mvfr5q2ymalnvidqq1za25wwpjfhd25d-cargo-1.99.1.drv",
+      "description": "Downloads your Rust project's dependencies and builds your project",
+      "install_id": "cargo",
+      "license": "[ MIT, Apache-2.0 ]",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "cargo-1.99.1",
+      "pname": "cargo",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.096120Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "1.99.1",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/r5l3waivsxg5blb9dbns0r134iiyrf01-cargo-1.99.1"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "coreutils",
+      "broken": false,
+      "derivation": "/nix/store/57vzw8rn26hl7i3174dmkr6bqy6bgqjp-coreutils-9.12.drv",
+      "description": "GNU Core Utilities",
+      "install_id": "coreutils",
+      "license": "GPL-3.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "coreutils-9.12",
+      "pname": "coreutils",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.135543Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "9.12",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "debug": "/nix/store/xw7bm65hzbrjq1znccqrxa7jm5sdbg6n-coreutils-9.12-debug",
+        "info": "/nix/store/4zwrinadvmgdybd45d8vlga7378nxkad-coreutils-9.12-info",
+        "out": "/nix/store/fb9k5vj51n3anv86i0cbq7p8bn95x1vi-coreutils-9.12"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 6
+    },
+    {
+      "attr_path": "coreutils",
+      "broken": false,
+      "derivation": "/nix/store/rdiclx827hb30ildip8v1ahcj6yfmxq6-coreutils-9.12.drv",
+      "description": "GNU Core Utilities",
+      "install_id": "coreutils",
+      "license": "GPL-3.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "coreutils-9.12",
+      "pname": "coreutils",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.103908Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "9.12",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "debug": "/nix/store/w6cbjbajka4q4kx36maxgdf6xw6br2xn-coreutils-9.12-debug",
+        "info": "/nix/store/a5scggg2rmably0iv3dgxk62p5gwjc9r-coreutils-9.12-info",
+        "out": "/nix/store/g57zg1bh6jvpzvzdpn0x6dlkcdfh55wm-coreutils-9.12"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 6
+    },
+    {
+      "attr_path": "curl",
+      "broken": false,
+      "derivation": "/nix/store/j034dvnigk804hqpgp7vh98b35bsmr6l-curl-8.23.0.drv",
+      "description": "Command line tool for transferring files with URL syntax",
+      "install_id": "curl",
+      "license": "curl",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "curl-8.23.0",
+      "pname": "curl",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.137277Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "8.23.0",
+      "outputs_to_install": [
+        "bin",
+        "bin",
+        "bin",
+        "bin",
+        "man",
+        "man",
+        "man",
+        "man"
+      ],
+      "outputs": {
+        "bin": "/nix/store/w9yianibmaidrxxfbnnagciv2md6nywr-curl-8.23.0-bin",
+        "debug": "/nix/store/r99bdlwr7dis2xqp4q3cs93xf3hs91is-curl-8.23.0-debug",
+        "dev": "/nix/store/pz1zfvivfn9vapigqfkjrpbwhm7192qa-curl-8.23.0-dev",
+        "devdoc": "/nix/store/am32gw3ckbhwz8lflc03366ssx5bpdxr-curl-8.23.0-devdoc",
+        "man": "/nix/store/lx33mfyxbg2xy3zd16l2ld7gcgr58ypq-curl-8.23.0-man",
+        "out": "/nix/store/8ng5wbm0348k77cl3rks24svxyr69b86-curl-8.23.0"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "curl",
+      "broken": false,
+      "derivation": "/nix/store/s412w4wfhyxjlb3m8syjxmd1y0a7fsqr-curl-8.23.0.drv",
+      "description": "Command line tool for transferring files with URL syntax",
+      "install_id": "curl",
+      "license": "curl",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "curl-8.23.0",
+      "pname": "curl",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.105522Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "8.23.0",
+      "outputs_to_install": [
+        "bin",
+        "bin",
+        "bin",
+        "bin",
+        "man",
+        "man",
+        "man",
+        "man"
+      ],
+      "outputs": {
+        "bin": "/nix/store/bx3rs81wwi6r6q8ygvs9jwdd6q24j2vd-curl-8.23.0-bin",
+        "debug": "/nix/store/pphj862qisa8ivm74la1bpy0f6n216iy-curl-8.23.0-debug",
+        "dev": "/nix/store/6847gya62rk340628g2xmr6a3xnvnd3s-curl-8.23.0-dev",
+        "devdoc": "/nix/store/qvq1b9jz6x0rylsa5nr9nyr2v97sqa10-curl-8.23.0-devdoc",
+        "man": "/nix/store/gdkss5bfigw6xd1xqm8i8ycqrba81yca-curl-8.23.0-man",
+        "out": "/nix/store/2lqi7mplj6pnns70jgc17wlx8smj20zn-curl-8.23.0"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "dbus",
+      "broken": false,
+      "derivation": "/nix/store/x00p4svmfp01vqfww7bfhj964y8v3knl-dbus-1.16.4.drv",
+      "description": "Simple interprocess messaging system",
+      "install_id": "dbus",
+      "license": "GPL-2.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "dbus-1.16.4",
+      "pname": "dbus",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.138331Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "1.16.4",
+      "outputs_to_install": [
+        "man",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "debug": "/nix/store/mdlx00p11vky44vk0jhkvnljqg93zkn0-dbus-1.16.4-debug",
+        "dev": "/nix/store/ksc54ljd364syxxa08dajicn84zzsz4r-dbus-1.16.4-dev",
+        "doc": "/nix/store/zvl0w1fcxfp763w0rsrj295fbd55f2m7-dbus-1.16.4-doc",
+        "lib": "/nix/store/f14kb0nk1p1r0fjih2cy1q7vrbr25bha-dbus-1.16.4-lib",
+        "man": "/nix/store/3d96jqlsr396ivsrcmshy8b4smd58n54-dbus-1.16.4-man",
+        "out": "/nix/store/c06gldixprdhhv8cb7xi3zsfbc2fqhq2-dbus-1.16.4"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "dbus",
+      "broken": false,
+      "derivation": "/nix/store/0pgkznx7g43g1685aychg7h3dr747fis-dbus-1.16.4.drv",
+      "description": "Simple interprocess messaging system",
+      "install_id": "dbus",
+      "license": "GPL-2.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "dbus-1.16.4",
+      "pname": "dbus",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.106547Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "1.16.4",
+      "outputs_to_install": [
+        "man",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "debug": "/nix/store/v29v6jgzjkrygar2kh53i64f9brdib1p-dbus-1.16.4-debug",
+        "dev": "/nix/store/dsmg252pm3jqdrh797rp8j5n386dvclq-dbus-1.16.4-dev",
+        "doc": "/nix/store/xnxgzmnkq38lllwl1hx9dkhsf9ciax8s-dbus-1.16.4-doc",
+        "lib": "/nix/store/2val2kwc3rd08h4cjmgkiyij22vl288m-dbus-1.16.4-lib",
+        "man": "/nix/store/xfrcwvfs925kbsgh43cg15h2gig8q540-dbus-1.16.4-man",
+        "out": "/nix/store/673jpmxvly15pxm0wnp6iwx5lny9lvrr-dbus-1.16.4"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "desktop-file-utils",
+      "broken": false,
+      "derivation": "/nix/store/3vm7p36j5l638r0qszk1y9k3gzzscf23-desktop-file-utils-0.28.drv",
+      "description": "Command line utilities for working with .desktop files",
+      "install_id": "desktop-file-utils",
+      "license": "GPL-2.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "desktop-file-utils-0.28",
+      "pname": "desktop-file-utils",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.138955Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "0.28",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/ii01npqmy1j3vf309kl7x61gkpx8rnx2-desktop-file-utils-0.28"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "desktop-file-utils",
+      "broken": false,
+      "derivation": "/nix/store/pinhh9vfxyrla887ywavmck8qygm54mp-desktop-file-utils-0.28.drv",
+      "description": "Command line utilities for working with .desktop files",
+      "install_id": "desktop-file-utils",
+      "license": "GPL-2.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "desktop-file-utils-0.28",
+      "pname": "desktop-file-utils",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.107188Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "0.28",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/5fidqgcym618vnmr01f3hcva7dmxi2q0-desktop-file-utils-0.28"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "dpkg",
+      "broken": false,
+      "derivation": "/nix/store/bm08dmsq82lg1n2s2y0hml8pjlnknf5q-dpkg-1.23.7.drv",
+      "description": "Debian package manager",
+      "install_id": "dpkg",
+      "license": "GPL-2.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "dpkg-1.23.7",
+      "pname": "dpkg",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.187422Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "1.23.7",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/prr1sc8lrp3awvb80iggca9hxzqihlv3-dpkg-1.23.7"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "dpkg",
+      "broken": false,
+      "derivation": "/nix/store/3lisqmiym2s78jd92n71bj3iv041gqb7-dpkg-1.23.7.drv",
+      "description": "Debian package manager",
+      "install_id": "dpkg",
+      "license": "GPL-2.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "dpkg-1.23.7",
+      "pname": "dpkg",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.109608Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "1.23.7",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/pf8mjkljzm75rwz1ypwj7nzzma989764-dpkg-1.23.7"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "gcc",
+      "broken": false,
+      "derivation": "/nix/store/9qimvp62lrrwhcqmi5lwwqaqrqk4a4wa-gcc-wrapper-16.2.0.drv",
+      "description": "GNU Compiler Collection, version 16.2.0 (wrapper script)",
+      "install_id": "gcc",
+      "license": "GPL-3.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "gcc-wrapper-16.2.0",
+      "pname": "gcc",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.196285Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "16.2.0",
+      "outputs_to_install": [
+        "man",
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "info": "/nix/store/a90hkk0w50kvbmjm2m6c6287j739q917-gcc-wrapper-16.2.0-info",
+        "man": "/nix/store/m0simpc0fis8v8clz4xlv76q1gh71mzd-gcc-wrapper-16.2.0-man",
+        "out": "/nix/store/2ga8y6mc459zx4n7khd21r2yazlrxzzx-gcc-wrapper-16.2.0"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "gcc",
+      "broken": false,
+      "derivation": "/nix/store/8psyrzl22i7faxz8bpi112wmxg3658ny-gcc-wrapper-16.2.0.drv",
+      "description": "GNU Compiler Collection, version 16.2.0 (wrapper script)",
+      "install_id": "gcc",
+      "license": "GPL-3.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "gcc-wrapper-16.2.0",
+      "pname": "gcc",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.134930Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "16.2.0",
+      "outputs_to_install": [
+        "man",
+        "man",
+        "out",
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "info": "/nix/store/09w1fss40pfwzfpdjir0nci7nrfn3wd0-gcc-wrapper-16.2.0-info",
+        "man": "/nix/store/1lp3a9dq527nmn1qn6msbjxhf5fpflsv-gcc-wrapper-16.2.0-man",
+        "out": "/nix/store/ifybrwbk9v444cbc1nw2w40l7dfkxpjd-gcc-wrapper-16.2.0"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "gtk3",
+      "broken": false,
+      "derivation": "/nix/store/hvk7pxb62y36d34pcwdi5fnzck4lxmi5-gtk+3-3.24.52.drv",
+      "description": "Multi-platform toolkit for creating graphical user interfaces",
+      "install_id": "gtk3",
+      "license": "LGPL-2.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "gtk+3-3.24.52",
+      "pname": "gtk3",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.208891Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "gtk+3-3.24.52",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "debug": "/nix/store/dxw2gi24zcii3y88x82szai92hcfcb6f-gtk+3-3.24.52-debug",
+        "dev": "/nix/store/02pyc82b773mz9sa63lqva7l3wmb418d-gtk+3-3.24.52-dev",
+        "devdoc": "/nix/store/5j7hxqljrg322027yk4456hqwxzh2zbq-gtk+3-3.24.52-devdoc",
+        "out": "/nix/store/qf3yb5jdba3222nix5cjgmqswad6rry9-gtk+3-3.24.52"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "gtk3",
+      "broken": false,
+      "derivation": "/nix/store/2qqhc0n92hayxalc08mgylsbym9k4bb3-gtk+3-3.24.52.drv",
+      "description": "Multi-platform toolkit for creating graphical user interfaces",
+      "install_id": "gtk3",
+      "license": "LGPL-2.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "gtk+3-3.24.52",
+      "pname": "gtk3",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.147194Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "gtk+3-3.24.52",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "debug": "/nix/store/w2dzwd0gybpd6cbrx90gj0sc7awhbvzx-gtk+3-3.24.52-debug",
+        "dev": "/nix/store/h9dmrmdsmrz66z5g6501vp7l0j5vsdxs-gtk+3-3.24.52-dev",
+        "devdoc": "/nix/store/h5gk470725yadqj3d2zwk8imaxfndrl8-gtk+3-3.24.52-devdoc",
+        "out": "/nix/store/hrxfhna48l18gwqvfpq4g6njsdx2rrqx-gtk+3-3.24.52"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "libXScrnSaver",
+      "broken": false,
+      "derivation": "/nix/store/xv8mxhnf9faqhm006lgjzc04jfdrrifa-libxscrnsaver-1.2.5.drv",
+      "description": "X11 Screen Saver extension client library",
+      "install_id": "libXScrnSaver",
+      "license": "X11",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "libxscrnsaver-1.2.5",
+      "pname": "libXScrnSaver",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.338964Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "1.2.5",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/8vc7xizkj4szl9yi0n5lnx3a8vyzwlsa-libxscrnsaver-1.2.5"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "libXScrnSaver",
+      "broken": false,
+      "derivation": "/nix/store/cvd0idk30yx4gzlaf7a4z5khla6ans49-libxscrnsaver-1.2.5.drv",
+      "description": "X11 Screen Saver extension client library",
+      "install_id": "libXScrnSaver",
+      "license": "X11",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "libxscrnsaver-1.2.5",
+      "pname": "libXScrnSaver",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.231392Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "1.2.5",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/db801qdpgf963hbxpc0db5cvbw83inci-libxscrnsaver-1.2.5"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "libdrm",
+      "broken": false,
+      "derivation": "/nix/store/bvs3309wk0b40c4zp5mfis7mlwcsdbrh-libdrm-2.4.134.drv",
+      "description": "Direct Rendering Manager library and headers",
+      "install_id": "libdrm",
+      "license": "MIT",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "libdrm-2.4.134",
+      "pname": "libdrm",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.339774Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "2.4.134",
+      "outputs_to_install": [
+        "bin",
+        "bin",
+        "bin",
+        "bin"
+      ],
+      "outputs": {
+        "bin": "/nix/store/mjbfg74jzqaqcqklvxgcjpkvc0k8qh16-libdrm-2.4.134-bin",
+        "dev": "/nix/store/4zwjsr3lbm2hl0ya003apdm6lyjg0bnz-libdrm-2.4.134-dev",
+        "out": "/nix/store/nprp3hljs3avnvlk0x8zwvcaqkkwfylz-libdrm-2.4.134"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "libdrm",
+      "broken": false,
+      "derivation": "/nix/store/qd4aj0b99x2ddkm3q7ban9y6vv8n49pf-libdrm-2.4.134.drv",
+      "description": "Direct Rendering Manager library and headers",
+      "install_id": "libdrm",
+      "license": "MIT",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "libdrm-2.4.134",
+      "pname": "libdrm",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.232166Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "2.4.134",
+      "outputs_to_install": [
+        "bin",
+        "bin",
+        "bin",
+        "bin"
+      ],
+      "outputs": {
+        "bin": "/nix/store/55qfn1xhhxymbbm7s3iyfniz3crdwcfz-libdrm-2.4.134-bin",
+        "dev": "/nix/store/1xmk6sssymc8rd8bswxl330p0i34xfaj-libdrm-2.4.134-dev",
+        "out": "/nix/store/a3ll6ys0alf50cznrfcjz7iymh0kqwxa-libdrm-2.4.134"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "libgbm",
+      "broken": false,
+      "derivation": "/nix/store/m9hnrmi2wbh4vy561xx9xr789b3vb080-mesa-libgbm-26.1.3.drv",
+      "description": "Open source 3D graphics library",
+      "install_id": "libgbm",
+      "license": "MIT",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "mesa-libgbm-26.1.3",
+      "pname": "libgbm",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.340127Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "26.1.3",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/lcwpl06yv31ikiwlvmbhshawn0qcqyrr-mesa-libgbm-26.1.3"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "libgbm",
+      "broken": false,
+      "derivation": "/nix/store/935n1i20gizzqy8nm6yld8m8zkjawzvh-mesa-libgbm-26.1.3.drv",
+      "description": "Open source 3D graphics library",
+      "install_id": "libgbm",
+      "license": "MIT",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "mesa-libgbm-26.1.3",
+      "pname": "libgbm",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.232510Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "26.1.3",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/8bsy6rcf1yybx73sx2fsxm0v6niscgw0-mesa-libgbm-26.1.3"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "nodejs",
+      "broken": false,
+      "derivation": "/nix/store/z5bq2i4n0lqr9kmqrrpisgzi4p08z4gi-nodejs-24.22.3.drv",
+      "description": "Event-driven I/O framework for the V8 JavaScript engine",
+      "install_id": "nodejs",
+      "license": "MIT",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "nodejs-24.22.3",
+      "pname": "nodejs",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.481465Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "24.22.3",
+      "outputs_to_install": [
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/8prd4qbj9hrbj4zp0afyz5w6kdjrf3fn-nodejs-24.22.3"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "nodejs",
+      "broken": false,
+      "derivation": "/nix/store/0v5x3r2a8a2pr4g125v6wli5mkn03pri-nodejs-24.22.3.drv",
+      "description": "Event-driven I/O framework for the V8 JavaScript engine",
+      "install_id": "nodejs",
+      "license": "MIT",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "nodejs-24.22.3",
+      "pname": "nodejs",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.265223Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "24.22.3",
+      "outputs_to_install": [
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/b71pp6v8i9v6cjv6d3qnhbsb29p73bcz-nodejs-24.22.3"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "nspr",
+      "broken": false,
+      "derivation": "/nix/store/ps7c6xxskjfyjkvf3b6wv09lf618win8-nspr-4.40.drv",
+      "description": "Netscape Portable Runtime, a platform-neutral API for system-level and libc-like functions",
+      "install_id": "nspr",
+      "license": "MPL-2.0",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "nspr-4.40",
+      "pname": "nspr",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.485903Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "4.40",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "dev": "/nix/store/ys3xvxd6p734s1hxnbaswwbbpci5mmbk-nspr-4.40-dev",
+        "out": "/nix/store/3f291i2wvwzxvkcfn5ap8gw708bc5j6j-nspr-4.40"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "nspr",
+      "broken": false,
+      "derivation": "/nix/store/v4cc9yc67s9chnvl1zlb03b5imdpzrpr-nspr-4.40.drv",
+      "description": "Netscape Portable Runtime, a platform-neutral API for system-level and libc-like functions",
+      "install_id": "nspr",
+      "license": "MPL-2.0",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "nspr-4.40",
+      "pname": "nspr",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.265801Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "4.40",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "dev": "/nix/store/nf3i2ylxg8xnfdl9rxjh972a0pqb5ydy-nspr-4.40-dev",
+        "out": "/nix/store/inx6gwfv90ba541cz617sn10yixrc082-nspr-4.40"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "nss",
+      "broken": false,
+      "derivation": "/nix/store/m1npa399nrjqrhqx0gk98wwdz8q1l0jj-nss-3.125.1.drv",
+      "description": "Set of libraries for development of security-enabled client and server applications",
+      "install_id": "nss",
+      "license": "MPL-2.0",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "nss-3.125.1",
+      "pname": "nss",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.485939Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "3.125.1",
+      "outputs_to_install": [
+        "man",
+        "man",
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "dev": "/nix/store/s9vzs4fzd0kw76x015nxssggk9dl81kw-nss-3.125.1-dev",
+        "man": "/nix/store/cjmb4sf41s5b0pnz1aif87wd6qnyzdpp-nss-3.125.1-man",
+        "out": "/nix/store/16g7zl5zznmb8i6x1cazq7algr0slz5x-nss-3.125.1",
+        "tools": "/nix/store/xa2yvfj7pm9fp2dxjj9d6sq2wabg3nrh-nss-3.125.1-tools"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "nss",
+      "broken": false,
+      "derivation": "/nix/store/413q78q0d0yzv7b75q0dbd218anzfvny-nss-3.125.1.drv",
+      "description": "Set of libraries for development of security-enabled client and server applications",
+      "install_id": "nss",
+      "license": "MPL-2.0",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "nss-3.125.1",
+      "pname": "nss",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.265808Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "3.125.1",
+      "outputs_to_install": [
+        "man",
+        "man",
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "dev": "/nix/store/5agrqga90bh5g97xz2kj0aby0k2gyf47-nss-3.125.1-dev",
+        "man": "/nix/store/sinazkq0yhxkg0jv86m17qifmyf95r4l-nss-3.125.1-man",
+        "out": "/nix/store/72wjcwasd09wgbm1lrbqk079fyz8mpd0-nss-3.125.1",
+        "tools": "/nix/store/scl6bsw6sbfs71wiplg9m5z9a6n0k8sj-nss-3.125.1-tools"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "opencode",
+      "broken": false,
+      "derivation": "/nix/store/8948wib8jjbh7nzkzsf79710wy7q0znl-opencode-2.4.1.drv",
+      "description": "AI coding agent built for the terminal",
+      "install_id": "opencode",
+      "license": "MIT",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "opencode-2.4.1",
+      "pname": "opencode",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.498948Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "2.4.1",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/32q6dni25xs8k28m8lkgn85jq9jflhva-opencode-2.4.1"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "opencode",
+      "broken": false,
+      "derivation": "/nix/store/z6x2g42syb0pxqgw7q7i2p89n9lvba8m-opencode-2.4.1.drv",
+      "description": "AI coding agent built for the terminal",
+      "install_id": "opencode",
+      "license": "MIT",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "opencode-2.4.1",
+      "pname": "opencode",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.278421Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "2.4.1",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/cxypk2rw7gkmbpn9k6am2b0qzmh8mwxr-opencode-2.4.1"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "opencode-desktop",
+      "broken": false,
+      "derivation": "/nix/store/1p9qmjmsnv282y89assrq5vlz37cn4i0-opencode-desktop-2.4.1.drv",
+      "description": "AI coding agent desktop client",
+      "install_id": "opencode-desktop",
+      "license": "MIT",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "opencode-desktop-2.4.1",
+      "pname": "opencode-desktop",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.498956Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "2.4.1",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/kjyacn0spcs7xx0v4805n66a6i00plx3-opencode-desktop-2.4.1"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "opencode-desktop",
+      "broken": false,
+      "derivation": "/nix/store/4jx2yzk0zk1189mzry50q579djl80kzv-opencode-desktop-2.4.1.drv",
+      "description": "AI coding agent desktop client",
+      "install_id": "opencode-desktop",
+      "license": "MIT",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "opencode-desktop-2.4.1",
+      "pname": "opencode-desktop",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.278428Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "2.4.1",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/1xz3nafmcjk771amfc721886sl08dg15-opencode-desktop-2.4.1"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "patchelf",
+      "broken": false,
+      "derivation": "/nix/store/h8g30p2dgn63v5pwg4llb9mf04vivw29-patchelf-0.15.2.drv",
+      "description": "Small utility to modify the dynamic linker and RPATH of ELF executables",
+      "install_id": "patchelf",
+      "license": "GPL-3.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "patchelf-0.15.2",
+      "pname": "patchelf",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.506563Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "0.15.2",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/06vv1xkkvplq5jsbdl7kwacs2ll47myl-patchelf-0.15.2"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "patchelf",
+      "broken": false,
+      "derivation": "/nix/store/490120ky5jc5y15rab351kjcbcc18qhf-patchelf-0.15.2.drv",
+      "description": "Small utility to modify the dynamic linker and RPATH of ELF executables",
+      "install_id": "patchelf",
+      "license": "GPL-3.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "patchelf-0.15.2",
+      "pname": "patchelf",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.281633Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "0.15.2",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/v8rvs8a53pimhkhr4x6k8mqdnr2l171r-patchelf-0.15.2"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "pkg-config",
+      "broken": false,
+      "derivation": "/nix/store/i6fcnync8zkya4wmagd79np807qzvyg1-pkg-config-wrapper-0.29.2.drv",
+      "description": "Tool that allows packages to find out information about other packages (wrapper script)",
+      "install_id": "pkg-config",
+      "license": "GPL-2.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "pkg-config-wrapper-0.29.2",
+      "pname": "pkg-config",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.525309Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "0.29.2",
+      "outputs_to_install": [
+        "man",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "doc": "/nix/store/sgcz1p7m54kwnwwpm54hhgchq0lay0nq-pkg-config-wrapper-0.29.2-doc",
+        "man": "/nix/store/0v3f3rjl143145jpjbk2agz711g4d7xv-pkg-config-wrapper-0.29.2-man",
+        "out": "/nix/store/mxhdqj87yk1yg6l8kmhp53f4s5zjryjx-pkg-config-wrapper-0.29.2"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "pkg-config",
+      "broken": false,
+      "derivation": "/nix/store/zs9mwhlr8qvny2snhlif90lhnhkgp5n0-pkg-config-wrapper-0.29.2.drv",
+      "description": "Tool that allows packages to find out information about other packages (wrapper script)",
+      "install_id": "pkg-config",
+      "license": "GPL-2.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "pkg-config-wrapper-0.29.2",
+      "pname": "pkg-config",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.299460Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "0.29.2",
+      "outputs_to_install": [
+        "man",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "doc": "/nix/store/ijb5z5vhxwvam8gyjzcpmvzsjr3pz5bd-pkg-config-wrapper-0.29.2-doc",
+        "man": "/nix/store/37rj21l9inim8csip34rlmc9288fz5ic-pkg-config-wrapper-0.29.2-man",
+        "out": "/nix/store/pwb58krz8i9lh9dhgi3nzp046abawapl-pkg-config-wrapper-0.29.2"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "pulseaudio",
+      "broken": false,
+      "derivation": "/nix/store/q29aa1jw728m84irqy3xflp5f19zk983-pulseaudio-17.0.drv",
+      "description": "Sound server for POSIX and Win32 systems",
+      "install_id": "pulseaudio",
+      "license": "LGPL-2.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "pulseaudio-17.0",
+      "pname": "pulseaudio",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.530076Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "17.0",
+      "outputs_to_install": [
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "dev": "/nix/store/5xg2pmp7xg3m97lp6w34qfsh8vwpscja-pulseaudio-17.0-dev",
+        "out": "/nix/store/5k1w4hmsmvhch34ah37g16l9qgj1h2dq-pulseaudio-17.0"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "pulseaudio",
+      "broken": false,
+      "derivation": "/nix/store/22n41kmi9kfcs7c1000k5y4j56i25gax-pulseaudio-17.0.drv",
+      "description": "Sound server for POSIX and Win32 systems",
+      "install_id": "pulseaudio",
+      "license": "LGPL-2.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "pulseaudio-17.0",
+      "pname": "pulseaudio",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.303920Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "17.0",
+      "outputs_to_install": [
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "dev": "/nix/store/1kkxbvph1zh39d9jsmgpqx547w3hanxv-pulseaudio-17.0-dev",
+        "out": "/nix/store/9c6mm08apb3nmh49k6vngvch1g1pp2sz-pulseaudio-17.0"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "squashfsTools",
+      "broken": false,
+      "derivation": "/nix/store/21c7zai83wsmwl2cg4h61sh6idgpw4hc-squashfs-tools-4.7.5.drv",
+      "description": "Tool for creating and unpacking squashfs filesystems",
+      "install_id": "squashfsTools",
+      "license": "GPL-2.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "squashfs-tools-4.7.5",
+      "pname": "squashfsTools",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.672584Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "4.7.5",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/l2sggf55q2aj6n4p86rqzsj3sdyqxmi1-squashfs-tools-4.7.5"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "squashfsTools",
+      "broken": false,
+      "derivation": "/nix/store/zbvmvc196c4qfc08z6rm2nkglfngm3vy-squashfs-tools-4.7.5.drv",
+      "description": "Tool for creating and unpacking squashfs filesystems",
+      "install_id": "squashfsTools",
+      "license": "GPL-2.0-or-later",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "squashfs-tools-4.7.5",
+      "pname": "squashfsTools",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.428524Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "4.7.5",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/c1ppya716z9d1kmc4a5m9s4dz0whqzzx-squashfs-tools-4.7.5"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "tor",
+      "broken": false,
+      "derivation": "/nix/store/m3d4ihb9x4iax1vi7j7mlckyg0ngidsv-tor-0.4.9.17.drv",
+      "description": "Anonymizing overlay network",
+      "install_id": "tor",
+      "license": "[ BSD-3-Clause, GPL-3.0-only ]",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "tor-0.4.9.17",
+      "pname": "tor",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.725868Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "0.4.9.17",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "geoip": "/nix/store/ccnwbvwkwxl0hnrplmwc336vyw28881p-tor-0.4.9.17-geoip",
+        "out": "/nix/store/rwva670v7lv211q3lbi51g6h20gihg05-tor-0.4.9.17"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "tor",
+      "broken": false,
+      "derivation": "/nix/store/29byhdgnfa8h0jcs71bna4kg0wm0pcm4-tor-0.4.9.17.drv",
+      "description": "Anonymizing overlay network",
+      "install_id": "tor",
+      "license": "[ BSD-3-Clause, GPL-3.0-only ]",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "tor-0.4.9.17",
+      "pname": "tor",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.462322Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "0.4.9.17",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "geoip": "/nix/store/qb966s17z8jsddjryk0w7fi8lzrc974v-tor-0.4.9.17-geoip",
+        "out": "/nix/store/n4j3jfjlqvahy2a9xikqzz2xx19piz4l-tor-0.4.9.17"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "usque",
+      "broken": false,
+      "derivation": "/nix/store/hphdvjrchvd3m7il3bfraynw4shp27xg-usque-4.2.1.drv",
+      "description": "Open-source reimplementation of the Cloudflare WARP client's MASQUE protocol",
+      "install_id": "usque",
+      "license": "MIT",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "usque-4.2.1",
+      "pname": "usque",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.755202Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "4.2.1",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/302xk4qihiapyczvcyviiyljqpkb3jak-usque-4.2.1"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "usque",
+      "broken": false,
+      "derivation": "/nix/store/4va3z8jipsqwppkxy59wjz8njgl557jj-usque-4.2.1.drv",
+      "description": "Open-source reimplementation of the Cloudflare WARP client's MASQUE protocol",
+      "install_id": "usque",
+      "license": "MIT",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "usque-4.2.1",
+      "pname": "usque",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.490069Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "4.2.1",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/q0g5vfm95xvrmniklnshv0vdin877b6w-usque-4.2.1"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "util-linux",
+      "broken": false,
+      "derivation": "/nix/store/fnxb79r3hdy9g2fkljmwkx6y50pa2l4f-util-linux-2.42.4.drv",
+      "description": "Set of system utilities for Linux",
+      "install_id": "util-linux",
+      "license": "[ GPL-1.0-or-later, GPL-2.0-only, GPL-2.0-or-later, GPL-3.0-or-later, LGPL-2.1-or-later, MIT, BSD-2-Clause, BSD-3-Clause, EUPL-1.2, Public Domain ]",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "util-linux-2.42.4",
+      "pname": "util-linux",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.755265Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "2.42.4",
+      "outputs_to_install": [
+        "bin",
+        "bin",
+        "bin",
+        "man"
+      ],
+      "outputs": {
+        "bin": "/nix/store/m23bhbr38k1fhh3q2lwd27p7qa3kxvd1-util-linux-2.42.4-bin",
+        "debug": "/nix/store/ay6acc3di6vykh02dpwaxabdg21yn195-util-linux-2.42.4-debug",
+        "dev": "/nix/store/2y2bmzb5hf36x8f3r5g84krcadb7385d-util-linux-2.42.4-dev",
+        "lastlog": "/nix/store/g7zxwm0xr0n4vb6haijhnq46wl9697k4-util-linux-2.42.4-lastlog",
+        "lib": "/nix/store/0hslirhwmr6nzqrvi4kcdk4gggqjszr0-util-linux-2.42.4-lib",
+        "login": "/nix/store/8d2rbpissnb5z1kqjpg9kgr8jsrlw9ka-util-linux-2.42.4-login",
+        "man": "/nix/store/9axx8k95r4f5vjmi56bg4lrzry1hf3f4-util-linux-2.42.4-man",
+        "mount": "/nix/store/jw64mbdiwg6lnd1mnjxi61pjrdxhkslx-util-linux-2.42.4-mount",
+        "out": "/nix/store/9ppwnxrvb4jkxfkka5jscvwdpgqsi8kp-util-linux-2.42.4",
+        "swap": "/nix/store/bc5fzvnlhnzfsd8v5lys810xvp0nqw4r-util-linux-2.42.4-swap"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 7
+    },
+    {
+      "attr_path": "util-linux",
+      "broken": false,
+      "derivation": "/nix/store/z6g3bvm14a48saanainq1qalhyz69fp9-util-linux-2.42.4.drv",
+      "description": "Set of system utilities for Linux",
+      "install_id": "util-linux",
+      "license": "[ GPL-1.0-or-later, GPL-2.0-only, GPL-2.0-or-later, GPL-3.0-or-later, LGPL-2.1-or-later, MIT, BSD-2-Clause, BSD-3-Clause, EUPL-1.2, Public Domain ]",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "util-linux-2.42.4",
+      "pname": "util-linux",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.490126Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "2.42.4",
+      "outputs_to_install": [
+        "bin",
+        "bin",
+        "bin",
+        "man"
+      ],
+      "outputs": {
+        "bin": "/nix/store/2ifqxac9bqngg0i6xvg5cd6817imi0q5-util-linux-2.42.4-bin",
+        "debug": "/nix/store/i60j82pm4zlg2lkfzfbnj9fxz6ifirmm-util-linux-2.42.4-debug",
+        "dev": "/nix/store/4kq6hgwyivdaraa4slndbsr78gsns4hq-util-linux-2.42.4-dev",
+        "lastlog": "/nix/store/lz2prqswzmrpvw3dixq19vpsk9kzm0v5-util-linux-2.42.4-lastlog",
+        "lib": "/nix/store/nlk3nc67lzvgzh5djm698x9qzlacsy72-util-linux-2.42.4-lib",
+        "login": "/nix/store/kd24flz2slxml60qk46f7fkaq2v01c5y-util-linux-2.42.4-login",
+        "man": "/nix/store/dszvsa7hl6r3ijk7z68jh2hgli9jqprc-util-linux-2.42.4-man",
+        "mount": "/nix/store/i2fla7b001k1iwmwl2asqz3r3s1ldffn-util-linux-2.42.4-mount",
+        "out": "/nix/store/92scyvks8kcvp116fbsrj8m2qlfq1ml8-util-linux-2.42.4",
+        "swap": "/nix/store/lcd8y6ipxg0f68qswps775y6ldcxinhw-util-linux-2.42.4-swap"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 7
+    },
+    {
+      "attr_path": "uv",
+      "broken": false,
+      "derivation": "/nix/store/cg5n3crailj37m6783l8w9j89v4068pn-uv-0.13.10.drv",
+      "description": "Extremely fast Python package installer and resolver, written in Rust",
+      "install_id": "uv",
+      "license": "[ Apache-2.0, MIT ]",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "uv-0.13.10",
+      "pname": "uv",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.755360Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "0.13.10",
+      "outputs_to_install": [
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/65kycak3h52q4v0cgv31ir4rlvxv387z-uv-0.13.10"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "uv",
+      "broken": false,
+      "derivation": "/nix/store/1jgjmwjkix9bdj8rfmjks23b1x0yjz8x-uv-0.13.10.drv",
+      "description": "Extremely fast Python package installer and resolver, written in Rust",
+      "install_id": "uv",
+      "license": "[ Apache-2.0, MIT ]",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "uv-0.13.10",
+      "pname": "uv",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.490224Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "0.13.10",
+      "outputs_to_install": [
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/bx4rkvpf3g4wcnr9dzk9fkxp9ajw8dv3-uv-0.13.10"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "xdotool",
+      "broken": false,
+      "derivation": "/nix/store/ga7qhmxj8bnmzj88k5da77im9df77i84-xdotool-4.20260303.1.drv",
+      "description": "Fake keyboard/mouse input, window management, and more",
+      "install_id": "xdotool",
+      "license": "BSD-3-Clause",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "xdotool-4.20260303.1",
+      "pname": "xdotool",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.775703Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "4.20260303.1",
+      "outputs_to_install": [
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/j3jghzcx36q07dpawiw4x275nq6hkgda-xdotool-4.20260303.1"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "xdotool",
+      "broken": false,
+      "derivation": "/nix/store/mlia2012vfgdza54ygz4ml2g82p595nn-xdotool-4.20260303.1.drv",
+      "description": "Fake keyboard/mouse input, window management, and more",
+      "install_id": "xdotool",
+      "license": "BSD-3-Clause",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "xdotool-4.20260303.1",
+      "pname": "xdotool",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.505744Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "4.20260303.1",
+      "outputs_to_install": [
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/dax3zzrrab4fl3hygxdnfhsw6hq3kw58-xdotool-4.20260303.1"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "xray",
+      "broken": false,
+      "derivation": "/nix/store/ynjjvindn18adlh51fb863k0i8x7hxwn-xray-26.11.9.drv",
+      "description": "Platform for building proxies to bypass network restrictions. A replacement for v2ray-core, with XTLS support and fully compatible configuration",
+      "install_id": "xray",
+      "license": "MPL-2.0",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "xray-26.11.9",
+      "pname": "xray",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.777187Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "26.11.9",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/nkxqasa3aa2lzzhawl4i306wzfji8856-xray-26.11.9"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "xray",
+      "broken": false,
+      "derivation": "/nix/store/r1i6g5z3q59dfgr4hnj3vz0kdsf2n180-xray-26.11.9.drv",
+      "description": "Platform for building proxies to bypass network restrictions. A replacement for v2ray-core, with XTLS support and fully compatible configuration",
+      "install_id": "xray",
+      "license": "MPL-2.0",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "xray-26.11.9",
+      "pname": "xray",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.507270Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "26.11.9",
+      "outputs_to_install": [
+        "out"
+      ],
+      "outputs": {
+        "out": "/nix/store/v3yhzfkb592rfrrlkfwkd1r86jvx37ar-xray-26.11.9"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "zlib",
+      "broken": false,
+      "derivation": "/nix/store/awyig3rj4b86jkmsf125y7qk3z0b3adv-zlib-1.4.drv",
+      "description": "Lossless data-compression library",
+      "install_id": "zlib",
+      "license": "Zlib",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "zlib-1.4",
+      "pname": "zlib",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:15:07.779239Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "1.4",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "dev": "/nix/store/c864m7z0d44g99hjq1dvpfrlijk6nkbc-zlib-1.4-dev",
+        "out": "/nix/store/0cj03jz30pbn4spjb75vxjba5b8q47cs-zlib-1.4",
+        "static": "/nix/store/8n9c9h9xydch6k5v49wszwavl911597z-zlib-1.4-static"
+      },
+      "system": "aarch64-linux",
+      "group": "toplevel",
+      "priority": 5
+    },
+    {
+      "attr_path": "zlib",
+      "broken": false,
+      "derivation": "/nix/store/v7kwm6jfvjm1ca0mw8g898wzzc8ww813-zlib-1.4.drv",
+      "description": "Lossless data-compression library",
+      "install_id": "zlib",
+      "license": "Zlib",
+      "locked_url": "https://github.com/flox/nixpkgs?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "name": "zlib-1.4",
+      "pname": "zlib",
+      "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+      "rev_count": 1133805,
+      "rev_date": "2026-12-01T01:18:00Z",
+      "scrape_date": "2026-12-03T06:43:40.509373Z",
+      "stabilities": [
+        "staging",
+        "unstable"
+      ],
+      "unfree": false,
+      "version": "1.4",
+      "outputs_to_install": [
+        "out",
+        "out",
+        "out",
+        "out",
+        "out",
+        "out",
+        "out"
+      ],
+      "outputs": {
+        "dev": "/nix/store/mz2hywdfvzydizphbrl8svjn5bh4flxk-zlib-1.4-dev",
+        "out": "/nix/store/chbc3fmijyvb0nb60llgvdd9x7m71lm3-zlib-1.4",
+        "static": "/nix/store/mi5fq14wbjgysmqvrbnr1idlq5j4nbmr-zlib-1.4-static"
+      },
+      "system": "x86_64-linux",
+      "group": "toplevel",
+      "priority": 5
+    }
+  ]
+}

@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
-ROOT = Path(SPECPATH).resolve()
+ROOT = Path(SPECPATH).resolve().parents[1]
 SRC = ROOT / 'src'
 IS_WINDOWS = sys.platform == 'win32'
 
@@ -48,15 +48,13 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['pytest', 'unittest', 'webview', 'pythonnet', 'clr_loader', 'numpy', 'pandas', 'PIL', 'tkinter', '_tkinter'],
+    excludes=['pytest', 'unittest', 'webview', 'pythonnet', 'clr_loader', 'numpy', 'pandas', 'tkinter', '_tkinter'],
     noarchive=False,
 )
 
 pyz = PYZ(a.pure)
 
 exe_kwargs = dict(
-    pyz,
-    a.scripts,
     name='KoreSetup',
     debug=False,
     bootloader_ignore_signals=False,
@@ -68,11 +66,6 @@ exe_kwargs = dict(
 if IS_WINDOWS:
     # onefile GUI exe with version resource + icon
     exe_kwargs = dict(
-        pyz,
-        a.scripts,
-        a.binaries,
-        a.datas,
-        [],
         name='KoreSetup',
         debug=False,
         bootloader_ignore_signals=False,
@@ -80,8 +73,11 @@ if IS_WINDOWS:
         upx=False,
         console=False,
         uac_admin=False,
-        icon=str(ROOT / 'app.ico'),
-        version=str(ROOT / 'version_info.txt'),
+        icon=str(ROOT / 'assets/branding/app.ico'),
+        version=str(ROOT / 'packaging/windows/version_info.txt'),
     )
 
-exe = EXE(**exe_kwargs)
+exe_args = (pyz, a.scripts, a.binaries, a.datas, []) if IS_WINDOWS else (pyz, a.scripts)
+exe = EXE(*exe_args, **exe_kwargs)
+if not IS_WINDOWS:
+    coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name='KoreSetup')

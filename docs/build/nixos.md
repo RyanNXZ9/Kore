@@ -20,6 +20,32 @@ kore-setup                  # integra, sobe o daemon e abre o desktop
 kore-doctor                 # diagnóstico
 ```
 
+### Build local sem Docker
+
+```bash
+nix build .#kore .#koreDesktop --out-link result-nixos
+./result-nixos/bin/kore-setup
+```
+
+Em 10/12/2026, o build nativo dos dois pacotes passou neste NixOS. O executável
+`result-nixos/bin/kore-setup --version` respondeu `1.0.15`. Os checks do flake
+passaram com 114 testes e 1 skip; no Python do host, 115 testes passaram.
+Durante o desenvolvimento, o build usou um snapshot local com os arquivos novos,
+pois o flake Git omite arquivos ainda não adicionados ao repositório.
+
+O fluxo de empacotamento usa `bash build_kore.sh` para gerar o backend
+`dist/KoreSetup/` e o AppImage com desktop. Flox é uma opção para fornecer as
+dependências (`flox activate -- bash build_kore.sh`). `--backend-only`
+gera somente o backend. O diretório PyInstaller completo é necessário. Esse
+build nativo conserva dependências do ambiente em que foi gerado; não comprova
+portabilidade para outras distros. Dependências e uso em [appimage.md](appimage.md).
+
+A descoberta de modelos agora usa `OPENCODE_DB=:memory:` somente no subprocesso
+de consulta e reaproveita o cache quando outra consulta está em andamento.
+Isso evita a disputa observada com as migrações SQLite do desktop no primeiro
+uso; a configuração e o banco de conversas do usuário continuam no runtime
+normal. A opção foi confirmada no CLI 2.5.1 com consulta offline sem criar `.db`.
+
 `nix run .#` funciona sem instalar, mas o executável fica em um path transitório
 do `/nix/store`. Se o autostart for criado nesse modo, ele deixa de funcionar
 depois de um `nix-collect-garbage`. O doctor detecta e avisa; para uso diário,

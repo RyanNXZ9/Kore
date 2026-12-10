@@ -161,12 +161,12 @@ def _lane_shim_script() -> str:
             "# Kore lane shim: wraps the real opencode CLI with the Kore proxy/rotation lane.\n"
             f'exec {shlex.quote(stable)} "$@"\n'
         )
-    zen = Path(__file__).resolve().parent / "zen_lane.py"
-    py = Path(sys.executable)
+    from kore_common import kore_launch_argv
+    command = shlex.join(kore_launch_argv("--lane"))
     return (
         "#!/usr/bin/env bash\n"
         "# Kore lane shim: wraps the real opencode CLI with the Kore proxy/rotation lane.\n"
-        f'exec {shlex.quote(str(py))} {shlex.quote(str(zen))} "$@"\n'
+        f'exec {command} "$@"\n'
     )
 
 
@@ -279,7 +279,7 @@ def install_and_launch(silent: bool = True) -> tuple[bool, str]:
 
     _stop_running_kore_daemons()
 
-    if getattr(sys, "frozen", False):
+    if os.name == "nt" and getattr(sys, "frozen", False):
         installed_exe = KORE_DIR / "Kore.exe"
         src_exe = Path(sys.executable).resolve()
         if src_exe != installed_exe.resolve():
@@ -366,6 +366,28 @@ def _attach_parent_console() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args == ["--version"]:
+        print(VERSION)
+        return 0
+    if args and args[0] == "--sandbox":
+        import kore_sandbox
+        return kore_sandbox.main(args[1:])
+    if args and args[0] == "--doctor":
+        import doctor
+        return doctor.main()
+    if args and args[0] == "--lane":
+        import zen_lane
+        sys.argv = [sys.argv[0], *args[1:]]
+        return zen_lane.main()
+    if args == ["--check-bundle"]:
+        import kore_bundle
+        return kore_bundle.check()
+    if args and args[0] == "--desktop":
+        target = find_opencode_desktop()
+        if not target:
+            print("OpenCode Desktop não encontrado.", file=sys.stderr)
+            return 1
+        return subprocess.call([target, *args[1:]], env=_desktop_env())
     if len(args) >= 2 and args[0] == "--worker":
         role = args[1].lower()
         if role == "keeper":
