@@ -47,15 +47,15 @@ from ouc_common import (
 )
 
 POLL_SECONDS = 3
-COOLDOWN_SECONDS = 75
+COOLDOWN_SECONDS = 12
 # If the limit comes back this soon after a new IP, that IP was already used up (shared addresses: WARP,
 # Tor and proxy IPs are used by many people, and each one only has so many free messages per day).
 # Then we look for the next address right away instead of waiting the normal cooldown, up to
-# FAILED_HOPS_MAX in a row, and only then pause.
+# FAILED_HOPS_MAX in a row, and only then pause briefly.
 REWALL_SECONDS = 180
-FAILED_HOPS_MAX = 6  # stop burning cycles when shared WARP /64s are exhausted; switch to Tor or pause sooner
-HUNT_GAP_SECONDS = 12   # minimum gap between two quick tries (lets the 'continue' come back)
-BACKOFF_SECONDS = 3 * 60
+FAILED_HOPS_MAX = 10  # give WARP fresh-registration hops priority before pausing or swapping lanes
+HUNT_GAP_SECONDS = 6    # minimum gap between two quick tries (lets the 'continue' come back)
+BACKOFF_SECONDS = 45
 TOR_TRIES = 4
 HEARTBEAT_FILE = GUARD_LOG_FILE.parent / "heartbeat.txt"
 KICK_FILE = GUARD_LOG_FILE.parent / "kick"   # written by the app's "Try now" / "Try Tor": end the pause now
@@ -156,9 +156,51 @@ def _load_state() -> dict:
     return _default_state()
 
 
+def _sync_external_state(state: dict) -> None:
+    """Merge blacklist, hop counters, and pending sessions written to state.json by kore_daemon."""
+    if not GUARD_STATE_FILE.is_file():
+        return
+    try:
+        disk = json.loads(GUARD_STATE_FILE.read_text(encoding="utf-8"))
+        if not isinstance(disk, dict):
+            return
+    except Exception:
+        return
+    now = time.time()
+    mem_burnt = state.get("burnt_until") if isinstance(state.get("burnt_until"), dict) else {}
+    dsk_burnt = disk.get("burnt_until") if isinstance(disk.get("burnt_until"), dict) else {}
+    if dsk_burnt:
+        merged_burnt: dict[str, float] = {}
+        for k, v in (*mem_burnt.items(), *dsk_burnt.items()):
+            fv = float(v or 0)
+            if k and fv > now:
+                merged_burnt[str(k)] = max(fv, merged_burnt.get(str(k), 0.0))
+        merged_burnt = dict(list(merged_burnt.items())[-BLACKLIST_MAX:])
+        state["burnt_until"] = merged_burnt
+        state["blacklist"] = list(merged_burnt.keys())
+    if float(disk.get("last_ok_hop", 0) or 0) > float(state.get("last_ok_hop", 0) or 0):
+        state["last_ok_hop"] = float(disk["last_ok_hop"])
+        state["last_hop"] = max(int(state.get("last_hop", 0) or 0), int(disk.get("last_hop", 0) or 0))
+        state["hops"] = max(int(state.get("hops", 0) or 0), int(disk.get("hops", 0) or 0))
+        state["day_hops"] = max(int(state.get("day_hops", 0) or 0), int(disk.get("day_hops", 0) or 0))
+        for k in ("current", "verified_ip", "verified_by", "last_rotate_ok", "last_error"):
+            if k in disk:
+                state[k] = disk[k]
+    dsk_pending = disk.get("pending") if isinstance(disk.get("pending"), dict) else {}
+    if dsk_pending:
+        mem_pending = state.setdefault("pending", {})
+        resumed = state.get("resumed") if isinstance(state.get("resumed"), dict) else {}
+        for sid, seen_ts in dsk_pending.items():
+            if sid and float(resumed.get(sid, 0) or 0) < float(seen_ts or 0):
+                mem_pending.setdefault(sid, seen_ts)
+
+
 def _save_state(state: dict) -> None:
     try:
-        GUARD_STATE_FILE.write_text(json.dumps(state), encoding="utf-8")
+        _sync_external_state(state)
+        tmp = GUARD_STATE_FILE.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(state), encoding="utf-8")
+        os.replace(tmp, GUARD_STATE_FILE)
     except Exception:
         pass
 
@@ -1360,6 +1402,17 @@ def _rotate(
                 attempts_used = 1
 
         if not new_v6:
+            warp_endpoints = (
+                "",
+                "162.159.192.1:2408",
+                "188.114.96.1:2408",
+                "162.159.193.5:2408",
+                "188.114.98.1:2408",
+                "162.159.195.1:2408",
+                "162.159.192.1:500",
+                "188.114.96.1:4500",
+            )
+            rapid_rewall = (int(time.time()) - int(state.get("last_ok_hop", 0) or 0)) <= REWALL_SECONDS
             with keeper_pause_ctx("zen-guard", seconds=180):
                 for attempt in range(1, MAX_HOP_TRIES + 1):
                     if time.monotonic() >= rotate_deadline:
@@ -1367,7 +1420,17 @@ def _rotate(
                         break
                     attempts_used = attempt
                     _heartbeat()
-                    cand = hop_once(warp_bin, max_reg_tries=2)
+                    use_new_reg = rapid_rewall or (attempt >= 2)
+                    alt_ep = warp_endpoints[(attempt - 1) % len(warp_endpoints)] if attempt >= 2 else ""
+                    try:
+                        cand = hop_once(
+                            warp_bin,
+                            max_reg_tries=2,
+                            force_new_reg=use_new_reg,
+                            alt_endpoint=alt_ep,
+                        )
+                    except TypeError:
+                        cand = hop_once(warp_bin, max_reg_tries=2)
                     if not cand:
                         if warp_path_leaking(max_age=60):
                             last_result = "leak"
@@ -1990,6 +2053,7 @@ def main() -> int:
             time.sleep(1.0)
         try:
             _heartbeat()
+            _sync_external_state(state)
             now = int(time.time())
             _clear_provider_waits(state)
             if _egress_mode() == "vpn":

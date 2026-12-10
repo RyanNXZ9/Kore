@@ -1155,22 +1155,65 @@ def fetch_opencode_aaaa_pool() -> list[str]:
     return sorted(pool)
 
 
-def hop_once(warp_bin: str, max_reg_tries: int = 3) -> str:
+def hop_once(
+    warp_bin: str,
+    max_reg_tries: int = 3,
+    force_new_reg: bool = False,
+    alt_endpoint: str = "",
+) -> str:
     """Perform one WARP rotation and return the new external IPv6 ('' when it failed)."""
-    new_ip = _hop_once_inner(warp_bin, max_reg_tries)
+    new_ip = _hop_once_inner(
+        warp_bin,
+        max_reg_tries=max_reg_tries,
+        force_new_reg=force_new_reg,
+        alt_endpoint=alt_endpoint,
+    )
     if new_ip:
         bump_egress_epoch()
     return new_ip
 
 
-def _hop_once_inner(warp_bin: str, max_reg_tries: int = 3) -> str:
-    # 1. Gentle non-destructive rotation first: rotate cryptographic keys & reset endpoint.
-    # This forces Cloudflare Anycast to negotiate a new peer session WITHOUT wiping the account/device registration!
-    run_warp(["tunnel", "rotate-keys"], warp_bin=warp_bin)
-    run_warp(["tunnel", "endpoint", "reset"], warp_bin=warp_bin)
-    run_warp(["disconnect"], warp_bin=warp_bin)
-    time.sleep(1.0)
-    run_warp(["connect"], warp_bin=warp_bin)
+def _hop_once_inner(
+    warp_bin: str,
+    max_reg_tries: int = 3,
+    force_new_reg: bool = False,
+    alt_endpoint: str = "",
+) -> str:
+    scope = current_warp_scope()
+
+    if force_new_reg:
+        # Full consumer lease renewal: drops sticky /64 assignment tied to the previous registration keypair.
+        run_warp(["disconnect"], warp_bin=warp_bin)
+        run_warp(["registration", "delete"], warp_bin=warp_bin)
+        time.sleep(0.6)
+        registered = False
+        for _ in range(max(1, max_reg_tries)):
+            rc, out = run_warp(["registration", "new"], warp_bin=warp_bin)
+            if rc == 0 or "already" in (out or "").lower():
+                registered = True
+                break
+            time.sleep(2.0)
+        if not registered:
+            # Recover gracefully if registration endpoint rate-limited `registration new`
+            run_warp(["registration", "new"], warp_bin=warp_bin)
+        if alt_endpoint:
+            run_warp(["tunnel", "endpoint", "set", alt_endpoint.strip()], warp_bin=warp_bin)
+        else:
+            run_warp(["tunnel", "endpoint", "reset"], warp_bin=warp_bin)
+        run_warp(["tunnel", "rotate-keys"], warp_bin=warp_bin)
+        apply_warp_mode(scope, warp_bin=warp_bin)
+        run_warp(["connect"], warp_bin=warp_bin)
+    else:
+        # 1. Fast non-destructive rotation first: rotate cryptographic keys & endpoint, and enforce scope mode.
+        run_warp(["tunnel", "rotate-keys"], warp_bin=warp_bin)
+        if alt_endpoint:
+            run_warp(["tunnel", "endpoint", "set", alt_endpoint.strip()], warp_bin=warp_bin)
+        else:
+            run_warp(["tunnel", "endpoint", "reset"], warp_bin=warp_bin)
+        run_warp(["disconnect"], warp_bin=warp_bin)
+        apply_warp_mode(scope, warp_bin=warp_bin)
+        time.sleep(0.8)
+        run_warp(["connect"], warp_bin=warp_bin)
 
     leaks = 0
     for _ in range(8):

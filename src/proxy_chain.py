@@ -362,16 +362,17 @@ def open_multi_egress_upstream(host: str, port: int, warp_fallback_fn) -> socket
     mode = cfg.get("mode", "warp")
 
     if mode == "tor":
-        target = get_active_tor_target()
-        if not target:
+        from tor_manager import is_tor_bootstrapped
+        ready, _ = is_tor_bootstrapped()
+        if not ready:
             ok, msg = start_portable_tor()
             if not ok:
                 if warp_fallback_fn and not (os.environ.get("OUC_STRICT_PROXY") == "1" or (LANE_DIR / "strict_proxy.flag").is_file()):
                     return warp_fallback_fn(host, port)
                 raise ConnectionError(f"Could not connect via Tor: {msg}")
-            target = get_active_tor_target() or ("127.0.0.1", 9050)
+        target = get_active_tor_target() or ("127.0.0.1", 9050)
         try:
-            return open_socks5_tunnel(host, port, socks_host=target[0], socks_port=target[1], timeout=10.0)
+            return open_socks5_tunnel(host, port, socks_host=target[0], socks_port=target[1], timeout=20.0)
         except Exception:
             if warp_fallback_fn and not (os.environ.get("OUC_STRICT_PROXY") == "1" or (LANE_DIR / "strict_proxy.flag").is_file()):
                 return warp_fallback_fn(host, port)

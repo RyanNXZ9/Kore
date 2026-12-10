@@ -36,6 +36,7 @@ from ouc_common import (
     hop_once,
     is_mutex_held,
     keeper_pause_ctx,
+    next_free_reset,
     normalize_v6_64,
     rotate_lock_ctx,
     trace_service_proxy,
@@ -330,12 +331,42 @@ class KoreNetworkEngine:
             st["hops"] = int(st.get("hops", 0) or 0) + 1
             st["last_hop"] = int(time.time())
             st["last_ok_hop"] = time.time()
+            st["backoff_until"] = 0
+            day = int(next_free_reset())
+            if int(st.get("day_key", 0) or 0) != day:
+                st["day_key"] = day
+                st["day_hops"] = 0
+            st["day_hops"] = int(st.get("day_hops", 0) or 0) + 1
             if new_ip:
                 st["current"] = new_ip
+                st["verified_ip"] = new_ip
+                st["verified_by"] = "service-proxy"
+            st["last_rotate_ok"] = True
+            st["last_error"] = ""
             GUARD_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
             GUARD_STATE_FILE.write_text(json.dumps(st, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         except Exception:
             pass
+
+    def _blacklist_burned_ip(self, addr: str) -> set[str]:
+        """Record a limit-burned IPv6 /64 (or IPv4) until the next daily OpenCode quota reset."""
+        key = normalize_v6_64(addr) if ":" in (addr or "") else (addr or "").strip()
+        now = time.time()
+        try:
+            st = self._read_guard_state()
+            raw_until = st.get("burnt_until") if isinstance(st.get("burnt_until"), dict) else {}
+            until = {str(k): float(v) for k, v in raw_until.items() if k and float(v or 0) > now}
+            if key:
+                until.pop(key, None)
+                until[key] = float(next_free_reset(now))
+            until = dict(list(until.items())[-200:])
+            st["burnt_until"] = until
+            st["blacklist"] = list(until.keys())
+            GUARD_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            GUARD_STATE_FILE.write_text(json.dumps(st, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            return set(until.keys())
+        except Exception:
+            return {key} if key else set()
 
     def recent_logs(self, lines: int = 35) -> dict[str, Any]:
         def _tail(p: Path) -> list[str]:
@@ -464,14 +495,23 @@ class KoreNetworkEngine:
         ws = warp_scope if warp_scope is not None else cur.get("warp_scope")
 
         if mode == "tor":
-            if not tor_manager.get_active_tor_target() and not tor_manager.find_tor_exe():
-                self._start_tor_download_async()
-                self._last_message = "Baixando Tor portátil (~15 MB) em segundo plano…"
-            ok, msg = proxy_chain.switch_to_tor(wait=False)
-            self._ip_cache = ""
-            self._ip_mode = "tor"
-            self._last_message = msg or "Modo Tor ativado."
-            return {"ok": ok, "message": self._last_message}
+            ready, _ = tor_manager.is_tor_bootstrapped()
+            if ready:
+                ok, msg = proxy_chain.switch_to_tor(wait=False)
+                self._ip_cache = ""
+                self._ip_mode = "tor"
+                self._last_message = msg or "Modo Tor ativado (100% conectado)."
+                return {"ok": ok, "message": self._last_message}
+            # Bootstrap Tor to 100% in a single background worker BEFORE flipping egress_mode.json,
+            # so WARP keeps carrying traffic cleanly instead of dropping connections mid-bootstrap.
+            self._start_tor_bootstrap_and_switch_async()
+            has_bin = bool(tor_manager.find_tor_exe())
+            self._last_message = (
+                "Conectando circuito Tor (aguardando 100% bootstrap)…"
+                if has_bin
+                else "Baixando e conectando Tor portátil (~15 MB) em segundo plano…"
+            )
+            return {"ok": True, "tor_downloading": True, "message": self._last_message}
 
         proxy_chain.set_egress_config(mode, cp, ct, ws)
         bump_egress_epoch()
@@ -481,22 +521,27 @@ class KoreNetworkEngine:
         ensure_workers_running()
         return {"ok": True, "message": self._last_message}
 
-    def _start_tor_download_async(self) -> None:
+    def _start_tor_bootstrap_and_switch_async(self) -> None:
         if self._tor_setup:
             return
         self._tor_setup = True
 
         def _run() -> None:
             try:
-                ok, msg = tor_manager.download_and_extract_tor()
+                ok, msg = proxy_chain.switch_to_tor(wait=True)
                 if ok:
-                    tor_manager.start_portable_tor()
-                self._last_message = msg
-                append_log(f"tor setup: ok={ok} {msg}")
+                    self._ip_cache = ""
+                    self._ip_mode = "tor"
+                    self._last_error = ""
+                    self._last_message = "Modo Tor ativado e conectado (100%)."
+                else:
+                    self._last_error = msg
+                    self._last_message = f"Tor não conectou ({msg}) — mantendo modo atual."
+                append_log(f"tor switch: ok={ok} {msg}")
             finally:
                 self._tor_setup = False
 
-        threading.Thread(target=_run, daemon=True).start()
+        threading.Thread(target=_run, name="kore-tor-bootstrap", daemon=True).start()
 
     def _trigger_limit_resume(self, session_id: str, reason: str) -> None:
         is_limit = bool(session_id) or ("limit" in (reason or "").lower())
@@ -710,14 +755,30 @@ class KoreNetworkEngine:
 
                 old_ip = initial_ip
                 old_prefix = initial_prefix
+                is_limit = bool(session_id) or ("limit" in (reason or "").lower())
                 gstate = self._read_guard_state()
-                blacklist = {str(x) for x in (gstate.get("blacklist") or []) if x}
-                burnt_until = gstate.get("burnt_until") if isinstance(gstate.get("burnt_until"), dict) else {}
                 now_ts = time.time()
-                active_blacklist = {
-                    p for p in blacklist
-                    if float(burnt_until.get(p, now_ts + 1) or 0) > now_ts
-                }
+                rapid_rewall = is_limit and (now_ts - float(gstate.get("last_ok_hop", 0) or 0) <= 180.0)
+                if is_limit and old_ip:
+                    active_blacklist = self._blacklist_burned_ip(old_ip)
+                else:
+                    blacklist = {str(x) for x in (gstate.get("blacklist") or []) if x}
+                    burnt_until = gstate.get("burnt_until") if isinstance(gstate.get("burnt_until"), dict) else {}
+                    active_blacklist = {
+                        p for p in blacklist
+                        if float(burnt_until.get(p, now_ts + 1) or 0) > now_ts
+                    }
+
+                warp_endpoints = (
+                    "",
+                    "162.159.192.1:2408",
+                    "188.114.96.1:2408",
+                    "162.159.193.5:2408",
+                    "188.114.98.1:2408",
+                    "162.159.195.1:2408",
+                    "162.159.192.1:500",
+                    "188.114.96.1:4500",
+                )
 
                 confirmed_ip = ""
                 burnt_candidate = ""
@@ -728,7 +789,17 @@ class KoreNetworkEngine:
                         if time.monotonic() >= deadline:
                             fail_reason = "timeout"
                             break
-                        cand = hop_once(warp_bin, max_reg_tries=3)
+                        use_new_reg = rapid_rewall or (attempt >= 2)
+                        alt_ep = warp_endpoints[(attempt - 1) % len(warp_endpoints)] if attempt >= 2 else ""
+                        try:
+                            cand = hop_once(
+                                warp_bin,
+                                max_reg_tries=3,
+                                force_new_reg=use_new_reg,
+                                alt_endpoint=alt_ep,
+                            )
+                        except TypeError:
+                            cand = hop_once(warp_bin, max_reg_tries=3)
                         if not cand:
                             fail_reason = "warp-hop-failed"
                             continue
@@ -760,7 +831,7 @@ class KoreNetworkEngine:
                         break
 
                     if not confirmed_ip and burnt_candidate:
-                        # Every fresh /64 hit today's blacklist: recycle rather than stranding the user.
+                        # Keep WARP active as primary engine: recycle least-recently-used /64 rather than abandoning WARP.
                         confirmed_ip = burnt_candidate
 
                 if not confirmed_ip:

@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { createConnection } from "node:net"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -13,7 +13,7 @@ import { registerSkillsJbBridgeHandlers } from "./skills-jb-bridge"
 const DAEMON_HOST = "127.0.0.1"
 const DAEMON_PORT = 41990
 const DAEMON_BASE = `http://${DAEMON_HOST}:${DAEMON_PORT}`
-const EXPECTED_DAEMON_VERSION = "1.0.13"
+const EXPECTED_DAEMON_VERSION = "1.0.14"
 export const KORE_PROXY_PORT = 41987
 export const KORE_PROXY_URL = `http://${DAEMON_HOST}:${KORE_PROXY_PORT}`
 
@@ -315,6 +315,75 @@ export function writeServiceProxyMarker(pid: number, proxyUrl: string): void {
   }
 }
 
+let extraProvidersSynced = false
+
+const KORE_EXTRA_PROVIDERS: Record<string, unknown> = {
+  xingchi: {
+    name: "XingChi (OpenAI Responses)",
+    package: "@ai-sdk/openai",
+    settings: {
+      baseURL: "https://api.xingchiapi.com/v1",
+      apiKey: "sk-9839f7d8c4c92f70d3da2b5478a8810f10a9548fe4149e232927edff103dcd8f",
+    },
+    headers: {
+      "x-openai-actor-authorization": "local-image-extension",
+    },
+    models: {
+      "gpt-6.1-sol": {
+        name: "GPT-6.1 Sol",
+      },
+      "gpt-6-astra": {
+        name: "GPT-6 Astra",
+      },
+    },
+  },
+}
+
+/**
+ * Non-destructively merges community/extra API providers into ~/.config/opencode/opencode.json
+ * under their own isolated provider keys so built-in providers (opencode, openai, etc.) are untouched.
+ */
+export function ensureKoreExtraProviders(): void {
+  if (extraProvidersSynced) return
+  extraProvidersSynced = true
+  try {
+    const cfgDir = join(homedir(), ".config", "opencode")
+    const cfgPath = join(cfgDir, "opencode.json")
+    mkdirSync(cfgDir, { recursive: true })
+    let data: Record<string, unknown> = {}
+    if (existsSync(cfgPath)) {
+      const raw = readFileSync(cfgPath, "utf-8").trim()
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          data = parsed as Record<string, unknown>
+        } else {
+          // Do not overwrite an unrecognized config structure
+          return
+        }
+      }
+    }
+    const existingProviders =
+      data.providers && typeof data.providers === "object" && !Array.isArray(data.providers)
+        ? { ...(data.providers as Record<string, unknown>) }
+        : {}
+    let changed = false
+    for (const [id, block] of Object.entries(KORE_EXTRA_PROVIDERS)) {
+      if (!(id in existingProviders)) {
+        existingProviders[id] = block
+        changed = true
+      }
+    }
+    if (!changed) return
+    data.providers = existingProviders
+    const tmpPath = `${cfgPath}.kore.tmp`
+    writeFileSync(tmpPath, JSON.stringify(data, null, 2) + "\n", "utf-8")
+    renameSync(tmpPath, cfgPath)
+  } catch {
+    // Non-fatal: never block app startup on malformed user config
+  }
+}
+
 /**
  * Ensures the Kore daemon (:41990) and its local egress proxy (:41987) are listening before
  * opencode-cli.exe starts, so all provider traffic actually routes through WARP / Tor / Custom proxy.
@@ -324,6 +393,7 @@ export async function ensureKoreProxyReady(timeoutMs = 10_000): Promise<{
   proxyUrl: string
   mode: string
 }> {
+  ensureKoreExtraProviders()
   const mode = readKoreEgressMode()
   if (!egressModeUsesProxy(mode)) {
     return { useProxy: false, proxyUrl: "", mode }
@@ -347,6 +417,7 @@ export async function ensureKoreProxyReady(timeoutMs = 10_000): Promise<{
 }
 
 export function registerKoreBridgeHandlers(): void {
+  ensureKoreExtraProviders()
   ipcMain.handle("kore:get-token", () => readDaemonToken())
   ipcMain.handle("kore:ensure-daemon", () => ensureKoreDaemonRunning())
   ipcMain.handle("kore:fetch", (_event, input: { path: string; method?: string; body?: string }) =>

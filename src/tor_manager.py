@@ -31,6 +31,48 @@ TOR_DEFAULT_SOCKS_PORT = 9050
 TOR_BROWSER_SOCKS_PORT = 9150
 
 DETACHED_PROCESS = 0x00000008
+_TOR_START_LOCK = threading.Lock()
+_LAST_NEWNYM_AT = 0.0
+
+
+def _find_geoip_files() -> tuple[Path | None, Path | None]:
+    """Locate geoip and geoip6 bundled inside TOR_DIR if present."""
+    geo4: Path | None = None
+    geo6: Path | None = None
+    if not TOR_DIR.is_dir():
+        return None, None
+    try:
+        for p in TOR_DIR.rglob("geoip*"):
+            if not p.is_file():
+                continue
+            low = p.name.lower()
+            if low == "geoip" and geo4 is None:
+                geo4 = p
+            elif low == "geoip6" and geo6 is None:
+                geo6 = p
+    except OSError:
+        pass
+    return geo4, geo6
+
+
+def is_tor_bootstrapped() -> tuple[bool, int]:
+    """Return (ready, progress_0_to_100). Ensures Tor reached 100% bootstrap, not just port-open at 0%."""
+    if test_socks5_alive(TOR_BROWSER_SOCKS_PORT):
+        return True, 100
+    if not test_socks5_alive(TOR_DEFAULT_SOCKS_PORT):
+        return False, 0
+    res = tor_control(["GETINFO status/bootstrap-phase"], timeout=1.5)
+    if res and res[0][0] == 250:
+        import re
+        for ln in res[0][1]:
+            m = re.search(r"\bPROGRESS=(\d+)", ln)
+            if m:
+                pct = int(m.group(1))
+                return pct >= 100, pct
+    # External/system Tor on 9050 without control port 9051
+    if not is_portable_tor_running():
+        return True, 100
+    return False, 10
 
 
 def is_port_open(port: int, host: str = "127.0.0.1", timeout: float = 0.8) -> bool:
@@ -187,57 +229,74 @@ def is_portable_tor_running() -> bool:
 
 
 def start_portable_tor() -> tuple[bool, str]:
-    """Start the portable Tor process in the background."""
-    if test_socks5_alive(TOR_DEFAULT_SOCKS_PORT) or test_socks5_alive(TOR_BROWSER_SOCKS_PORT):
-        target = get_active_tor_target()
+    """Start the portable Tor process and wait until it reaches 100% bootstrap."""
+    ready, _ = is_tor_bootstrapped()
+    if ready:
+        target = get_active_tor_target() or ("127.0.0.1", TOR_DEFAULT_SOCKS_PORT)
         return True, L(f"Tor is already running on {target[0]}:{target[1]}",
                        f"Tor ya está en marcha en {target[0]}:{target[1]}")
 
-    exe = find_tor_exe()
-    if not exe:
-        ok, msg = download_and_extract_tor()
-        if not ok:
-            return False, msg
-        exe = find_tor_exe()
-        if not exe:
-            return False, L("tor.exe is missing after installing.", "Falta tor.exe después de instalar.")
+    with _TOR_START_LOCK:
+        ready, _ = is_tor_bootstrapped()
+        if ready:
+            target = get_active_tor_target() or ("127.0.0.1", TOR_DEFAULT_SOCKS_PORT)
+            return True, L(f"Tor is already running on {target[0]}:{target[1]}",
+                           f"Tor ya está en marcha en {target[0]}:{target[1]}")
 
-    TOR_DATA_DIR.mkdir(parents=True, exist_ok=True)
-    TOR_LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        if not is_portable_tor_running():
+            exe = find_tor_exe()
+            if not exe:
+                ok, msg = download_and_extract_tor()
+                if not ok:
+                    return False, msg
+                exe = find_tor_exe()
+                if not exe:
+                    return False, L("tor.exe is missing after installing.", "Falta tor.exe después de instalar.")
 
-    args = [
-        str(exe),
-        "--SocksPort",
-        f"127.0.0.1:{TOR_DEFAULT_SOCKS_PORT}",
-        "--ControlPort",
-        "127.0.0.1:9051",
-        "--CookieAuthentication",
-        "0",
-        "--DataDirectory",
-        str(TOR_DATA_DIR),
-        "--Log",
-        f"notice file {TOR_LOG_FILE}",
-    ]
+            TOR_DATA_DIR.mkdir(parents=True, exist_ok=True)
+            TOR_LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+            geo4, geo6 = _find_geoip_files()
 
-    try:
-        proc = subprocess.Popen(
-            args,
-            creationflags=CREATE_NO_WINDOW | DETACHED_PROCESS,
-            close_fds=True,
-        )
-        TOR_PID_FILE.write_text(str(proc.pid), encoding="utf-8")
-    except Exception as exc:
-        return False, L(f"Couldn't start tor.exe: {exc}", f"No se pudo iniciar tor.exe: {exc}")
+            args = [
+                str(exe),
+                "--SocksPort",
+                f"127.0.0.1:{TOR_DEFAULT_SOCKS_PORT}",
+                "--ControlPort",
+                "127.0.0.1:9051",
+                "--CookieAuthentication",
+                "0",
+                "--DataDirectory",
+                str(TOR_DATA_DIR),
+                "--Log",
+                f"notice file {TOR_LOG_FILE}",
+            ]
+            if geo4:
+                args += ["--GeoIPFile", str(geo4)]
+            if geo6:
+                args += ["--GeoIPv6File", str(geo6)]
 
-    # Wait for SOCKS port to open (up to 25s for first bootstrap)
-    for _ in range(25):
-        if test_socks5_alive(TOR_DEFAULT_SOCKS_PORT):
-            return True, L(f"Tor started on 127.0.0.1:{TOR_DEFAULT_SOCKS_PORT}",
-                           f"Tor iniciado en 127.0.0.1:{TOR_DEFAULT_SOCKS_PORT}")
-        time.sleep(1.0)
+            try:
+                proc = subprocess.Popen(
+                    args,
+                    creationflags=CREATE_NO_WINDOW | DETACHED_PROCESS,
+                    close_fds=True,
+                )
+                TOR_PID_FILE.write_text(str(proc.pid), encoding="utf-8")
+            except Exception as exc:
+                return False, L(f"Couldn't start tor.exe: {exc}", f"No se pudo iniciar tor.exe: {exc}")
 
-    return False, L(f"Tor started (PID {proc.pid}) but port 9050 didn't answer in time.",
-                    f"Tor arrancó (PID {proc.pid}) pero el puerto 9050 no respondió a tiempo.")
+        # Wait up to 40s for actual 100% bootstrap (port 9050 opens at 0%, which used to fail early requests)
+        last_pct = 0
+        for _ in range(40):
+            done, pct = is_tor_bootstrapped()
+            last_pct = max(last_pct, pct)
+            if done:
+                return True, L(f"Tor connected (100%) on 127.0.0.1:{TOR_DEFAULT_SOCKS_PORT}",
+                               f"Tor conectado (100%) en 127.0.0.1:{TOR_DEFAULT_SOCKS_PORT}")
+            time.sleep(1.0)
+
+        return False, L(f"Tor is still bootstrapping ({last_pct}%). Try again in a few seconds.",
+                        f"Tor aún está conectando ({last_pct}%). Intenta de nuevo en unos segundos.")
 
 
 def stop_portable_tor() -> tuple[bool, str]:
@@ -259,14 +318,21 @@ def stop_portable_tor() -> tuple[bool, str]:
 
 def signal_tor_newnym(control_port: int = 9051) -> bool:
     """Send SIGNAL NEWNYM to Tor control port to build a fresh circuit and exit node."""
+    global _LAST_NEWNYM_AT
+    gap = time.monotonic() - _LAST_NEWNYM_AT
+    if 0 < gap < 10.2:
+        # Tor silently rate-limits NEWNYM to once per 10 seconds
+        time.sleep(min(4.5, 10.2 - gap))
     try:
-        with socket.create_connection(("127.0.0.1", control_port), timeout=1.2) as s:
+        with socket.create_connection(("127.0.0.1", control_port), timeout=1.5) as s:
             s.sendall(b'AUTHENTICATE ""\r\n')
             resp = s.recv(512)
             if b"250" in resp:
                 s.sendall(b"SIGNAL NEWNYM\r\n")
                 resp2 = s.recv(512)
-                return b"250" in resp2
+                if b"250" in resp2:
+                    _LAST_NEWNYM_AT = time.monotonic()
+                    return True
     except Exception:
         pass
     return False

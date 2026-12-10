@@ -399,3 +399,86 @@ def test_zen_proxy_strict_mode_blocks_when_warp_down(monkeypatch, tmp_path):
 
     with pytest.raises(zen_proxy.NoRealIpError):
         zen_proxy._open_warp_direct("opencode.ai", 443, _FakeWarpState())
+
+
+def test_rotate_now_blacklists_burned_prefix_and_escalates_new_reg(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Limit-triggered rotate_now must blacklist the old /64 and use force_new_reg=True on retry."""
+    import kore_network
+
+    state_file = tmp_path / "state.json"
+    monkeypatch.setattr(kore_network, "GUARD_STATE_FILE", state_file)
+    monkeypatch.setattr(kore_network, "GUARD_DIR", tmp_path)
+    monkeypatch.setattr(kore_network, "LANE_DIR", tmp_path)
+    monkeypatch.setattr(kore_network, "_foreign_proxy_owner", lambda port=kore_network.SERVICE_PROXY_PORT: None)
+    monkeypatch.setattr(kore_network, "rotate_lock_ctx", lambda timeout=135.0: _FalseCtx())
+    monkeypatch.setattr(kore_network, "keeper_pause_ctx", lambda *a, **kw: _NullCtx())
+    monkeypatch.setattr(kore_network.auto_resume, "clear_opencode_free_limit", lambda: 0)
+    monkeypatch.setattr(kore_network.auto_resume, "is_auto_resume_enabled", lambda: False)
+    monkeypatch.setattr(kore_network.proxy_chain, "get_egress_config", lambda: {"mode": "warp"})
+    monkeypatch.setattr(kore_network, "find_warp_cli", lambda: "warp-cli.exe")
+    monkeypatch.setattr(kore_network, "bump_egress_epoch", lambda: None)
+
+    # Pre-seed blacklist with 2a09:bac5:849:2222:: so attempt 1 hits blacklist and attempt 2 escalates
+    state_file.write_text(
+        json.dumps({"burnt_until": {"2a09:bac5:849:2222::": time.time() + 3600}, "blacklist": ["2a09:bac5:849:2222::"]}),
+        encoding="utf-8",
+    )
+
+    hop_calls: list[tuple[bool, str]] = []
+    hop_ips = ["2a09:bac5:849:2222::5", "2a09:bac5:849:3333::9"]
+
+    def _fake_hop(_wb, max_reg_tries=3, force_new_reg=False, alt_endpoint=""):
+        idx = len(hop_calls)
+        hop_calls.append((bool(force_new_reg), str(alt_endpoint)))
+        return hop_ips[min(idx, len(hop_ips) - 1)]
+
+    traces = [
+        {"ip": "2a09:bac5:849:1111::1", "warp": "on", "colo": "GRU", "path": "service-proxy"},
+        {"ip": "2a09:bac5:849:2222::5", "warp": "on", "colo": "GRU", "path": "service-proxy"},
+        {"ip": "2a09:bac5:849:3333::9", "warp": "on", "colo": "GRU", "path": "service-proxy"},
+    ]
+    t_idx = {"i": 0}
+
+    def _fake_trace(timeout=6.0):
+        i = min(t_idx["i"], len(traces) - 1)
+        t_idx["i"] += 1
+        return traces[i]
+
+    monkeypatch.setattr(kore_network, "hop_once", _fake_hop)
+    monkeypatch.setattr(kore_network, "trace_service_proxy", _fake_trace)
+
+    engine = kore_network.KoreNetworkEngine()
+    res = engine.rotate_now(reason="provider.free-limit", session_id="ses_test1")
+
+    assert res["ok"] is True
+    assert res["ip"] == "2a09:bac5:849:3333::9"
+    assert len(hop_calls) == 2
+    assert hop_calls[1][0] is True  # Attempt 2 escalated to force_new_reg=True
+    assert hop_calls[1][1] != ""    # Attempt 2 rotated Anycast endpoint
+    saved = json.loads(state_file.read_text(encoding="utf-8"))
+    assert "2a09:bac5:849:1111::" in saved["blacklist"]
+
+
+def test_model_fallback_updates_kore_drafts_sqlite(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """model_fallback.set_session_model must update com.kore.desktop/drafts.sqlite."""
+    import model_fallback
+
+    kore_dir = tmp_path / "com.kore.desktop"
+    kore_dir.mkdir()
+    db_path = kore_dir / "drafts.sqlite"
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT)")
+    payload = {"session": {"ses_abc": {"choice": {"providerID": "opencode", "modelID": "deepseek-v4.1-flash-free"}}}}
+    conn.execute("INSERT INTO state VALUES ('workspace:model-selection', ?)", (json.dumps(payload),))
+    conn.commit()
+    conn.close()
+
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    changed = model_fallback.set_session_model(["ses_abc"], "opencode/hy4-flash-free")
+    assert changed >= 1
+
+    conn2 = sqlite3.connect(str(db_path))
+    raw = conn2.execute("SELECT value FROM state WHERE key = 'workspace:model-selection'").fetchone()[0]
+    conn2.close()
+    updated = json.loads(raw)
+    assert updated["session"]["ses_abc"]["choice"]["modelID"] == "hy4-flash-free"

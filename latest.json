@@ -1,7 +1,7 @@
 ﻿{
-    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.13/Kore-Setup-x64.exe",
-    "notes":  "Troca de IP no limite corrigida de verdade: o app atualiza sozinho o motor Kore.exe antigo que ficava rodando, workers keeper/guard são revividos automaticamente, rotação simultânea não dá mais HTTP 400, daemon e guard não disputam o warp-cli, CLI do Kore é encontrado para retomar os chats e fallback automático para Tor quando o WARP falha.",
-    "published_at":  "2026-12-10T00:18:30Z",
-    "version":  "1.0.13",
-    "sha256":  "abe1e178f09be559be99398168390a4890f9b38dc4234b41270f9a018247f895"
+    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.14/Kore-Setup-x64.exe",
+    "notes":  "WARP priorizado e rotação definitiva no limite: prefixos /64 queimados vão para blacklist sincronizada entre daemon e guard, falha ou re-wall rápido força novo registro WARP e troca de endpoint Anycast, cooldowns reduzidos para resposta rápida, fallback de modelos corrigido para com.kore.desktop, Tor aguarda bootstrap 100% com GeoIP antes de assumir a rota, e provedor xingchi isolado adicionado.",
+    "published_at":  "2026-12-10T14:52:00Z",
+    "version":  "1.0.14",
+    "sha256":  "352a67fdd40ab9b62478e7bff0424882cd00fc24a1fa9146a8cefef9bcbedf93"
 }
