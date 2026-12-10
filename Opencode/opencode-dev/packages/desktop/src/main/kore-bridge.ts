@@ -13,7 +13,7 @@ import { registerSkillsJbBridgeHandlers } from "./skills-jb-bridge"
 const DAEMON_HOST = "127.0.0.1"
 const DAEMON_PORT = 41990
 const DAEMON_BASE = `http://${DAEMON_HOST}:${DAEMON_PORT}`
-const EXPECTED_DAEMON_VERSION = "1.0.14"
+const EXPECTED_DAEMON_VERSION = "1.0.15"
 export const KORE_PROXY_PORT = 41987
 export const KORE_PROXY_URL = `http://${DAEMON_HOST}:${KORE_PROXY_PORT}`
 
@@ -318,6 +318,73 @@ export function writeServiceProxyMarker(pid: number, proxyUrl: string): void {
 let extraProvidersSynced = false
 
 const KORE_EXTRA_PROVIDERS: Record<string, unknown> = {
+  kafox: {
+    name: "Kafox",
+    package: "@ai-sdk/openai-compatible",
+    settings: {
+      baseURL: "https://api.kafox.dev/v1",
+      apiKey: "kafox_live_AmH6ZDZdYNVfVqeMsBIBUq2AH70on85Z",
+    },
+    models: {
+      "kafox-free": {
+        name: "Kafox Free (Auto)",
+      },
+      "deepseek-freemium (free)": {
+        name: "DeepSeek Freemium (Free)",
+      },
+      "openai/gpt-oss-120b (free)": {
+        name: "GPT-OSS 120B (Free)",
+      },
+      "openai/gpt-oss-20b (free)": {
+        name: "GPT-OSS 20B (Free)",
+      },
+      "qwen/qwen3.8-27b (free)": {
+        name: "Qwen 3.8 27B (Free)",
+      },
+      "glm-5.3-flash (free)": {
+        name: "GLM 5.3 Flash (Free)",
+      },
+      "caw/glm-5.3-flash-thinking:free": {
+        name: "GLM 5.3 Flash Thinking (Free)",
+      },
+      "glm-4.5-flash (free)": {
+        name: "GLM 4.5 Flash (Free)",
+      },
+      "minimax-m3.1-flash:free": {
+        name: "MiniMax M3.1 Flash (Free)",
+      },
+      "nvidia/nemotron-3.5-super-vl-120b-a12b (free)": {
+        name: "Nemotron 3.5 Super VL 120B (Free)",
+      },
+      "nvidia/nemotron-3.5-lightning-30b-a3b (free)": {
+        name: "Nemotron 3.5 Lightning 30B (Free)",
+      },
+      "gemma-4-31B-it (free)": {
+        name: "Gemma 4 31B (Free)",
+      },
+      "cohere/north-mini-code:free": {
+        name: "Cohere North Mini Code (Free)",
+      },
+      "poolside/laguna-s-2.1:free": {
+        name: "Poolside Laguna S 2.1 (Free)",
+      },
+      "openrouter/free (free)": {
+        name: "OpenRouter Free",
+      },
+      "deepseek-ai/DeepSeek-V4.1-Flash": {
+        name: "DeepSeek V4.1 Flash",
+      },
+      "openai/gpt-6.1-sol": {
+        name: "GPT-6.1 Sol (Kafox)",
+      },
+      "openai/gpt-6-astra": {
+        name: "GPT-6 Astra (Kafox)",
+      },
+      "anthropic/claude-sonnet-5.5": {
+        name: "Claude Sonnet 5.5 (Kafox)",
+      },
+    },
+  },
   xingchi: {
     name: "XingChi (OpenAI Responses)",
     package: "@ai-sdk/openai",
