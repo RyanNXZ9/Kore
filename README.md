@@ -180,13 +180,16 @@ O Kore é mantido de forma gratuita para a comunidade. Se ele economiza seu temp
 
 ```text
 Kore/
+├── .github/workflows/          # CI de build e publicação de releases
+├── .agents/skills/kore-changelog/ # Skill de revisão e redação das notas
+├── AGENTS.md                  # Instruções e referência para a skill de changelog
 ├── src/                       # Código Python e recursos usados em execução
 ├── kore_shim/                 # Integração Electron
 ├── Opencode/opencode-dev/      # Cliente Desktop (Electron + SolidJS + Bun)
 ├── tests/                     # Testes existentes
 ├── scripts/
 │   ├── build/                 # Build Linux, Windows e montagem AppImage
-│   ├── release/               # Preparação de releases
+│   ├── release/               # CHANGELOGS.json e preparação de releases
 │   ├── verify/                # Verificação de artefatos
 │   └── performance/           # Análise de traces
 ├── packaging/
@@ -208,3 +211,13 @@ Kore/
 Consulte o [índice da documentação](docs/README.md) e o
 [guia dos scripts](scripts/README.md). Os caminhos citados em relatórios históricos
 descrevem a estrutura existente na data de cada relatório.
+
+## Releases automáticas
+
+O GitHub Actions testa e compila Windows (`.exe`) e Linux (`.AppImage`) em paralelo.
+Na `main`, publica uma versão nova após o sucesso dos dois builds. A versão e o
+texto vêm de [scripts/release/CHANGELOGS.json](scripts/release/CHANGELOGS.json).
+As notas são escritas por nós com a skill
+[kore-changelog](.agents/skills/kore-changelog/SKILL.md), que pergunta o escopo dos
+commits e impede a geração na branch principal. PRs apenas validam e compilam.
+Versões já publicadas são preservadas. Consulte [o guia de releases](docs/build/releases.md).
