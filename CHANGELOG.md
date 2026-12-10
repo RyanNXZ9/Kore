@@ -1,5 +1,12 @@
 # Changelog
 
+## Não publicado — orçamentos de performance e medição
+
+- **Observer de overlays deixou de consultar o DOM a cada mutação do chat**: só reage a mudanças que podem abrir/fechar `koreBackdrop` ou um dialog portalled. Verificado com DOM falso: 200 mutações de chat geram 0 consultas (antes: 2 por mutação).
+- **Testes de orçamento** (`tests/test_performance_budget.py`), inspirados nos testes de bundle/compositing do terax-ai: tamanho do `/kore.js`, uma cópia de cada runtime, ordem eager/deferrida, cadência mínima dos timers, ausência de `getBoundingClientRect` em callbacks periódicos e de layers compositing forçadas.
+- **Analisador de trace** (`scripts/perf_trace_report.py`): converte traces do DevTools em JSON comparável e imprime deltas entre antes/depois (long tasks, `FunctionCall`, Layout/Style/Paint, self time). Fecha o ponto "ganhos não medidos" do guia de performance.
+- Documentação atualizada em `docs/electron-performance.md`, incluindo o que foi deliberadamente não portado do terax (WebGPU/Worker/divisão do bundle).
+
 ## Não publicado — paridade visual de temas
 
 ### Corrigido

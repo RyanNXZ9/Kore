@@ -931,11 +931,12 @@ THEME_JS = r'''
   function clearLoop() {
     if (waitTimer) { clearTimeout(waitTimer); waitTimer = 0; }
   }
+  const OVERLAY_SELECTOR = '[data-component="image-preview"],[data-component="dialog-v2"]';
   function readModalOpen() {
     const b = document.getElementById('koreBackdrop');
     if (b && !b.hidden) return true;
     // Image lightbox and native dialogs are portalled into body while open.
-    return !!document.querySelector('[data-component="image-preview"],[data-component="dialog-v2"]');
+    return !!document.querySelector(OVERLAY_SELECTOR);
   }
   function refreshModal() { overlayOpen = readModalOpen(); }
   // The canvas only needs the composer's box to dim the area behind it. Read
@@ -1061,7 +1062,28 @@ THEME_JS = r'''
   window.addEventListener('blur', onBlur);
   window.addEventListener('resize', onResize);
   window.addEventListener('kore-modal-toggle', onModal);
-  const overlayObserver = new MutationObserver(() => {
+  // Agent output mutates body continuously. A blind readModalOpen() per record
+  // costs two document queries per mutation; only records that can add, remove
+  // or hide an overlay may change the canvas cadence. Equivalent to the
+  // "observers ignore irrelevant changes" rule used for Prism's observer.
+  const isOverlayNode = n => n && n.nodeType === 1 && (
+    n.id === 'koreBackdrop' ||
+    (n.matches && n.matches(OVERLAY_SELECTOR)) ||
+    (n.querySelector && n.querySelector(OVERLAY_SELECTOR))
+  );
+  const overlayObserver = new MutationObserver(records => {
+    let relevant = false;
+    for (const r of records) {
+      if (r.type === 'attributes') {
+        if (r.target.id === 'koreBackdrop') { relevant = true; break; }
+        continue;
+      }
+      for (const n of r.addedNodes) if (isOverlayNode(n)) { relevant = true; break; }
+      if (relevant) break;
+      for (const n of r.removedNodes) if (isOverlayNode(n)) { relevant = true; break; }
+      if (relevant) break;
+    }
+    if (!relevant) return;
     const was = overlayOpen;
     refreshModal();
     if (was !== overlayOpen) onModal();

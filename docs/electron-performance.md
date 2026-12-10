@@ -87,3 +87,57 @@ Não houve `nix run`, restart de daemon/desktop nem encerramento de processos.
 3. Usar **Chrome Tracing** (`contentTracing` do Electron) para correlacionar main process, renderer e GPU process — especificamente as mensagens EGL/ANGLE do log.
 4. Se o canvas ASCII ainda dominar o frame: mover a passada 1 (amostragem procedural por célula) para um Web Worker com `OffscreenCanvas`, mantendo apenas o blit no renderer.
 5. Se o startup ainda for lento: dividir `/kore.js` em `/kore.js` + `/kore-extras.js` servido pelo daemon e carregado sob demanda (o deferral atual adia a execução, mas o download/parse do bundle ainda é único).
+
+---
+
+## 6. Orçamentos executáveis e medição (referência: terax-ai)
+
+O projeto `crynta/terax-ai` foi analisado como referência de engenharia de performance. Ele é Tauri/Rust/React/WASM/WebGPU, portanto nada de código é reaproveitável diretamente; o que foi extraído foi o **mecanismo**: regra de performance só existe se um teste falha quando ela é violada, e toda otimização precisa de medição comparável.
+
+### 6.1 Testes de orçamento — `tests/test_performance_budget.py`
+
+Trava, no estilo dos `dist-budget.test.ts`, `eager-budget.test.ts` e `compositingBudget.test.ts` do terax:
+
+- tamanho do `/kore.js` (limite 270 KB; base medida 253.820 bytes) e de cada módulo injetado;
+- cada runtime embarcado exatamente uma vez (sem duplicata de engine/UI);
+- ordem de carregamento: ASCII e tema no caminho crítico, Prism e Spotify em `requestIdleCallback`;
+- nenhum `setInterval` abaixo de 100 ms e nenhum `getBoundingClientRect` dentro de callback periódico;
+- nenhum `backdrop-filter` positivo, `will-change:` em CSS, `translateZ`/`translate3d` na superfície padrão (a promoção do rim spot é transitiva e permitida);
+- o observer de overlays ignora mutações irrelevantes;
+- a ferramenta de medição nunca entra no bundle.
+
+### 6.2 Otimização aplicada: observer de overlays
+
+`opennexus_themes.py` observava `document.body` com `childList: true` e chamava `readModalOpen()` (duas consultas ao documento) **a cada mutação do chat**. Durante streaming de agente isso acontece dezenas de vezes por segundo. O callback agora filtra os registros: só reage a `koreBackdrop` ou a nós que são/contêm `image-preview`/`dialog-v2`.
+
+Verificação executada com Node e um DOM falso, sobre o código real extraído do runtime:
+
+```json
+{"afterChat": 0, "afterOverlay": 1, "afterOtherAttribute": 1}
+```
+
+200 mutações de chat ⇒ **0 consultas**; a abertura de um overlay ⇒ 1 consulta. O teste `test_overlay_observer_cost_is_zero_for_chat_mutations` reproduz isso.
+
+### 6.3 Analisador de trace — `scripts/perf_trace_report.py`
+
+Converte traces do DevTools (formato Chrome Trace Event, lista crua ou envelope `traceEvents`) em JSON comparável: long tasks, tempo de `FunctionCall` agrupado por função (com o cache-buster `?t=` normalizado), `Layout`/`UpdateLayoutTree`/`Paint`/`RasterTask`/`Commit`, e self time do CPU profile por `hitCount`.
+
+```sh
+python3 scripts/perf_trace_report.py Trace-antes.json --out base.json
+python3 scripts/perf_trace_report.py Trace-depois.json --out candidato.json
+python3 scripts/perf_trace_report.py --compare base.json candidato.json
+```
+
+A comparação imprime a direção do delta por métrica. O analisador não roda o app, não faz rede e não prova ganho sozinho: como no guia do Electron, é preciso repetir e comparar medianas. Os testes com trace sintético estão em `tests/test_perf_trace_report.py`.
+
+### 6.4 O que deliberadamente NÃO foi feito
+
+- **Web Worker + `OffscreenCanvas` para a passada 1 da engine ASCII** (item 4 acima): é a maior vitória possível, mas exige reescrever o `atlasFor`/`background` da engine, que usam `document.createElement('canvas')`. O dirty tracking já existente (`st.K`) é o análogo local do "no per-cell JavaScript" do terax; mover a amostragem é mudança estrutural, não otimização pontual.
+- **Divisão do `/kore.js`** (item 5): o deferral atual adia execução, não download/parse. Fazer isso sem quebrar o tema no primeiro frame exige coordenar o daemon e o loader; fica como próximo passo.
+- **WebGPU, GcPressure, transporte PTY multiplexado, shims de bundle**: específicos de terminal/WebKit, sem análogo no Kore.
+
+### 6.5 Verificação desta rodada
+
+- `.venv/bin/python -m pytest tests -q` → **65 passed, 1 skipped**.
+- `node --check` no bundle gerado → sintaxe válida.
+- `.venv/bin/python -m compileall -q src tests scripts` → ok.
