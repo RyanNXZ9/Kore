@@ -40,12 +40,13 @@ from ouc_common import (
     keeper_pause_ctx,
     next_free_reset,
     normalize_v6_64,
+    rotate_lock_ctx,
     trace_service_proxy,
     trace_via_socks,
     warp_path_leaking,
 )
 
-POLL_SECONDS = 10
+POLL_SECONDS = 3
 COOLDOWN_SECONDS = 75
 # If the limit comes back this soon after a new IP, that IP was already used up (shared addresses: WARP,
 # Tor and proxy IPs are used by many people, and each one only has so many free messages per day).
@@ -1321,7 +1322,9 @@ def _rotate(
 
     # 3. WARP / Clean Endpoint mode: rotate IPv6 /64 subnet
     if not warp_bin:
-        append_log(GUARD_LOG_FILE, "wall detected but warp-cli is not installed for WARP rotation")
+        append_log(GUARD_LOG_FILE, "wall detected without warp-cli — attempting automatic Tor fallback")
+        if not _auto_tor(state, warp_bin, now, list(wall_sessions or [])):
+            append_log(GUARD_LOG_FILE, "wall detected: warp-cli not installed and automatic Tor fallback unavailable")
         return
 
     deadline = time.monotonic() + QUIET_MAX_WAIT
@@ -1346,56 +1349,67 @@ def _rotate(
     last_result = "proxy-down"
     attempts_used = 0
     rotate_deadline = time.monotonic() + _MAX_ROTATE_SECONDS
-    with keeper_pause_ctx("zen-guard", seconds=180):
-        for attempt in range(1, MAX_HOP_TRIES + 1):
-            if time.monotonic() >= rotate_deadline:
-                last_result = "proxy-down"
-                break
-            attempts_used = attempt
-            _heartbeat()
-            cand = hop_once(warp_bin, max_reg_tries=2)
-            if not cand:
-                if warp_path_leaking(max_age=60):
-                    last_result = "leak"
-                    append_log(
-                        GUARD_LOG_FILE,
-                        f"try {attempt}: WARP is connected but traffic leaves with your own IP — "
-                        f"not rotating further; OpenCode stays blocked until WARP is repaired",
-                    )
-                    break
-                last_result = "proxy-down"
-                append_log(GUARD_LOG_FILE, f"try {attempt}: tunnel repair failed")
-                continue
+    with rotate_lock_ctx(timeout=135.0) as waited_for_peer:
+        if waited_for_peer:
+            peer_trace = trace_service_proxy(timeout=6.0)
+            peer_ip = str(peer_trace.get("ip", "") or "")
+            peer_warp = str(peer_trace.get("warp", "") or "").lower()
+            if peer_ip and peer_warp in ("on", "plus") and (not old_prefix or normalize_v6_64(peer_ip) != old_prefix):
+                new_v6 = peer_ip
+                last_result = "ok"
+                attempts_used = 1
 
-            # Validate through the real service proxy path (:41987) that OpenCode uses.
-            proxy_trace = trace_service_proxy(timeout=6.0)
-            proxy_ip = str(proxy_trace.get("ip", "") or "")
-            proxy_warp = str(proxy_trace.get("warp", "") or "").lower()
-            if not proxy_ip:
-                last_result = "proxy-down"
-                append_log(GUARD_LOG_FILE, f"try {attempt}: service proxy :41987 did not respond after WARP hop")
-                continue
-            if proxy_warp not in ("on", "plus"):
-                last_result = "leak"
-                append_log(GUARD_LOG_FILE, f"try {attempt}: service proxy :41987 reported warp={proxy_warp or 'off'} (leak)")
-                continue
-            if old_prefix and normalize_v6_64(proxy_ip) == old_prefix:
-                last_result = "same"
-                append_log(
-                    GUARD_LOG_FILE,
-                    f"try {attempt}: service proxy :41987 still on same /64 ({proxy_ip}) — not a new IP",
-                )
-                continue
-            if _is_burnt(state, proxy_ip):
-                last_result = "burnt"
-                append_log(
-                    GUARD_LOG_FILE,
-                    f"try {attempt}: service proxy :41987 landed on blacklisted /64 ({proxy_ip})",
-                )
-                continue
-            new_v6 = proxy_ip
-            last_result = "ok"
-            break
+        if not new_v6:
+            with keeper_pause_ctx("zen-guard", seconds=180):
+                for attempt in range(1, MAX_HOP_TRIES + 1):
+                    if time.monotonic() >= rotate_deadline:
+                        last_result = "proxy-down"
+                        break
+                    attempts_used = attempt
+                    _heartbeat()
+                    cand = hop_once(warp_bin, max_reg_tries=2)
+                    if not cand:
+                        if warp_path_leaking(max_age=60):
+                            last_result = "leak"
+                            append_log(
+                                GUARD_LOG_FILE,
+                                f"try {attempt}: WARP is connected but traffic leaves with your own IP — "
+                                f"not rotating further; OpenCode stays blocked until WARP is repaired",
+                            )
+                            break
+                        last_result = "proxy-down"
+                        append_log(GUARD_LOG_FILE, f"try {attempt}: tunnel repair failed")
+                        continue
+
+                    # Validate through the real service proxy path (:41987) that OpenCode uses.
+                    proxy_trace = trace_service_proxy(timeout=6.0)
+                    proxy_ip = str(proxy_trace.get("ip", "") or "")
+                    proxy_warp = str(proxy_trace.get("warp", "") or "").lower()
+                    if not proxy_ip:
+                        last_result = "proxy-down"
+                        append_log(GUARD_LOG_FILE, f"try {attempt}: service proxy :41987 did not respond after WARP hop")
+                        continue
+                    if proxy_warp not in ("on", "plus"):
+                        last_result = "leak"
+                        append_log(GUARD_LOG_FILE, f"try {attempt}: service proxy :41987 reported warp={proxy_warp or 'off'} (leak)")
+                        continue
+                    if old_prefix and normalize_v6_64(proxy_ip) == old_prefix:
+                        last_result = "same"
+                        append_log(
+                            GUARD_LOG_FILE,
+                            f"try {attempt}: service proxy :41987 still on same /64 ({proxy_ip}) — not a new IP",
+                        )
+                        continue
+                    if _is_burnt(state, proxy_ip):
+                        last_result = "burnt"
+                        append_log(
+                            GUARD_LOG_FILE,
+                            f"try {attempt}: service proxy :41987 landed on blacklisted /64 ({proxy_ip})",
+                        )
+                        continue
+                    new_v6 = proxy_ip
+                    last_result = "ok"
+                    break
 
     state["last_hop"] = now
     same_address = bool(old_prefix) and bool(new_v6) and normalize_v6_64(new_v6) == old_prefix
@@ -1970,7 +1984,10 @@ def main() -> int:
     _rescue_stuck_at_start(state, warp_bin)
 
     while True:
-        time.sleep(POLL_SECONDS)
+        for _ in range(max(1, int(POLL_SECONDS))):
+            if KICK_FILE.is_file() or RESCUE_FILE.is_file():
+                break
+            time.sleep(1.0)
         try:
             _heartbeat()
             now = int(time.time())

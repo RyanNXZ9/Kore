@@ -21,6 +21,7 @@ from kore_common import (
 )
 from ouc_common import (
     DEST_DIR,
+    GUARD_DIR,
     GUARD_STATE_FILE,
     LANE_DIR,
     MUTEX_GUARD,
@@ -36,6 +37,7 @@ from ouc_common import (
     is_mutex_held,
     keeper_pause_ctx,
     normalize_v6_64,
+    rotate_lock_ctx,
     trace_service_proxy,
     trace_via_socks,
     warp_status as ouc_warp_status,
@@ -204,18 +206,15 @@ def _worker_running(role: str) -> bool:
                 )
             return False
 
-    hb = DEST_DIR / ("keeper" if role == "keeper" else "guard") / "heartbeat.txt"
-    try:
-        if hb.is_file() and (time.time() - hb.stat().st_mtime) < HEARTBEAT_MAX_AGE:
-            return True
-    except OSError:
-        pass
-
+    # The named OS mutex is the ground truth of process liveness; never trust an orphan heartbeat file
+    # left behind by a worker that exited a few seconds ago.
     if is_mutex_held(_worker_mutex_name(role)):
         return True
 
     if role == "keeper" and is_port_open("127.0.0.1", SERVICE_PROXY_PORT):
         owner = _find_tcp_listener_owner(SERVICE_PROXY_PORT)
+        if _is_our_proxy_owner(owner):
+            return True
         pid = int(owner["pid"]) if owner else 0
         now = time.time()
         key = (SERVICE_PROXY_PORT, pid)
@@ -279,7 +278,10 @@ class KoreNetworkEngine:
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
+        self._rotate_cond = threading.Condition(self._lock)
         self._rotating = False
+        self._started = False
+        self._stopping = False
         self._healing = False
         self._tor_setup = False
         self._ip_cache = ""
@@ -290,11 +292,26 @@ class KoreNetworkEngine:
         self._last_message = "Pronto."
         self._last_error = ""
         self._last_rotate_ok: bool | None = None
+        self._last_rotate_result: dict[str, Any] = {}
 
     def start(self) -> None:
+        self._started = True
+        self._stopping = False
         ensure_workers_running()
+        threading.Thread(target=self._worker_watchdog_loop, name="kore-worker-watchdog", daemon=True).start()
+
+    def _worker_watchdog_loop(self) -> None:
+        while not self._stopping:
+            time.sleep(5.0)
+            if self._stopping:
+                break
+            try:
+                ensure_workers_running()
+            except Exception as exc:
+                append_log(f"worker watchdog error: {exc}", level="warn")
 
     def stop(self) -> None:
+        self._stopping = True
         clear_stale_service_proxy_if_down()
 
     def _read_guard_state(self) -> dict[str, Any]:
@@ -481,12 +498,98 @@ class KoreNetworkEngine:
 
         threading.Thread(target=_run, daemon=True).start()
 
-    def rotate_now(self) -> dict[str, Any]:
-        with self._lock:
-            if self._rotating:
-                return {"ok": False, "message": "Troca de IP já está em andamento."}
-            self._rotating = True
+    def _trigger_limit_resume(self, session_id: str, reason: str) -> None:
+        is_limit = bool(session_id) or ("limit" in (reason or "").lower())
+        if not is_limit or not auto_resume.is_auto_resume_enabled():
+            return
+        now = int(time.time())
+        if session_id:
+            try:
+                st = self._read_guard_state()
+                pending = st.get("pending") if isinstance(st.get("pending"), dict) else {}
+                pending[session_id] = now
+                st["pending"] = pending
+                st["last_wall_at"] = now
+                GUARD_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+                GUARD_STATE_FILE.write_text(json.dumps(st, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            except Exception:
+                pass
         try:
+            GUARD_DIR.mkdir(parents=True, exist_ok=True)
+            (GUARD_DIR / "kick").write_text(str(time.time()), encoding="utf-8")
+        except Exception:
+            pass
+
+        def _dispatch() -> None:
+            time.sleep(1.5)
+            try:
+                targets = [session_id] if session_id else None
+                ok, note = auto_resume.resume_active_session(targets)
+                append_log(f"post-rotate auto-resume ({session_id or 'latest'}): ok={ok} {note}")
+            except Exception as exc:
+                append_log(f"post-rotate auto-resume error: {exc}", level="warn")
+
+        threading.Thread(target=_dispatch, name="kore-post-rotate-resume", daemon=True).start()
+
+    def _fallback_to_tor_rotation(self, old_ip: str) -> dict[str, Any] | None:
+        """Automatic Tor fallback when WARP is absent or exhausted and auto_tor is enabled."""
+        if not bool(_load_app_settings().get("auto_tor", True)):
+            return None
+        try:
+            if not tor_manager.get_active_tor_target() and not tor_manager.find_tor_exe():
+                ok_dl, msg_dl = tor_manager.download_and_extract_tor()
+                if not ok_dl:
+                    append_log(f"auto-tor download failed: {msg_dl}", level="warn")
+                    return None
+            ok_sw, msg_sw = proxy_chain.switch_to_tor(wait=True)
+            if not ok_sw:
+                append_log(f"auto-tor switch failed: {msg_sw}", level="warn")
+                return None
+            tor_manager.rotate_tor_circuit()
+            for _ in range(3):
+                after_trace = trace_service_proxy(timeout=8.0)
+                ip = str(after_trace.get("ip", "") or "")
+                if ip and (not old_ip or ip != old_ip):
+                    bump_egress_epoch()
+                    self._record_hop(ip)
+                    self._verified_ip = ip
+                    self._verified_by = "service-proxy"
+                    self._ip_cache = ip
+                    self._ip_mode = "tor"
+                    self._ip_ts = time.time()
+                    self._last_error = ""
+                    self._last_rotate_ok = True
+                    self._last_message = f"Fallback Tor ativo — novo IP confirmado via :{SERVICE_PROXY_PORT}: {ip}"
+                    return {"ok": True, "ip": ip, "mode": "tor", "verified_by": "service-proxy", "message": self._last_message}
+                time.sleep(1.5)
+        except Exception as exc:
+            append_log(f"auto-tor fallback error: {exc}", level="warn")
+        return None
+
+    def rotate_now(self, reason: str = "", session_id: str = "") -> dict[str, Any]:
+        session_id = (session_id or "").strip()
+        reason = (reason or "").strip()
+        with self._rotate_cond:
+            if self._rotating:
+                # Coalesce concurrent callers: wait for the active rotation instead of failing with HTTP 400.
+                self._rotate_cond.wait(timeout=130.0)
+                if self._last_rotate_result:
+                    if self._last_rotate_result.get("ok") and session_id:
+                        self._trigger_limit_resume(session_id, reason)
+                    return dict(self._last_rotate_result)
+                msg = "Troca de IP já está em andamento."
+                return {"ok": False, "error": msg, "message": msg}
+            self._rotating = True
+
+        result: dict[str, Any] = {"ok": False, "error": "Falha desconhecida na rotação.", "message": "Falha desconhecida na rotação."}
+        try:
+            if self._started:
+                ensure_workers_running()
+                if not is_port_open("127.0.0.1", SERVICE_PROXY_PORT):
+                    deadline_port = time.monotonic() + 6.0
+                    while time.monotonic() < deadline_port and not is_port_open("127.0.0.1", SERVICE_PROXY_PORT):
+                        time.sleep(0.3)
+
             cfg = proxy_chain.get_egress_config()
             mode = str(cfg.get("mode", "warp") or "warp")
             auto_resume.clear_opencode_free_limit()
@@ -495,7 +598,8 @@ class KoreNetworkEngine:
                 self._last_error = ""
                 self._last_rotate_ok = True
                 self._last_message = "Modo VPN: troque o servidor no app da sua VPN."
-                return {"ok": True, "message": self._last_message}
+                result = {"ok": True, "message": self._last_message}
+                return result
 
             foreign = _foreign_proxy_owner(SERVICE_PROXY_PORT)
             if foreign:
@@ -503,128 +607,197 @@ class KoreNetworkEngine:
                 self._last_rotate_ok = False
                 self._last_error = f"Porta {SERVICE_PROXY_PORT} ocupada por outra cópia: {owner_desc}. Feche-a para o Kore controlar o proxy."
                 self._last_message = self._last_error
-                return {"ok": False, "error": self._last_error, "message": self._last_message, "proxy_foreign_owner": foreign}
+                result = {"ok": False, "error": self._last_error, "message": self._last_message, "proxy_foreign_owner": foreign}
+                return result
 
-            if mode == "tor":
-                before_trace = trace_service_proxy(timeout=6.0)
-                old_ip = str(before_trace.get("ip", "") or "")
-                ok, msg = tor_manager.rotate_tor_circuit()
-                after_trace = trace_service_proxy(timeout=8.0)
-                ip = str(after_trace.get("ip", "") or "")
-                if not ok or not ip or (old_ip and ip == old_ip):
+            before_trace_initial = trace_service_proxy(timeout=6.0)
+            initial_ip = str(before_trace_initial.get("ip", "") or "")
+            initial_prefix = normalize_v6_64(initial_ip)
+
+            with rotate_lock_ctx(timeout=135.0) as waited_for_peer:
+                if waited_for_peer:
+                    # zen_guard just finished rotating in the worker process; check if the proxy IP already changed!
+                    peer_trace = trace_service_proxy(timeout=6.0)
+                    peer_ip = str(peer_trace.get("ip", "") or "")
+                    peer_warp = str(peer_trace.get("warp", "") or "").lower()
+                    peer_changed = bool(peer_ip) and (
+                        (mode == "tor" and peer_ip != initial_ip)
+                        or (mode != "tor" and peer_warp in ("on", "plus") and (not initial_prefix or normalize_v6_64(peer_ip) != initial_prefix))
+                    )
+                    if peer_changed:
+                        self._verified_ip = peer_ip
+                        self._verified_by = "service-proxy"
+                        self._ip_cache = peer_ip
+                        self._ip_mode = mode
+                        self._ip_ts = time.time()
+                        self._last_error = ""
+                        self._last_rotate_ok = True
+                        self._last_message = f"Novo IP confirmado via :{SERVICE_PROXY_PORT}: {peer_ip}"
+                        self._trigger_limit_resume(session_id, reason)
+                        result = {"ok": True, "ip": peer_ip, "verified_by": "service-proxy", "message": self._last_message}
+                        return result
+
+                cfg = proxy_chain.get_egress_config()
+                mode = str(cfg.get("mode", "warp") or "warp")
+
+                if mode == "tor":
+                    old_ip = initial_ip
+                    ok, msg = tor_manager.rotate_tor_circuit()
+                    ip = ""
+                    for _ in range(3):
+                        after_trace = trace_service_proxy(timeout=8.0)
+                        ip = str(after_trace.get("ip", "") or "")
+                        if ip and (not old_ip or ip != old_ip):
+                            break
+                        time.sleep(1.2)
+                    if not ok or not ip or (old_ip and ip == old_ip):
+                        self._last_rotate_ok = False
+                        self._last_error = f"Tor não confirmou novo IP no proxy :{SERVICE_PROXY_PORT} ({msg or 'sem resposta'})."
+                        self._last_message = self._last_error
+                        result = {"ok": False, "ip": ip, "error": self._last_error, "message": self._last_message}
+                        return result
+                    bump_egress_epoch()
+                    self._record_hop(ip)
+                    self._verified_ip = ip
+                    self._verified_by = "service-proxy"
+                    self._ip_cache = ip
+                    self._ip_mode = "tor"
+                    self._ip_ts = time.time()
+                    self._last_error = ""
+                    self._last_rotate_ok = True
+                    self._last_message = f"Tor rotacionado ({ip}) via :{SERVICE_PROXY_PORT}."
+                    self._trigger_limit_resume(session_id, reason)
+                    result = {"ok": True, "ip": ip, "verified_by": "service-proxy", "message": self._last_message}
+                    return result
+
+                if mode == "custom":
+                    old_ip = initial_ip
+                    ok, msg = proxy_chain.rotate_custom_proxy()
+                    if not ok:
+                        self._last_rotate_ok = False
+                        self._last_error = msg
+                        self._last_message = msg
+                        result = {"ok": False, "error": msg, "message": msg}
+                        return result
+                    bump_egress_epoch()
+                    after_trace = trace_service_proxy(timeout=8.0)
+                    ip = str(after_trace.get("ip", "") or "")
+                    self._verified_ip = ip
+                    self._verified_by = "service-proxy" if ip else ""
+                    if ip:
+                        self._ip_cache = ip
+                        self._ip_mode = "custom"
+                        self._ip_ts = time.time()
+                    self._last_error = ""
+                    self._last_rotate_ok = True
+                    self._last_message = f"{msg} ({old_ip or '?'} -> {ip or '?'})"
+                    self._trigger_limit_resume(session_id, reason)
+                    result = {"ok": True, "ip": ip, "verified_by": self._verified_by, "message": self._last_message}
+                    return result
+
+                warp_bin = find_warp_cli()
+                if not warp_bin:
+                    tor_res = self._fallback_to_tor_rotation(initial_ip)
+                    if tor_res:
+                        self._trigger_limit_resume(session_id, reason)
+                        result = tor_res
+                        return result
                     self._last_rotate_ok = False
-                    self._last_error = f"Tor não confirmou novo IP no proxy :{SERVICE_PROXY_PORT} ({msg or 'sem resposta'})."
+                    self._last_error = "Cloudflare WARP (warp-cli) não instalado e fallback Tor indisponível."
                     self._last_message = self._last_error
-                    return {"ok": False, "ip": ip, "error": self._last_error, "message": self._last_message}
+                    result = {"ok": False, "error": self._last_error, "message": self._last_message}
+                    return result
+
+                old_ip = initial_ip
+                old_prefix = initial_prefix
+                gstate = self._read_guard_state()
+                blacklist = {str(x) for x in (gstate.get("blacklist") or []) if x}
+                burnt_until = gstate.get("burnt_until") if isinstance(gstate.get("burnt_until"), dict) else {}
+                now_ts = time.time()
+                active_blacklist = {
+                    p for p in blacklist
+                    if float(burnt_until.get(p, now_ts + 1) or 0) > now_ts
+                }
+
+                confirmed_ip = ""
+                burnt_candidate = ""
+                fail_reason = "proxy-down"
+                deadline = time.monotonic() + MAX_ROTATE_TOTAL_SECONDS
+                with keeper_pause_ctx("kore-ui-hop", seconds=180):
+                    for attempt in range(1, MAX_ROTATE_ATTEMPTS + 1):
+                        if time.monotonic() >= deadline:
+                            fail_reason = "timeout"
+                            break
+                        cand = hop_once(warp_bin, max_reg_tries=3)
+                        if not cand:
+                            fail_reason = "warp-hop-failed"
+                            continue
+                        proxy_ip = ""
+                        proxy_warp = ""
+                        for settle_try in range(2):
+                            after_trace = trace_service_proxy(timeout=6.0)
+                            proxy_ip = str(after_trace.get("ip", "") or "")
+                            proxy_warp = str(after_trace.get("warp", "") or "").lower()
+                            if proxy_ip and proxy_warp in ("on", "plus"):
+                                break
+                            if settle_try == 0:
+                                time.sleep(1.5)
+                        if not proxy_ip:
+                            fail_reason = f"proxy :{SERVICE_PROXY_PORT} não respondeu após hop"
+                            continue
+                        if proxy_warp not in ("on", "plus"):
+                            fail_reason = f"leak (warp={proxy_warp or 'off'} no proxy :{SERVICE_PROXY_PORT})"
+                            continue
+                        new_prefix = normalize_v6_64(proxy_ip)
+                        if old_prefix and new_prefix == old_prefix:
+                            fail_reason = f"mesmo /64 ({proxy_ip}) após tentativa {attempt}"
+                            continue
+                        if new_prefix and new_prefix in active_blacklist:
+                            burnt_candidate = proxy_ip
+                            fail_reason = f"/64 na blacklist ({proxy_ip})"
+                            continue
+                        confirmed_ip = proxy_ip
+                        break
+
+                    if not confirmed_ip and burnt_candidate:
+                        # Every fresh /64 hit today's blacklist: recycle rather than stranding the user.
+                        confirmed_ip = burnt_candidate
+
+                if not confirmed_ip:
+                    tor_res = self._fallback_to_tor_rotation(old_ip)
+                    if tor_res:
+                        self._trigger_limit_resume(session_id, reason)
+                        result = tor_res
+                        return result
+                    self._last_rotate_ok = False
+                    self._last_error = f"Rotação WARP não confirmada via :{SERVICE_PROXY_PORT}: {fail_reason}."
+                    self._last_message = self._last_error
+                    append_log(f"rotate_now failed: {self._last_error}", level="warn")
+                    result = {"ok": False, "error": self._last_error, "message": self._last_message}
+                    return result
+
+                try:
+                    (LANE_DIR / "edge_reroll").write_text(str(time.time()), encoding="utf-8")
+                except OSError:
+                    pass
                 bump_egress_epoch()
-                self._verified_ip = ip
+                self._record_hop(confirmed_ip)
+                self._verified_ip = confirmed_ip
                 self._verified_by = "service-proxy"
-                self._ip_cache = ip
-                self._ip_mode = "tor"
+                self._ip_cache = confirmed_ip
+                self._ip_mode = mode
                 self._ip_ts = time.time()
                 self._last_error = ""
                 self._last_rotate_ok = True
-                self._last_message = f"Tor rotacionado ({ip}) via :{SERVICE_PROXY_PORT}."
-                return {"ok": True, "ip": ip, "verified_by": "service-proxy", "message": self._last_message}
-
-            if mode == "custom":
-                before_trace = trace_service_proxy(timeout=6.0)
-                old_ip = str(before_trace.get("ip", "") or "")
-                ok, msg = proxy_chain.rotate_custom_proxy()
-                if not ok:
-                    self._last_rotate_ok = False
-                    self._last_error = msg
-                    self._last_message = msg
-                    return {"ok": False, "error": msg, "message": msg}
-                bump_egress_epoch()
-                after_trace = trace_service_proxy(timeout=8.0)
-                ip = str(after_trace.get("ip", "") or "")
-                self._verified_ip = ip
-                self._verified_by = "service-proxy" if ip else ""
-                if ip:
-                    self._ip_cache = ip
-                    self._ip_mode = "custom"
-                    self._ip_ts = time.time()
-                self._last_error = ""
-                self._last_rotate_ok = True
-                self._last_message = f"{msg} ({old_ip or '?'} -> {ip or '?'})"
-                return {"ok": True, "ip": ip, "verified_by": self._verified_by, "message": self._last_message}
-
-            warp_bin = find_warp_cli()
-            if not warp_bin:
-                self._last_rotate_ok = False
-                self._last_error = "Cloudflare WARP (warp-cli) não instalado."
-                self._last_message = self._last_error
-                return {"ok": False, "error": self._last_error, "message": self._last_message}
-
-            before_trace = trace_service_proxy(timeout=6.0)
-            old_ip = str(before_trace.get("ip", "") or "")
-            old_prefix = normalize_v6_64(old_ip)
-            gstate = self._read_guard_state()
-            blacklist = {str(x) for x in (gstate.get("blacklist") or []) if x}
-            burnt_until = gstate.get("burnt_until") if isinstance(gstate.get("burnt_until"), dict) else {}
-            now_ts = time.time()
-            active_blacklist = {
-                p for p in blacklist
-                if float(burnt_until.get(p, now_ts + 1) or 0) > now_ts
-            }
-
-            confirmed_ip = ""
-            fail_reason = "proxy-down"
-            deadline = time.monotonic() + MAX_ROTATE_TOTAL_SECONDS
-            with keeper_pause_ctx("kore-ui-hop", seconds=180):
-                for attempt in range(1, MAX_ROTATE_ATTEMPTS + 1):
-                    if time.monotonic() >= deadline:
-                        fail_reason = "timeout"
-                        break
-                    cand = hop_once(warp_bin, max_reg_tries=2)
-                    if not cand:
-                        fail_reason = "warp-hop-failed"
-                        continue
-                    after_trace = trace_service_proxy(timeout=6.0)
-                    proxy_ip = str(after_trace.get("ip", "") or "")
-                    proxy_warp = str(after_trace.get("warp", "") or "").lower()
-                    if not proxy_ip:
-                        fail_reason = f"proxy :{SERVICE_PROXY_PORT} não respondeu após hop"
-                        continue
-                    if proxy_warp not in ("on", "plus"):
-                        fail_reason = f"leak (warp={proxy_warp or 'off'} no proxy :{SERVICE_PROXY_PORT})"
-                        continue
-                    new_prefix = normalize_v6_64(proxy_ip)
-                    if old_prefix and new_prefix == old_prefix:
-                        fail_reason = f"mesmo /64 ({proxy_ip}) após tentativa {attempt}"
-                        continue
-                    if new_prefix and new_prefix in active_blacklist:
-                        fail_reason = f"/64 na blacklist ({proxy_ip})"
-                        continue
-                    confirmed_ip = proxy_ip
-                    break
-
-            if not confirmed_ip:
-                self._last_rotate_ok = False
-                self._last_error = f"Rotação WARP não confirmada via :{SERVICE_PROXY_PORT}: {fail_reason}."
-                self._last_message = self._last_error
-                append_log(f"rotate_now failed: {self._last_error}", level="warn")
-                return {"ok": False, "error": self._last_error, "message": self._last_message}
-
-            try:
-                (LANE_DIR / "edge_reroll").write_text(str(time.time()), encoding="utf-8")
-            except OSError:
-                pass
-            bump_egress_epoch()
-            self._record_hop(confirmed_ip)
-            self._verified_ip = confirmed_ip
-            self._verified_by = "service-proxy"
-            self._ip_cache = confirmed_ip
-            self._ip_mode = mode
-            self._ip_ts = time.time()
-            self._last_error = ""
-            self._last_rotate_ok = True
-            self._last_message = f"Novo IP WARP confirmado via :{SERVICE_PROXY_PORT}: {confirmed_ip}"
-            return {"ok": True, "ip": confirmed_ip, "verified_by": "service-proxy", "message": self._last_message}
+                self._last_message = f"Novo IP WARP confirmado via :{SERVICE_PROXY_PORT}: {confirmed_ip}"
+                self._trigger_limit_resume(session_id, reason)
+                result = {"ok": True, "ip": confirmed_ip, "verified_by": "service-proxy", "message": self._last_message}
+                return result
         finally:
-            with self._lock:
+            with self._rotate_cond:
+                self._last_rotate_result = result
                 self._rotating = False
+                self._rotate_cond.notify_all()
 
     def heal_warp(self) -> dict[str, Any]:
         with self._lock:

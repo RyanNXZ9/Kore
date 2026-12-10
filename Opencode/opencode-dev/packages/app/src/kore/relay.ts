@@ -32,9 +32,11 @@ export function capturePendingPrompt(): string {
  */
 export function notifyKoreRelay(
   reason: string,
-  explicitPrompt?: string,
-  opts?: { sessionId?: string; wallAt?: number },
+  promptOrOpts?: string | { prompt?: string; sessionId?: string; wallAt?: number },
+  maybeOpts?: { sessionId?: string; wallAt?: number },
 ): void {
+  const explicitPrompt = typeof promptOrOpts === "string" ? promptOrOpts : promptOrOpts?.prompt
+  const opts = typeof promptOrOpts === "object" && promptOrOpts !== null ? promptOrOpts : maybeOpts
   const now = Date.now()
   const sid = opts?.sessionId?.trim() || "global"
   const dedupeKey = opts?.wallAt ? `${sid}:${opts.wallAt}` : `${sid}:${Math.floor(now / 10_000)}`

@@ -83,6 +83,7 @@ TASK_KEEPER = "Kore-Keeper"
 TASK_GUARD = "Kore-Guard"
 MUTEX_KEEPER = "Kore-Keeper"
 MUTEX_GUARD = "Kore-Guard"
+MUTEX_ROTATE = "Kore-Rotate"
 FW_RULE_PREFIX = "KORE_LEAKGUARD_"
 OLD_TASK_KEEPER = "KoreLegacy-Keeper"
 OLD_TASK_GUARD = "KoreLegacy-Guard"
@@ -98,6 +99,8 @@ if IS_WINDOWS:
         LOCAL_APPDATA / "Cloudflare" / "Cloudflare WARP" / "warp-cli.exe",
     )
     _OPENCODE_CANDIDATES = (
+        LOCAL_APPDATA / "Programs" / "Kore" / "resources" / "opencode-cli.exe",
+        LOCAL_APPDATA / "Programs" / "Kore Dev" / "resources" / "opencode-cli.exe",
         LOCAL_APPDATA / "Programs" / "ai.opencode.desktop" / "resources" / "opencode-cli.exe",
         Path.home() / ".opencode" / "bin" / "opencode.exe",
         LOCAL_APPDATA / "opencode" / "opencode.exe",
@@ -159,11 +162,19 @@ _IPV6_RE = re.compile(r"\b([0-9a-fA-F:]+:[0-9a-fA-F:]+)\b")
 
 
 def is_own_path(path: str) -> bool:
-    """True for files that belong to opennexus (or the old Opencode Unlimited), e.g. our 'opencode' shims.
-
-    Matches a whole folder name, so a real OpenCode install is never mistaken for ours."""
-    parts = {p for p in re.split(r"[\\/]+", (path or "").lower()) if p}
-    return BRAND.lower() in parts or OLD_BRAND.lower() in parts or any("opencode-infinite" in p for p in parts)
+    """True for our own daemon/shim files in DEST_DIR (or legacy shim folders), never for bundled opencode-cli."""
+    raw = (path or "").strip()
+    if not raw:
+        return False
+    base = Path(raw).name.lower()
+    if base.startswith("opencode-cli"):
+        return False
+    norm = raw.lower().replace("/", "\\")
+    dest_l = str(DEST_DIR).lower().replace("/", "\\")
+    if norm.startswith(dest_l + "\\") or norm == dest_l:
+        return True
+    parts = {p for p in re.split(r"[\\/]+", norm) if p}
+    return OLD_BRAND.lower() in parts or "opennexus" in parts or any("opencode-infinite" in p for p in parts)
 
 
 def _is_wrapper_script(path: Path) -> bool:
@@ -234,7 +245,7 @@ def find_opencode_cli() -> str | None:
                 # OpenCode Desktop's own window is also "OpenCode.exe" (in ai.opencode.desktop\); that's the GUI,
                 # not the CLI, so only take the CLI binary from there (resources\opencode-cli.exe).
                 parts = {p for p in re.split(r"[\\/]+", exe.lower()) if p}
-                is_desktop_gui = name == "opencode.exe" and "ai.opencode.desktop" in parts and "resources" not in parts
+                is_desktop_gui = name in ("opencode.exe", "kore.exe") and "resources" not in parts
                 is_cli_name = "opencode-cli" in name or name == "opencode.exe" or (not IS_WINDOWS and name == "opencode")
                 if is_cli_name and not is_own_path(exe) and not is_desktop_gui:
                     if _usable_opencode(exe):
@@ -249,13 +260,19 @@ def find_opencode_cli() -> str | None:
         if _usable_opencode(candidate):
             return str(candidate)
 
-    # 3. Check AppData Roaming CLI versions
+    # 3. Check AppData Roaming CLI versions (both Kore and OpenCode channels)
     appdata = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
-    cli_dir = appdata / "ai.opencode.desktop" / "cli"
-    if cli_dir.is_dir():
-        for p in sorted(cli_dir.rglob("opencode-cli.exe"), reverse=True):
-            if p.is_file():
-                return str(p)
+    if appdata.is_dir():
+        for pattern in ("com.kore.desktop*", "ai.opencode.desktop*"):
+            try:
+                for app_dir in sorted(appdata.glob(pattern), reverse=True):
+                    cli_dir = app_dir / "cli"
+                    if cli_dir.is_dir():
+                        for p in sorted(cli_dir.rglob("opencode-cli.exe"), reverse=True):
+                            if p.is_file():
+                                return str(p)
+            except OSError:
+                pass
 
     # 4. PATH lookup
     for name in ("opencode.exe", "opencode"):
@@ -1028,6 +1045,49 @@ def is_mutex_held(name: str) -> bool:
         kernel32.CloseHandle(ctypes.c_void_p(handle))
         return True
     return False
+
+
+@contextlib.contextmanager
+def rotate_lock_ctx(timeout: float = 135.0):
+    """Cross-process rotation mutex so daemon and zen_guard never run warp-cli concurrently.
+
+    Yields `waited` (True when another process held the rotation lock when we arrived).
+    """
+    t0 = time.monotonic()
+    if not IS_WINDOWS:
+        yield False
+        return
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+    kernel32.CreateMutexW.restype = ctypes.c_void_p
+    kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    kernel32.WaitForSingleObject.restype = ctypes.c_uint32
+    kernel32.ReleaseMutex.argtypes = [ctypes.c_void_p]
+    kernel32.ReleaseMutex.restype = ctypes.c_bool
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.restype = ctypes.c_bool
+    handle = kernel32.CreateMutexW(None, False, f"Local\\{MUTEX_ROTATE}")
+    if not handle:
+        yield False
+        return
+    owned = False
+    try:
+        ms = max(100, int(timeout * 1000))
+        rc = kernel32.WaitForSingleObject(ctypes.c_void_p(handle), ms)
+        # WAIT_OBJECT_0 = 0, WAIT_ABANDONED = 0x80
+        owned = rc in (0, 0x80)
+        waited = (time.monotonic() - t0) >= 0.35
+        yield waited
+    finally:
+        if owned:
+            try:
+                kernel32.ReleaseMutex(ctypes.c_void_p(handle))
+            except Exception:
+                pass
+        try:
+            kernel32.CloseHandle(ctypes.c_void_p(handle))
+        except Exception:
+            pass
 
 
 def is_admin() -> bool:

@@ -238,7 +238,7 @@ def test_clear_opencode_free_limit_globs_dev_profile(tmp_path: Path) -> None:
 def test_foreign_proxy_owner_detection_blocks_fake_rotation(monkeypatch: pytest.MonkeyPatch) -> None:
     import kore_network
 
-    foreign = {"pid": 5356, "name": "TokenCode.exe", "exe": r"C:\Users\Ryan\Downloads\TokenCode.exe", "cmdline": "TokenCode.exe --worker keeper"}
+    foreign = {"pid": 5356, "name": "ExternalProxy.exe", "exe": r"C:\Users\User\Downloads\ExternalProxy.exe", "cmdline": "ExternalProxy.exe --worker keeper"}
     ours = {"pid": 9001, "name": "Kore.exe", "exe": str(kore_network.KORE_DIR / "Kore.exe"), "cmdline": "Kore.exe --worker keeper"}
 
     assert kore_network._is_our_proxy_owner(foreign) is False
@@ -253,6 +253,82 @@ def test_foreign_proxy_owner_detection_blocks_fake_rotation(monkeypatch: pytest.
     assert res["ok"] is False
     assert res["proxy_foreign_owner"]["pid"] == 5356
     assert "5356" in res["error"]
+
+
+def test_dead_worker_with_fresh_heartbeat_is_not_reported_alive(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Regression: a dead worker whose heartbeat.txt is <90s old must NOT look alive when its OS mutex is released."""
+    import kore_network
+    import ouc_common
+
+    (tmp_path / "guard").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "guard" / "heartbeat.txt").write_text(str(int(time.time())), encoding="utf-8")
+    monkeypatch.setattr(kore_network, "DEST_DIR", tmp_path)
+    monkeypatch.setattr(kore_network, "is_mutex_held", lambda _name: False)
+
+    assert kore_network._worker_running("guard") is False
+    assert ouc_common.is_own_path(r"C:\Users\User\AppData\Local\Programs\Kore\resources\opencode-cli.exe") is False
+    assert ouc_common.is_own_path(str(ouc_common.DEST_DIR / "Kore.exe")) is True
+
+
+def test_concurrent_rotate_now_coalesces_without_http_400(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two simultaneous rotate_now() calls must coalesce and both return ok=True instead of failing the second caller."""
+    import threading as _th
+    import kore_network
+
+    monkeypatch.setattr(kore_network, "_foreign_proxy_owner", lambda port=kore_network.SERVICE_PROXY_PORT: None)
+    monkeypatch.setattr(kore_network, "rotate_lock_ctx", lambda timeout=135.0: _FalseCtx())
+    monkeypatch.setattr(kore_network, "keeper_pause_ctx", lambda *a, **kw: _NullCtx())
+    monkeypatch.setattr(kore_network.auto_resume, "clear_opencode_free_limit", lambda: 0)
+    monkeypatch.setattr(kore_network.auto_resume, "is_auto_resume_enabled", lambda: False)
+    monkeypatch.setattr(kore_network.proxy_chain, "get_egress_config", lambda: {"mode": "warp"})
+    monkeypatch.setattr(kore_network, "find_warp_cli", lambda: "warp-cli.exe")
+    monkeypatch.setattr(kore_network, "bump_egress_epoch", lambda: None)
+
+    calls = {"n": 0}
+
+    def _slow_hop(_wb, max_reg_tries=3):
+        calls["n"] += 1
+        time.sleep(0.25)
+        return "2a09:bac5:849:7777::1"
+
+    traces = [
+        {"ip": "2a09:bac5:849:1111::1", "warp": "on", "colo": "GRU", "path": "service-proxy"},
+        {"ip": "2a09:bac5:849:7777::1", "warp": "on", "colo": "GRU", "path": "service-proxy"},
+    ]
+    idx = {"i": 0}
+
+    def _fake_trace(timeout=6.0):
+        i = min(idx["i"], len(traces) - 1)
+        idx["i"] += 1
+        return traces[i]
+
+    monkeypatch.setattr(kore_network, "hop_once", _slow_hop)
+    monkeypatch.setattr(kore_network, "trace_service_proxy", _fake_trace)
+
+    engine = kore_network.KoreNetworkEngine()
+    monkeypatch.setattr(engine, "_read_guard_state", lambda: {})
+    monkeypatch.setattr(engine, "_record_hop", lambda _ip: None)
+
+    results: list[dict] = []
+    t1 = _th.Thread(target=lambda: results.append(engine.rotate_now(reason="provider.free-limit", session_id="ses_a")))
+    t2 = _th.Thread(target=lambda: results.append(engine.rotate_now(reason="ui-limit")))
+    t1.start()
+    time.sleep(0.05)
+    t2.start()
+    t1.join(timeout=5)
+    t2.join(timeout=5)
+
+    assert len(results) == 2
+    assert all(r.get("ok") is True for r in results)
+    assert calls["n"] == 1
+
+
+class _FalseCtx:
+    def __enter__(self):
+        return False
+
+    def __exit__(self, *args):
+        return False
 
 
 class _NullCtx:

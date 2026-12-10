@@ -1,5 +1,6 @@
-import { spawn } from "node:child_process"
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { spawn, spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createConnection } from "node:net"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -12,8 +13,30 @@ import { registerSkillsJbBridgeHandlers } from "./skills-jb-bridge"
 const DAEMON_HOST = "127.0.0.1"
 const DAEMON_PORT = 41990
 const DAEMON_BASE = `http://${DAEMON_HOST}:${DAEMON_PORT}`
+const EXPECTED_DAEMON_VERSION = "1.0.13"
 export const KORE_PROXY_PORT = 41987
 export const KORE_PROXY_URL = `http://${DAEMON_HOST}:${KORE_PROXY_PORT}`
+
+let cachedBundledHash: { path: string; sha256: string } | null = null
+let daemonVerifiedThisSession = false
+
+function fileSha256(filePath: string): string {
+  try {
+    const buf = readFileSync(filePath)
+    return createHash("sha256").update(buf).digest("hex")
+  } catch {
+    return ""
+  }
+}
+
+function bundledSha256(bundledPath: string): string {
+  if (cachedBundledHash && cachedBundledHash.path === bundledPath && cachedBundledHash.sha256) {
+    return cachedBundledHash.sha256
+  }
+  const sha256 = fileSha256(bundledPath)
+  if (sha256) cachedBundledHash = { path: bundledPath, sha256 }
+  return sha256
+}
 
 function koreBaseDir(): string {
   if (process.platform === "win32") {
@@ -35,28 +58,88 @@ function findBundledKoreExe(): string | null {
   return null
 }
 
-function resolveRunnableKoreExe(): string | null {
+async function stopInstalledDaemonProcesses(installedExe: string): Promise<void> {
+  const tok = readDaemonToken()
+  if (await isPortOpen(DAEMON_HOST, DAEMON_PORT, 300)) {
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" }
+      if (tok) headers["X-Kore-Token"] = tok
+      await fetch(`${DAEMON_BASE}/api/shutdown`, {
+        method: "POST",
+        headers,
+        body: "{}",
+        signal: AbortSignal.timeout(1200),
+      })
+    } catch {
+      // Fall through to targeted process cleanup
+    }
+  }
+  if (process.platform === "win32" && existsSync(installedExe)) {
+    try {
+      const escaped = installedExe.replace(/'/g, "''")
+      const ps = `Get-CimInstance Win32_Process -Filter "Name='Kore.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -ieq '${escaped}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`
+      spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps], {
+        windowsHide: true,
+        timeout: 4000,
+      })
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+}
+
+async function probeRunningDaemonVersion(): Promise<string> {
+  try {
+    const tok = readDaemonToken()
+    const headers: Record<string, string> = {}
+    if (tok) headers["X-Kore-Token"] = tok
+    const res = await fetch(`${DAEMON_BASE}/health`, {
+      headers,
+      signal: AbortSignal.timeout(1200),
+    })
+    if (!res.ok) return ""
+    const data = (await res.json()) as { version?: string }
+    return typeof data?.version === "string" ? data.version.trim() : ""
+  } catch {
+    return ""
+  }
+}
+
+async function resolveAndUpgradeRunnableKoreExe(portOpen: boolean): Promise<{ exe: string | null; restarted: boolean }> {
   const baseDir = koreBaseDir()
   const installedExe = join(baseDir, "Kore.exe")
   const bundled = findBundledKoreExe()
 
-  // Sync bundled Kore.exe into %LOCALAPPDATA%\Kore\Kore.exe (Medium Mandatory Level)
-  // so it always executes cleanly even when the app folder inherits a Low Integrity label.
-  if (bundled) {
-    try {
-      mkdirSync(baseDir, { recursive: true })
-      const needCopy =
-        !existsSync(installedExe) || statSync(installedExe).size !== statSync(bundled).size
-      if (needCopy) {
-        copyFileSync(bundled, installedExe)
-      }
-      if (existsSync(installedExe)) return installedExe
-    } catch {
-      if (existsSync(installedExe)) return installedExe
-      return bundled
+  if (!bundled) {
+    return { exe: existsSync(installedExe) ? installedExe : null, restarted: false }
+  }
+
+  mkdirSync(baseDir, { recursive: true })
+  const wantHash = bundledSha256(bundled)
+  const haveHash = existsSync(installedExe) ? fileSha256(installedExe) : ""
+  const binaryDiffers = Boolean(wantHash && wantHash !== haveHash)
+  let versionDiffers = false
+  if (!binaryDiffers && portOpen && !daemonVerifiedThisSession) {
+    const liveVer = await probeRunningDaemonVersion()
+    if (liveVer && liveVer !== EXPECTED_DAEMON_VERSION) {
+      versionDiffers = true
     }
   }
-  return existsSync(installedExe) ? installedExe : null
+
+  if (!binaryDiffers && !versionDiffers && existsSync(installedExe)) {
+    return { exe: installedExe, restarted: false }
+  }
+
+  await stopInstalledDaemonProcesses(installedExe)
+  for (let i = 0; i < 10; i++) {
+    try {
+      copyFileSync(bundled, installedExe)
+      return { exe: installedExe, restarted: true }
+    } catch {
+      await new Promise((r) => setTimeout(r, 250))
+    }
+  }
+  return { exe: existsSync(installedExe) ? installedExe : bundled, restarted: true }
 }
 
 function readDaemonToken(): string {
@@ -90,10 +173,17 @@ export async function ensureKoreDaemonRunning(): Promise<{
   token?: string
   error?: string
 }> {
-  if (await isPortOpen(DAEMON_HOST, DAEMON_PORT)) {
+  const portAlreadyOpen = await isPortOpen(DAEMON_HOST, DAEMON_PORT)
+  if (portAlreadyOpen && daemonVerifiedThisSession) {
     return { ok: true, started: false, token: readDaemonToken() }
   }
-  const exe = resolveRunnableKoreExe()
+
+  const { exe, restarted } = await resolveAndUpgradeRunnableKoreExe(portAlreadyOpen)
+  if (!restarted && portAlreadyOpen) {
+    daemonVerifiedThisSession = true
+    return { ok: true, started: false, token: readDaemonToken() }
+  }
+
   if (!exe) {
     return {
       ok: false,
@@ -108,16 +198,17 @@ export async function ensureKoreDaemonRunning(): Promise<{
       windowsHide: true,
     })
     child.unref()
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; i < 40; i++) {
       await new Promise((r) => setTimeout(r, 250))
       if (await isPortOpen(DAEMON_HOST, DAEMON_PORT)) {
+        daemonVerifiedThisSession = true
         return { ok: true, started: true, token: readDaemonToken() }
       }
     }
     return {
       ok: false,
       started: true,
-      error: "Motor Kore iniciado, mas porta 41990 não respondeu em 8s.",
+      error: "Motor Kore iniciado, mas porta 41990 não respondeu em 10s.",
     }
   } catch (err) {
     return { ok: false, started: false, error: err instanceof Error ? err.message : String(err) }
@@ -238,9 +329,8 @@ export async function ensureKoreProxyReady(timeoutMs = 10_000): Promise<{
     return { useProxy: false, proxyUrl: "", mode }
   }
 
-  // Fast path: proxy port already listening
-  if (await isPortOpen(DAEMON_HOST, KORE_PROXY_PORT, 350)) {
-    void ensureKoreDaemonRunning()
+  // Fast path only after this Electron session verified the running daemon binary matches our bundled release
+  if (daemonVerifiedThisSession && (await isPortOpen(DAEMON_HOST, KORE_PROXY_PORT, 350))) {
     return { useProxy: true, proxyUrl: KORE_PROXY_URL, mode }
   }
 

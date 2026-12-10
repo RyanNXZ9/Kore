@@ -199,8 +199,16 @@ class _KoreHandler(BaseHTTPRequestHandler):
             res = opennexus_spotify.dispatch(str(body.get("action") or "state"), body.get("payload"))
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/rotate":
-            res = _NET.rotate_now()
+            res = _NET.rotate_now(
+                reason=str(body.get("reason") or ""),
+                session_id=str(body.get("session_id") or body.get("sessionId") or ""),
+            )
             return self._send_json(200 if res.get("ok") else 400, res)
+        if path == "/api/shutdown":
+            srv = getattr(self, "server", None)
+            if srv is not None:
+                threading.Thread(target=srv.shutdown, name="kore-shutdown", daemon=True).start()
+            return self._send_json(200, {"ok": True, "message": "Encerrando daemon Kore para atualização."})
         if path == "/api/heal-warp":
             res = _NET.heal_warp()
             return self._send_json(200 if res.get("ok") else 400, res)

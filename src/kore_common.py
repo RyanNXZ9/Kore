@@ -15,7 +15,7 @@ import time
 from typing import Any
 
 APP_NAME = "Kore"
-VERSION = "1.0.1"
+VERSION = "1.0.13"
 
 DAEMON_HOST = "127.0.0.1"
 DAEMON_PORT = int(os.environ.get("KORE_DAEMON_PORT") or 41990)

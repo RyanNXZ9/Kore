@@ -355,7 +355,10 @@ export async function koreApi<T = Record<string, unknown>>(
       data = { ok: res.ok, raw: res.text }
     }
     if (!res.ok) {
-      const msg = typeof data.error === "string" ? data.error : `HTTP ${res.status}`
+      const msg =
+        (typeof data.error === "string" && data.error.trim()) ||
+        (typeof data.message === "string" && data.message.trim()) ||
+        `HTTP ${res.status}`
       throw new Error(msg)
     }
     return data as T
@@ -382,7 +385,10 @@ export async function koreApi<T = Record<string, unknown>>(
     data = { ok: res.ok, raw: text }
   }
   if (!res.ok) {
-    const msg = typeof data.error === "string" ? data.error : `HTTP ${res.status}`
+    const msg =
+      (typeof data.error === "string" && data.error.trim()) ||
+      (typeof data.message === "string" && data.message.trim()) ||
+      `HTTP ${res.status}`
     throw new Error(msg)
   }
   return data as T
@@ -390,6 +396,7 @@ export async function koreApi<T = Record<string, unknown>>(
 
 const seenAutoRotateWalls = new Map<string, number>()
 let autoRotateInFlight = false
+let lastAutoRotateAt = 0
 
 export function emitKoreToast(message: string, durationMs = 5000): void {
   if (typeof window === "undefined") return
@@ -403,7 +410,9 @@ export function triggerKoreAutoRotate(
   if (!visualConfig().autoRotateOnLimit) return
   const now = Date.now()
   const sid = opts?.sessionId?.trim() || "global"
-  const wallKey = opts?.wallAt ? `${sid}:${opts.wallAt}` : `${sid}:${Math.floor(now / 10_000)}`
+  // Suppress redundant DOM fallback triggers right after an explicit session.step.failed rotation
+  if (sid === "global" && now - lastAutoRotateAt < 15_000) return
+  const wallKey = opts?.wallAt ? `${sid}:${opts.wallAt}` : `${sid}:${Math.floor(now / 12_000)}`
   if (seenAutoRotateWalls.has(wallKey)) return
   if (autoRotateInFlight) return
   seenAutoRotateWalls.set(wallKey, now)
@@ -413,10 +422,11 @@ export function triggerKoreAutoRotate(
   }
 
   autoRotateInFlight = true
+  lastAutoRotateAt = now
   emitKoreToast(`Kore: limite detectado (${reason}) — trocando IP…`, 9000)
   void koreApi<{ ok: boolean; ip?: string; verified_by?: string; message?: string; error?: string }>("/api/rotate", {
     method: "POST",
-    body: {},
+    body: { reason, session_id: sid === "global" ? "" : sid },
   })
     .then((res) => {
       if (res.ok) {
