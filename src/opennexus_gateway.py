@@ -13,7 +13,11 @@ import http.client
 import json
 import os
 import re
+import secrets
+import shutil
 import socket
+import string
+import subprocess
 import sys
 import tempfile
 import threading
@@ -194,21 +198,24 @@ def _mark_cooldown(model_id: str, seconds: float) -> None:
 
 
 def _parse_cooldown_seconds(headers: dict[str, str], body_bytes: bytes, default_sec: float) -> float:
+    # Clamp local 30–300s: o retry-after do gateway free do opencode.ai pode
+    # vir absurdo (já vimos ~23h) e é ruído — o 429 não distingue quota de
+    # recusa, então segurar o primário por horas só derruba a gateway.
     ra = headers.get("retry-after", "").strip()
     if ra:
         try:
             val = float(ra)
             if val > 0:
-                return min(3600.0, max(5.0, val))
+                return min(300.0, max(30.0, val))
         except ValueError:
             pass
     try:
         text = body_bytes[:2048].decode("utf-8", "replace")
         if _DAILY_LIMIT_RE.search(text):
-            return 3600.0
+            return 300.0
     except Exception:  # noqa: BLE001
         pass
-    return max(5.0, float(default_sec))
+    return min(300.0, max(30.0, float(default_sec)))
 
 
 # ---------------------------------------------------------------- models & egress
@@ -304,7 +311,11 @@ def _rotate_egress() -> dict[str, Any]:
     if rotated:
         with _LOCK:
             _STATS["rotations"] += 1
-        _log(f"egress rotated via {mode}")
+            # Identidade nova pode ter quota nova: limpa o cooldown local do
+            # primário (equivalente ao clearFreeLimit() do LarpCode).
+            _COOLDOWNS.pop(PRIMARY_TIER_KEY, None)
+        _save_cooldowns()
+        _log(f"egress rotated via {mode}; primary cooldown cleared")
     return {"ok": True, "mode": mode, "rotated": rotated, "detail": detail}
 
 
@@ -321,12 +332,71 @@ def _select_backends(settings: dict[str, Any]) -> list[dict[str, str]]:
 
 
 # ---------------------------------------------------------------- completions
+_UA_VERSION: str | None = None
+_UA_VERSION_LOCK = threading.Lock()
+
+# x-opencode-project: 40 hex estável por processo (o original deriva do path;
+# o valor exato não discrimina — só o formato).
+_PROJECT_ID = secrets.token_hex(20)
+
+
+def _opencode_ua_version() -> str:
+    """Versão do opencode real para o User-Agent de fio (>= 1.18 exigido pelo
+    gateway free do opencode.ai). Detecta uma vez por processo; fallback 2.3.0."""
+    global _UA_VERSION
+    if _UA_VERSION:
+        return _UA_VERSION
+    with _UA_VERSION_LOCK:
+        if _UA_VERSION:
+            return _UA_VERSION
+        ver = os.environ.get("KORE_OPENCODE_UA_VERSION", "").strip()
+        if not ver:
+            cli = os.environ.get("KORE_OPENCODE_CLI") or shutil.which("opencode") or ""
+            if cli:
+                try:
+                    out = subprocess.run(
+                        [cli, "--version"], capture_output=True, text=True, timeout=5
+                    )
+                    m = re.search(r"(\d+\.\d+\.\d+)", out.stdout + out.stderr)
+                    if m:
+                        ver = m.group(1)
+                except Exception:  # noqa: BLE001
+                    ver = ""
+        _UA_VERSION = ver if ver else "2.3.0"
+        return _UA_VERSION
+
+
+_B62 = string.digits + string.ascii_uppercase + string.ascii_lowercase
+
+
+def _wire_session_id() -> str:
+    """ses_<12 hex de tempo><14 base62 aleatório> — formato do cliente opencode.
+    Tem de ser fresco a cada chat completion (o original cria sessão por run)."""
+    now_ms = int(time.time() * 1000) & 0xFFFFFFFFFFFF
+    return "ses_" + f"{now_ms:012x}" + "".join(
+        secrets.choice(_B62) for _ in range(14)
+    )
+
+
 def _upstream_headers(stream: bool, auth: str = PRIMARY_AUTH_HEADER) -> dict[str, str]:
     hdrs = {
         "Content-Type": "application/json",
         "Accept": "text/event-stream, application/json" if stream else "application/json",
-        "User-Agent": "OpenNexus-Gateway/1.0",
     }
+    if auth == PRIMARY_AUTH_HEADER:
+        # Identidade de fio do cliente opencode: sem ela o gateway free do
+        # opencode.ai recusa com 429 sintético (FreeUsageLimitError) em
+        # qualquer IP — não é quota. Igual ao LarpCode (auto-rotate: "It
+        # deliberately does not touch session ids, project ids, client
+        # labels, or User-Agent values" — só manda os oficiais).
+        hdrs["User-Agent"] = f"opencode/local/{_opencode_ua_version()}/cli"
+        sid = _wire_session_id()
+        hdrs["x-opencode-session-id"] = sid
+        hdrs["x-opencode-session"] = sid
+        hdrs["x-session-affinity"] = sid
+        hdrs["x-session-id"] = sid
+        hdrs["x-opencode-project"] = _PROJECT_ID
+        hdrs["x-opencode-client"] = "cli"
     if auth:
         hdrs["Authorization"] = auth
     return hdrs
@@ -1091,17 +1161,17 @@ def start_for_mode() -> dict[str, Any]:
         return {"ok": False, "error": st.get("error") or "Falha ao iniciar o gateway local."}
 
     port = int(st["port"])
-    deadline = time.monotonic() + 1.0
+    deadline = time.monotonic() + 3.0
     healthy = False
     while time.monotonic() < deadline:
-        if health_ok(timeout=0.25, port=port):
+        if health_ok(timeout=0.5, port=port):
             healthy = True
             break
         time.sleep(0.05)
 
     if not healthy:
         stop()
-        return {"ok": False, "error": f"Gateway em 127.0.0.1:{port} não respondeu /health em 1 s."}
+        return {"ok": False, "error": f"Gateway em 127.0.0.1:{port} não respondeu /health em 3 s."}
 
     reg = register_provider(port=port)
     if not reg.get("ok"):

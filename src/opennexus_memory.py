@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import threading
 import time
@@ -62,7 +62,9 @@ def _project_key_and_name(path: str) -> tuple[str, str, str]:
     clean = str(path or "").strip().strip('"').strip("'").rstrip("/\\")
     if not clean:
         return "global", "global", ""
-    name = Path(clean).name or clean
+    # Caminhos Windows chegam ao gateway mesmo quando o daemon roda no Linux;
+    # Path() usa semântica POSIX e não extrai o nome de "C:\\...\\Projeto".
+    name = (PureWindowsPath(clean).name if "\\" in clean else Path(clean).name) or clean
     norm = clean.replace("\\", "/").casefold()
     key = hashlib.sha1(norm.encode("utf-8")).hexdigest()[:12]
     return key, name, clean

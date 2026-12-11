@@ -270,8 +270,16 @@ def _mix(h1: str, h2: str, t: float) -> str:
 
 def _on_color(h: str) -> str:
     r, g, b = _hex_rgb(h)
-    lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
-    return '#090d14' if lum > 0.56 else '#ffffff'
+
+    def channel(value: int) -> float:
+        c = value / 255.0
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+    lum = 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    # Pick whichever of near-black/white has the larger WCAG contrast ratio.
+    dark = (lum + 0.05) / 0.05
+    light = 1.05 / (lum + 0.05)
+    return '#090d14' if dark >= light else '#ffffff'
 
 
 def _clean_custom(raw) -> dict:
@@ -336,7 +344,7 @@ THEMES = [
     _theme('opennexus', 'OpenNexus · Obsidian Sky', 'Preto profundo, bordas translúcidas e destaque azul-claro.', 'dark',
            '#05070b #030407 #0a0f18 #111927 #182336 #1e2d45 #38bdf8 #f1f5f9 #94a3b8 #64748b #38bdf8 #7dd3fc #030712 #34d399 #f87171 #fbbf24 #38bdf8'),
     _theme('opennexus-light', 'OpenNexus · Daylight', 'Superfície clara arquitetônica com detalhes pretos e azul-claro.', 'light',
-           '#f4f7fb #eaf0f7 #ffffff #f1f5f9 #e2e8f0 #cbd5e1 #0284c7 #090d16 #475569 #64748b #0ea5e9 #090d16 #ffffff #059669 #dc2626 #d97706 #0284c7'),
+           '#f4f7fb #eaf0f7 #ffffff #f1f5f9 #e2e8f0 #cbd5e1 #0284c7 #090d16 #475569 #64748b #0ea5e9 #090d16 #090d14 #059669 #dc2626 #d97706 #0284c7'),
     _theme('aurora', 'Aurora', 'Verde boreal, menta e a tranquilidade da meia-noite.', 'dark',
            '#0b1718 #071011 #122325 #193033 #224044 #29464a #3d666a #e0f4ef #a1bfba #789b96 #84e5c0 #8fcfdf #08231b #9ce3ad #f59da6 #e4ce94 #9fccef'),
     _theme('nebula', 'Nebula', 'Índigo profundo com luzes violeta e azul glacial.', 'dark',
@@ -442,10 +450,10 @@ def _wallpaper_css(wp_cfg: dict | None, panel_hex: str = '#0f1218', card_hex: st
                    chrome_hex: str = '#0b0e14', border_hex: str = '#2a3242', light: bool = False) -> str:
     if not wp_cfg or not wp_cfg.get('enabled') or not wp_cfg.get('file'):
         return ''
-    panel_glass = _rgba(panel_hex, 0.44 if light else 0.40)
-    chrome_glass = _rgba(chrome_hex, 0.58 if light else 0.54)
-    card_glass = _rgba(card_hex, 0.80 if light else 0.76)
-    dialog_glass = _rgba(panel_hex, 0.90 if light else 0.88)
+    panel_glass = _rgba(panel_hex, 0.92 if light else 0.90)
+    chrome_glass = _rgba(chrome_hex, 0.94 if light else 0.92)
+    card_glass = _rgba(card_hex, 0.96 if light else 0.94)
+    dialog_glass = _rgba(panel_hex, 0.97 if light else 0.96)
     vars_map = {
         '--background-base': 'transparent',
         '--background-stronger': 'transparent',
@@ -471,8 +479,8 @@ def _wallpaper_css(wp_cfg: dict | None, panel_hex: str = '#0f1218', card_hex: st
         f'html[data-tc-wp="1"]{{{body};background:{chrome_hex}!important}}'
         f'html[data-tc-wp="1"] body{{background:transparent!important}}'
         f'html[data-tc-wp="1"] #root,html[data-tc-wp="1"] main{{position:relative;z-index:1;background:transparent!important}}'
-        f'html[data-tc-wp="1"] [data-component=composer]{{background:{card_glass}!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-color:{border_hex}!important}}'
-        f'html[data-tc-wp="1"] [role=dialog],html[data-tc-wp="1"] [data-component=menu-v2-content],html[data-tc-wp="1"] [data-component=select-dialog],html[data-tc-wp="1"] [data-composer-pill]{{background:{dialog_glass}!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}}'
+        f'html[data-tc-wp="1"] [data-component=composer]{{background:{card_glass}!important;border-color:{border_hex}!important}}'
+        f'html[data-tc-wp="1"] [role=dialog],html[data-tc-wp="1"] [data-component=menu-v2-content],html[data-tc-wp="1"] [data-component=select-dialog],html[data-tc-wp="1"] [data-composer-pill]{{background:{dialog_glass}!important}}'
         f'#nx-wp-bg{{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:0;overflow:hidden}}'
         f'#nx-wp-bg .nx-wp-img{{position:absolute;inset:0;background-position:center;background-repeat:no-repeat}}'
         f'#nx-wp-bg .nx-wp-dim{{position:absolute;inset:0}}'
@@ -532,10 +540,12 @@ def stylesheet(key: str, custom_cfg: dict | None = None, wp_cfg: dict | None = N
     if key.startswith('ascii:'):
         a = t['ascii']
         light = bool(a['light'])
-        panel_glass = _rgba(a['panel'], 0.44 if light else 0.40)
-        chrome_glass = _rgba(a['chrome'], 0.58 if light else 0.54)
-        card_glass = _rgba(a['card'], 0.78 if light else 0.74)
-        inset_glass = _rgba(p['deep'], 0.56 if light else 0.52)
+        # High alpha: native menus/popups read these tokens and must stay legible
+        # over the animated canvas; the wallpaper itself remains visible in the gaps.
+        panel_glass = _rgba(a['panel'], 0.92 if light else 0.90)
+        chrome_glass = _rgba(a['chrome'], 0.94 if light else 0.92)
+        card_glass = _rgba(a['card'], 0.96 if light else 0.94)
+        inset_glass = _rgba(p['deep'], 0.88 if light else 0.86)
         assign('background-base background-stronger v2-background-bg-base', 'transparent')
         assign('background-strong v2-background-bg-deep', chrome_glass)
         assign('surface-inset-base surface-inset-strong', inset_glass)
@@ -545,14 +555,22 @@ def stylesheet(key: str, custom_cfg: dict | None = None, wp_cfg: dict | None = N
     for name, value in list(variables.items()):
         variables['--color-' + name[2:]] = value
     body = ';'.join(f'{name}:{value}!important' for name, value in variables.items())
-    css = f'html[data-tc-theme="{key}"]{{color-scheme:{t["scheme"]};{body}}}'
+    # Glass aliases above are intentionally translucent; overlays that carry text
+    # need an opaque base so their contrast does not depend on the ASCII canvas.
+    opaque = (
+        f'--kore-panel:{p["panel"]};--kore-raised:{p["raised"]};'
+        f'--kore-deep:{p["deep"]};--kore-text:{p["text"]};--kore-muted:{p["muted"]};'
+        f'--kore-accent:{p["accent"]};--kore-on-accent:{p["on_accent"]}'
+    )
+    css = f'html[data-tc-theme="{key}"]{{color-scheme:{t["scheme"]};{body};{opaque}}}'
     css += f'html[data-tc-theme="{key}"] body{{background:{p["bg"]};color:{p["text"]}}}'
     css += '.tc-theme-mascot{display:none}'
     if key in ('gengar', 'mewtwo', 'haunter'):
+        accent = p['accent']
         effects = '''
-html[data-tc-theme=gengar] .tc-theme-mascot{display:block;position:fixed;right:26px;bottom:52px;width:180px;height:166px;pointer-events:none;z-index:1;opacity:.26;filter:drop-shadow(0 0 28px #9c60ec55)}
+html[data-tc-theme="__KEY__"] .tc-theme-mascot{display:block;position:fixed;right:26px;bottom:52px;width:180px;height:166px;pointer-events:none;z-index:1;opacity:.26;filter:drop-shadow(0 0 28px __ACCENT__55)}
 .tc-theme-mascot svg{width:100%;height:100%;overflow:visible}
-.tc-theme-mascot::before{content:'';position:absolute;inset:25% -35% -5%;z-index:-1;background:radial-gradient(ellipse,#a76bea60,transparent 68%);filter:blur(18px);animation:tcGhostMist 9s ease-in-out infinite alternate}
+.tc-theme-mascot::before{content:'';position:absolute;inset:25% -35% -5%;z-index:-1;background:radial-gradient(ellipse,__ACCENT__60,transparent 68%);animation:tcGhostMist 9s ease-in-out infinite alternate}
 .tc-ghost-body{animation:tcGhostFloat 5s ease-in-out infinite;transform-origin:120px 115px}
 .tc-ghost-shadow{animation:tcGhostShadow 5s ease-in-out infinite;transform-origin:120px 197px}
 .tc-ghost-eyes{animation:tcGhostEyes 7s ease-in-out infinite}
@@ -560,25 +578,28 @@ html[data-tc-theme=gengar] .tc-theme-mascot{display:block;position:fixed;right:2
 .tc-psy-aura{animation:tcPsyAura 6s ease-in-out infinite;transform-origin:126px 123px}
 .tc-psy-orbits{animation:tcPsyAura 8s ease-in-out infinite;transform-origin:124px 121px}
 .tc-psy-sparks{animation:tcGhostEyes 4s ease-in-out infinite}
-html[data-tc-theme=mewtwo] .tc-theme-mascot{width:245px;height:245px;opacity:.5;right:20px;bottom:40px}
-html[data-tc-theme=mewtwo] .tc-ghost-body{transform-origin:250px 250px}
-html[data-tc-theme=mewtwo] .tc-psy-aura,html[data-tc-theme=mewtwo] .tc-psy-orbits{transform-origin:250px 250px}
 .tc-haunt-left{animation:tcHauntLeft 4s ease-in-out infinite;transform-origin:40px 130px}
 .tc-haunt-right{animation:tcHauntRight 4.5s ease-in-out infinite;transform-origin:222px 126px}
-html[data-tc-theme=gengar] [data-component=composer]{box-shadow:0 0 32px #9a5ee91a;animation:tcGhostGlow 7s ease-in-out infinite}
+__EXTRA__
+html[data-tc-theme="__KEY__"] [data-component=composer]{box-shadow:0 0 32px __ACCENT__1a}
 @keyframes tcGhostFloat{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-12px) rotate(2deg)}}
 @keyframes tcGhostShadow{0%,100%{transform:scaleX(1);opacity:.7}50%{transform:scaleX(.78);opacity:.35}}
 @keyframes tcGhostEyes{0%,86%,94%,100%{opacity:1}90%{opacity:.35}}
-@keyframes tcGhostGlow{0%,100%{box-shadow:0 0 25px #9a5ee912}50%{box-shadow:0 0 42px #9a5ee92d}}
 @keyframes tcGhostMist{from{transform:translateX(-10px) scale(.9);opacity:.45}to{transform:translateX(12px) scale(1.2);opacity:1}}
 @keyframes tcPsyTail{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(4deg)}}
 @keyframes tcPsyAura{0%,100%{transform:scale(.92);opacity:.45}50%{transform:scale(1.05);opacity:1}}
 @keyframes tcHauntLeft{0%,100%{transform:translate(0,0) rotate(-5deg)}50%{transform:translate(-6px,-12px) rotate(6deg)}}
 @keyframes tcHauntRight{0%,100%{transform:translate(0,-7px) rotate(4deg)}50%{transform:translate(6px,7px) rotate(-6deg)}}
-@media(prefers-reduced-motion:reduce){.tc-theme-mascot *,.tc-theme-mascot,.tc-theme-mascot::before,html[data-tc-theme=gengar] [data-component=composer]{animation:none!important}}
-@media(max-width:750px){html[data-tc-theme=gengar] .tc-theme-mascot{width:110px;height:105px;right:12px;bottom:24px;opacity:.16}}
+@media(prefers-reduced-motion:reduce){.tc-theme-mascot *,.tc-theme-mascot,.tc-theme-mascot::before{animation:none!important}}
+@media(max-width:750px){html[data-tc-theme="__KEY__"] .tc-theme-mascot{width:110px;height:105px;right:12px;bottom:24px;opacity:.16}}
 '''
-        css += effects.replace('data-tc-theme=gengar', 'data-tc-theme=' + key)
+        extras = ''
+        if key == 'mewtwo':
+            extras = f'''html[data-tc-theme="{key}"] .tc-theme-mascot{{width:245px;height:245px;opacity:.5;right:20px;bottom:40px}}
+html[data-tc-theme="{key}"] .tc-ghost-body{{transform-origin:250px 250px}}
+html[data-tc-theme="{key}"] .tc-psy-aura,html[data-tc-theme="{key}"] .tc-psy-orbits{{transform-origin:250px 250px}}
+'''
+        css += effects.replace('__KEY__', key).replace('__ACCENT__', accent).replace('__EXTRA__', extras)
     if key == 'custom':
         st = t.get('style') or DEFAULT_CUSTOM
         font_val = FONT_CSS.get(st.get('font', 'default'), '')
@@ -602,8 +623,8 @@ html[data-tc-theme=gengar] [data-component=composer]{box-shadow:0 0 32px #9a5ee9
             f'{sel}{{background:{a["sky"]}!important}}'
             f'{sel} body{{background:transparent!important}}'
             f'{sel} #root,{sel} main{{position:relative;z-index:1;background:transparent!important}}'
-            f'{sel} [data-component=composer]{{background:{card_glass}!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-color:{a["border"]}!important}}'
-            f'{sel} [role=dialog],{sel} [data-component=menu-v2-content],{sel} [data-component=select-dialog],{sel} [data-composer-pill]{{background:{dialog_glass}!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}}'
+            f'{sel} [data-component=composer]{{background:{card_glass}!important;border-color:{a["border"]}!important}}'
+            f'{sel} [role=dialog],{sel} [data-component=menu-v2-content],{sel} [data-component=select-dialog],{sel} [data-composer-pill]{{background:{dialog_glass}!important}}'
             f'#nx-ascii-bg{{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:0;display:block}}'
         )
     if wp_cfg and wp_cfg.get('enabled') and wp_cfg.get('file'):
@@ -625,6 +646,15 @@ def _appearance_current() -> dict:
     wp_active = bool(wp.get('enabled') and wp.get('file'))
     css = stylesheet(key, st['custom'], wp)
     mascot = MASCOTS.get(key, '')
+    if key == 'default':
+        scheme = 'dark'
+    elif key == 'custom':
+        scheme = _custom_theme_obj(st['custom'])['scheme']
+    elif key.startswith('ascii:'):
+        t = _ascii_theme_obj(key[6:])
+        scheme = t['scheme'] if t else 'dark'
+    else:
+        scheme = BY_ID.get(key, {}).get('scheme', 'dark')
     ascii_payload = None
     if not wp_active and key.startswith('ascii:') and key[6:] in ASCII_BY_ID:
         ascii_payload = {
@@ -643,14 +673,14 @@ def _appearance_current() -> dict:
         }
     prism_payload = st['prism']
     rev_src = (
-        key + css + mascot
+        key + css + mascot + scheme
         + json.dumps(ascii_payload or {}, sort_keys=True)
         + json.dumps(wp_payload or {}, sort_keys=True)
         + json.dumps(prism_payload or {}, sort_keys=True)
     )
     revision = hashlib.sha256(rev_src.encode()).hexdigest()[:16]
     return {
-        'ok': True, 'id': key, 'css': css, 'mascot': mascot,
+        'ok': True, 'id': key, 'css': css, 'mascot': mascot, 'scheme': scheme,
         'ascii': ascii_payload, 'wallpaper': wp_payload, 'prism': prism_payload, 'revision': revision,
     }
 
@@ -666,7 +696,7 @@ def catalog_state() -> dict:
     import kore_asar
     st = _read_state()
     info = kore_asar.status()
-    ready = bool(info.get('patched'))
+    ready = kore_asar.integration_mode() != 'patch' or bool(info.get('patched'))
     note = 'As trocas aplicam ao vivo no OpenCode em até 2 segundos.' if ready else 'Integre o Kore ao OpenCode para aplicar os temas.'
     wp = dict(st['wallpaper'])
     wp['has_image'] = bool(wp.get('file'))
@@ -728,10 +758,13 @@ def save_ascii(scene_id: str | None, opts: dict | None) -> dict:
         if clean_id not in ASCII_BY_ID:
             return {'ok': False, 'error': 'Cena ASCII desconhecida.'}
         key = 'ascii:' + clean_id
+    merged = dict(cur['ascii_opts'])
+    if isinstance(opts, dict):
+        merged.update(opts)
     wp = dict(cur['wallpaper'])
     if wp.get('enabled'):
         wp['enabled'] = False
-    return _write_state(key, cur['custom'], _clean_ascii_opts(opts if opts is not None else cur['ascii_opts']), wp)
+    return _write_state(key, cur['custom'], _clean_ascii_opts(merged), wp)
 
 
 def set_wallpaper_file(src_path: str) -> dict:
@@ -762,6 +795,50 @@ def set_wallpaper_file(src_path: str) -> dict:
         return _write_state(cur['id'], cur['custom'], cur['ascii_opts'], wp)
     except OSError as exc:
         return {'ok': False, 'error': str(exc)}
+
+
+def save_wallpaper_data_url(data_url: str, name: str = 'wallpaper.png') -> dict:
+    """Save a renderer data: URL using the same validation as a file upload."""
+    try:
+        match = re.match(r'^data:([^;,]+);base64,(.*)$', str(data_url or ''), re.S)
+        if not match:
+            return {'ok': False, 'error': 'Imagem inválida.'}
+        mime = match.group(1).lower()
+        ext = next((e for e, m in WALLPAPER_EXTS.items() if m == mime), '')
+        if not ext:
+            return {'ok': False, 'error': 'Formato não suportado. Use PNG, JPG, WEBP, GIF ou BMP.'}
+        raw = base64.b64decode(match.group(2).strip(), validate=True)
+        if not raw or len(raw) > MAX_WALLPAPER_BYTES:
+            return {'ok': False, 'error': 'A imagem deve ter até 25 MB.'}
+        rev = hashlib.sha256(raw).hexdigest()[:12]
+        tmp = WALLPAPER_DIR / ('.upload-' + rev + ext)
+        with LOCK:
+            WALLPAPER_DIR.mkdir(parents=True, exist_ok=True)
+            tmp.write_bytes(raw)
+        try:
+            res = set_wallpaper_file(str(tmp))
+        finally:
+            tmp.unlink(missing_ok=True)
+        if res.get('ok'):
+            cur = _read_state()
+            wp = dict(cur['wallpaper'])
+            wp['name'] = Path(name).name[:140]
+            res = _write_state(cur['id'], cur['custom'], cur['ascii_opts'], wp)
+        return res
+    except (OSError, ValueError) as exc:
+        return {'ok': False, 'error': str(exc)}
+
+
+def set_custom(cfg: dict) -> dict:
+    return save_custom(cfg)
+
+
+def set_ascii_opts(opts: dict | None) -> dict:
+    return save_ascii(None, opts)
+
+
+def set_wallpaper(opts: dict | None) -> dict:
+    return save_wallpaper_opts(opts)
 
 
 def save_wallpaper_opts(opts: dict | None) -> dict:
@@ -848,8 +925,37 @@ THEME_JS = r'''
   bgCanvas.style.display = 'none';
   document.body.insertBefore(bgCanvas, wpBox.nextSibling);
   const bgCtx = bgCanvas.getContext('2d');
-  let asciiCfg = null, engineLoading = false, raf = 0, lastTick = 0, elapsed = 0, winBlurred = false;
+  let asciiCfg = null, waitTimer = 0, lastTick = 0, elapsed = 0, winBlurred = false;
   let wpRevLoaded = '', wpBlobUrl = '';
+  let calmRect = null, overlayOpen = false;
+  function clearLoop() {
+    if (waitTimer) { clearTimeout(waitTimer); waitTimer = 0; }
+  }
+  const OVERLAY_SELECTOR = '[data-component="image-preview"],[data-component="dialog-v2"]';
+  function readModalOpen() {
+    const b = document.getElementById('koreBackdrop');
+    if (b && !b.hidden) return true;
+    // Image lightbox and native dialogs are portalled into body while open.
+    return !!document.querySelector(OVERLAY_SELECTOR);
+  }
+  function refreshModal() { overlayOpen = readModalOpen(); }
+  // The canvas only needs the composer's box to dim the area behind it. Read
+  // geometry when it changes (Prism's scan, resize, loop start), never in the
+  // 20 fps tick: a layout read there forces style/layout on every frame.
+  function measureCalmRect() {
+    const cached = window.__koreComposerRect;
+    if (cached && performance.now() - cached.at < 1500) {
+      calmRect = { l: Math.max(0, cached.l - 24), r: cached.r + 24, t: 40 };
+      return;
+    }
+    const comp = document.querySelector('[data-component=composer]');
+    if (!comp) { calmRect = null; return; }
+    const r = comp.getBoundingClientRect();
+    calmRect = r.width > 180 ? { l: Math.max(0, r.left - 24), r: r.right + 24, t: 40 } : null;
+  }
+  const onComposerRect = () => measureCalmRect();
+  window.addEventListener('kore-composer-rect', onComposerRect);
+  const modalOpen = () => overlayOpen;
 
   function releaseWallpaperBlob() {
     if (wpBlobUrl) { try { URL.revokeObjectURL(wpBlobUrl); } catch (e) {} wpBlobUrl = ''; }
@@ -878,7 +984,7 @@ THEME_JS = r'''
     const rev = wp.rev || '1';
     if (wpRevLoaded === rev && wpBlobUrl) return;
     wpRevLoaded = rev;
-    fetch('http://127.0.0.1:__PORT__/themes/wallpaper?v=' + encodeURIComponent(rev), {
+    fetch('http://127.0.0.1:__PORT__/wallpaper/image?v=' + encodeURIComponent(rev), {
       headers: {'X-OpenNexus': '1'}, cache: 'no-store'
     }).then(r => r.ok ? r.blob() : null).then(blob => {
       if (!blob || disposed) return;
@@ -889,22 +995,9 @@ THEME_JS = r'''
   }
 
   function ensureEngine() {
-    if (typeof window.drawAsciiScene === 'function' || engineLoading) return;
-    engineLoading = true;
-    fetch('http://127.0.0.1:__PORT__/themes/ascii_scenes.js', { headers: {'X-OpenNexus': '1'}, cache: 'force-cache' })
-      .then(r => r.ok ? r.text() : '')
-      .then(code => {
-        if (!code || disposed) return;
-        const blob = new Blob([code], { type: 'application/javascript' });
-        const url = URL.createObjectURL(blob);
-        const s = document.createElement('script');
-        s.src = url;
-        s.onload = () => { URL.revokeObjectURL(url); if (asciiCfg && !disposed) startLoop(); };
-        s.onerror = () => URL.revokeObjectURL(url);
-        document.head.appendChild(s);
-      })
-      .catch(() => {})
-      .finally(() => { engineLoading = false; });
+    // O engine vem inlined no bundle servido por /kore.js (kore_ui_js.py:31).
+    // Nao ha endpoint dedicado ao engine; nada a carregar aqui.
+    return;
   }
 
   function resizeBg() {
@@ -917,21 +1010,17 @@ THEME_JS = r'''
   }
 
   function step(now) {
-    raf = 0;
+    waitTimer = 0;
+    if (typeof now !== 'number') now = performance.now();
     if (disposed || !asciiCfg || typeof window.drawAsciiScene !== 'function') return;
-    if (document.hidden || winBlurred) return;
+    if (document.hidden || winBlurred || modalOpen()) return;
     if (!lastTick) lastTick = now;
     const dt = now - lastTick;
-    if (dt >= 42 || elapsed === 0) {
+    if (dt >= 50 || elapsed === 0) {
       lastTick = now;
       if (!asciiCfg.paused) elapsed += Math.min(dt, 120) / 1000;
       const [w, h] = resizeBg();
-      const comp = document.querySelector('[data-component=composer]');
-      let calm = null;
-      if (comp) {
-        const r = comp.getBoundingClientRect();
-        if (r.width > 180) calm = { l: Math.max(0, r.left - 24), r: Math.min(w, r.right + 24), t: 40 };
-      }
+      const calm = calmRect ? { l: calmRect.l, r: Math.min(w, calmRect.r), t: calmRect.t } : null;
       try {
         window.drawAsciiScene(
           bgCtx, w, h, asciiCfg.theme, elapsed,
@@ -941,12 +1030,14 @@ THEME_JS = r'''
         );
       } catch (e) {}
     }
-    if (!asciiCfg.paused) raf = requestAnimationFrame(step);
+    // One timer callback per 50 ms window: the previous rAF+timer pair woke
+    // the renderer twice per budget (~40/s) just to check state.
+    if (!asciiCfg.paused) waitTimer = setTimeout(step, Math.max(1, 50 - (now - lastTick)));
   }
 
   function startLoop() {
-    if (raf) cancelAnimationFrame(raf);
-    raf = 0; lastTick = 0;
+    clearLoop();
+    lastTick = 0;
     if (!asciiCfg) {
       bgCanvas.style.display = 'none';
       if (bgCanvas.width || bgCanvas.height) { bgCanvas.width = 0; bgCanvas.height = 0; }
@@ -954,16 +1045,50 @@ THEME_JS = r'''
     }
     bgCanvas.style.display = 'block';
     if (typeof window.drawAsciiScene !== 'function') { ensureEngine(); return; }
-    if (!document.hidden && !winBlurred) raf = requestAnimationFrame(step);
+    measureCalmRect();
+    if (!document.hidden && !winBlurred && !modalOpen()) waitTimer = setTimeout(step, 50);
   }
 
-  const onVis = () => { if (!document.hidden && !winBlurred && asciiCfg && !asciiCfg.paused) startLoop(); };
-  const onBlur = () => { winBlurred = true; if (raf) { cancelAnimationFrame(raf); raf = 0; } };
+  const onVis = () => { if (!document.hidden && !winBlurred && !modalOpen() && asciiCfg && !asciiCfg.paused) startLoop(); };
+  const onBlur = () => { winBlurred = true; clearLoop(); };
   const onWinFocus = () => { winBlurred = false; poll(); if (asciiCfg && !asciiCfg.paused) startLoop(); };
-  const onResize = () => { if (asciiCfg && !document.hidden && !winBlurred) startLoop(); };
+  const onResize = () => { if (asciiCfg && !document.hidden && !winBlurred) { measureCalmRect(); startLoop(); } };
+  const onModal = () => {
+    refreshModal();
+    if (modalOpen()) { clearLoop(); return; }
+    if (!document.hidden && !winBlurred && asciiCfg && !asciiCfg.paused) startLoop();
+  };
   document.addEventListener('visibilitychange', onVis);
   window.addEventListener('blur', onBlur);
   window.addEventListener('resize', onResize);
+  window.addEventListener('kore-modal-toggle', onModal);
+  // Agent output mutates body continuously. A blind readModalOpen() per record
+  // costs two document queries per mutation; only records that can add, remove
+  // or hide an overlay may change the canvas cadence. Equivalent to the
+  // "observers ignore irrelevant changes" rule used for Prism's observer.
+  const isOverlayNode = n => n && n.nodeType === 1 && (
+    n.id === 'koreBackdrop' ||
+    (n.matches && n.matches(OVERLAY_SELECTOR)) ||
+    (n.querySelector && n.querySelector(OVERLAY_SELECTOR))
+  );
+  const overlayObserver = new MutationObserver(records => {
+    let relevant = false;
+    for (const r of records) {
+      if (r.type === 'attributes') {
+        if (r.target.id === 'koreBackdrop') { relevant = true; break; }
+        continue;
+      }
+      for (const n of r.addedNodes) if (isOverlayNode(n)) { relevant = true; break; }
+      if (relevant) break;
+      for (const n of r.removedNodes) if (isOverlayNode(n)) { relevant = true; break; }
+      if (relevant) break;
+    }
+    if (!relevant) return;
+    const was = overlayOpen;
+    refreshModal();
+    if (was !== overlayOpen) onModal();
+  });
+  overlayObserver.observe(document.body, { childList: true, attributes: true, attributeFilter: ['hidden'] });
 
   function paint(data) {
     if (!data || data.ok !== true || typeof data.id !== 'string' || typeof data.css !== 'string') return;
@@ -973,7 +1098,10 @@ THEME_JS = r'''
     style.textContent = data.css;
     if (data.id === 'default') document.documentElement.removeAttribute('data-tc-theme');
     else document.documentElement.setAttribute('data-tc-theme', data.id);
+    if (data.scheme === 'light' || data.scheme === 'dark') document.documentElement.setAttribute('data-color-scheme', data.scheme);
+    else document.documentElement.removeAttribute('data-color-scheme');
     mascot.innerHTML = data.mascot || '';
+    window.dispatchEvent(new Event('kore-theme-applied'));
     applyWallpaper(data.wallpaper || null);
     window.__opennexusLastPrism = data.prism || null;
     if (data.prism && typeof window.__opennexusPrismApply === 'function') window.__opennexusPrismApply(data.prism);
@@ -985,6 +1113,7 @@ THEME_JS = r'''
       try { localStorage.setItem(key, JSON.stringify({ok:true,id:data.id,css:data.css,mascot:'',ascii:data.ascii||null,wallpaper:data.wallpaper||null,prism:data.prism||null,revision:''})); } catch (e) {}
     }
   }
+  refreshModal();
   try { paint(JSON.parse(localStorage.getItem(key) || 'null')); } catch (e) {}
   async function poll() {
     if (pending || disposed) return;
@@ -992,7 +1121,7 @@ THEME_JS = r'''
     controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 2500);
     try {
-      const response = await fetch('http://127.0.0.1:__PORT__/themes/state?revision=' + encodeURIComponent(revision), {
+      const response = await fetch('http://127.0.0.1:__PORT__/appearance?rev=' + encodeURIComponent(revision), {
         headers: {'X-OpenNexus': '1'}, cache: 'no-store', signal: controller.signal
       });
       if (response.ok) { const data = await response.json(); if (!disposed) paint(data); }
@@ -1002,16 +1131,20 @@ THEME_JS = r'''
   window.addEventListener('focus', onWinFocus);
   poll();
   window.__opennexusTheme = {dispose() {
-    disposed = true; clearInterval(timer); if (raf) cancelAnimationFrame(raf);
+    disposed = true; clearInterval(timer); clearLoop();
     if (controller) controller.abort();
     releaseWallpaperBlob();
+    overlayObserver.disconnect();
+    window.removeEventListener('kore-composer-rect', onComposerRect);
     if (bgCanvas.width || bgCanvas.height) { bgCanvas.width = 0; bgCanvas.height = 0; }
     document.removeEventListener('visibilitychange', onVis);
     window.removeEventListener('blur', onBlur);
     window.removeEventListener('resize', onResize);
     window.removeEventListener('focus', onWinFocus);
+    window.removeEventListener('kore-modal-toggle', onModal);
     wpBox.remove(); bgCanvas.remove(); style.remove(); mascot.remove();
     document.documentElement.removeAttribute('data-tc-theme');
+    document.documentElement.removeAttribute('data-color-scheme');
     document.documentElement.removeAttribute('data-tc-wp');
   }};
 })();

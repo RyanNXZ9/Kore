@@ -5,7 +5,7 @@
 )
 
 $ErrorActionPreference = "Stop"
-$Root = Split-Path -Parent $PSScriptRoot
+$Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $AppDir = Join-Path $Root "Opencode\opencode-dev\dist\desktop\app"
 $ReleaseDir = Join-Path $Root "dist\releases"
 

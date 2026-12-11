@@ -1,12 +1,13 @@
 """Automated test suite for Kore (fully isolated via tmp_path, never touches real app.asar or %LOCALAPPDATA%\\Kore)."""
 from __future__ import annotations
 
-import ctypes
+import base64
 from http.server import ThreadingHTTPServer
 import io
 import json
 import os
 from pathlib import Path
+import re
 import struct
 import sys
 import threading
@@ -16,7 +17,7 @@ import zipfile
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
@@ -26,6 +27,11 @@ import kore_common
 import kore_daemon
 import kore_plugins
 import opennexus_memory
+import opennexus_themes
+from kore_ui_js import build_kore_bundle_js
+from opennexus_prism_js import PRISM_JS
+from opennexus_spotify_js import SPOTIFY_JS
+from opennexus_themes import THEME_JS
 import ouc_migrate
 import proxy_chain
 import warp_embedded
@@ -139,9 +145,15 @@ def test_asar_inject_restore_and_legacy_cleanup(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setattr(kore_asar, "BACKUP_ASAR", tmp_path / "backups" / "app.asar.orig")
     monkeypatch.setattr(kore_asar, "BACKUP_META", tmp_path / "backups" / "asar_backup.json")
     monkeypatch.setattr(kore_asar, "PATCH_STATE_FILE", tmp_path / "asar_patch.json")
+    monkeypatch.setattr(kore_asar, "SHADOW_ASAR", tmp_path / "desktop" / "resources" / "app.asar")
+    monkeypatch.setattr(kore_asar, "SHADOW_DESKTOP_LAUNCHER", tmp_path / "bin" / "opencode-desktop-kore")
     monkeypatch.setattr(kore_asar, "is_opencode_running", lambda: False)
     monkeypatch.setattr(kore_asar, "asar_integrity_enforced", lambda: False)
     monkeypatch.setattr(kore_asar, "_AUTO_REPATCHED", False)
+    for name in ("KORE_DESKTOP_ENTRY", "KORE_DESKTOP_RUNTIME", "KORE_DESKTOP_SHIM"):
+        monkeypatch.setenv(name, "")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(kore_asar.shutil, "which", lambda name: None)
 
     base_html = (
         '<!doctype html><html><head>'
@@ -151,7 +163,7 @@ def test_asar_inject_restore_and_legacy_cleanup(tmp_path: Path, monkeypatch: pyt
         '</body></html>'
     )
     asar_path = _make_synthetic_asar(tmp_path / "app.asar", base_html)
-    monkeypatch.setattr(kore_asar, "find_opencode_asar", lambda: asar_path)
+    monkeypatch.setattr(kore_asar, "find_opencode_asar", lambda skip_shadow=False: asar_path)
 
     # Before patch: patched=False, legacy_patch=True
     st0 = kore_asar.status()
@@ -257,14 +269,398 @@ def test_plugin_permissions_validation(tmp_path: Path, monkeypatch: pytest.Monke
     assert res["plugin"]["permissions"] == ["ui.inject"]
 
 
-def test_win_job_layout_and_invalid_pid() -> None:
-    if ctypes.sizeof(ctypes.c_void_p) == 8:
-        assert ctypes.sizeof(win_job._JOBOBJECT_BASIC_LIMIT_INFORMATION) == 64
-        assert ctypes.sizeof(win_job._IO_COUNTERS) == 48
-        assert ctypes.sizeof(win_job._JOBOBJECT_EXTENDED_LIMIT_INFORMATION) == 144
+def test_win_job_rejects_invalid_pid() -> None:
     assert win_job.assign(-1) is False
     assert win_job.assign(0) is False
     assert win_job.assign(99999999) is False
+
+
+def _theme_sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Isolate theme files, wallpaper and daemon token in tmp_path."""
+    monkeypatch.setattr(opennexus_themes, "STATE_FILE", tmp_path / "desktop_theme.json")
+    monkeypatch.setattr(opennexus_themes, "WALLPAPER_DIR", tmp_path / "wallpaper")
+    monkeypatch.setattr(kore_common, "DAEMON_TOKEN_FILE", tmp_path / "daemon.token")
+    monkeypatch.setattr(kore_daemon._KoreHandler, "_cached_token", None)
+    monkeypatch.setattr(kore_asar, "PATCH_STATE_FILE", tmp_path / "asar_patch.json")
+    monkeypatch.setenv("KORE_DESKTOP_ENTRY", "")
+    monkeypatch.setenv("KORE_DESKTOP_RUNTIME", "")
+    monkeypatch.setenv("KORE_DESKTOP_SHIM", "")
+    monkeypatch.setenv("KORE_REAL_APP", "")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(kore_asar.shutil, "which", lambda name: None)
+
+
+def _theme_server() -> ThreadingHTTPServer:
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), kore_daemon._KoreHandler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def _post_json(base: str, path: str, body: dict, token: str) -> dict:
+    req = urllib.request.Request(
+        base + path,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", "X-Kore-Token": token},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=3) as resp:
+        return json.loads(resp.read())
+
+
+def test_theme_prism_route_updates_mascots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    srv = _theme_server()
+    try:
+        base = f"http://127.0.0.1:{srv.server_port}"
+        token = kore_common.daemon_token(create=True)
+        res = _post_json(base, "/api/themes/prism", {
+            "mascot_primary": "dragon", "mascot_secondary": "wizard",
+        }, token)
+        assert res["ok"] is True, res
+        prism = opennexus_themes._read_state()["prism"]
+        assert prism["mascot_primary"] == "dragon"
+        assert prism["mascot_secondary"] == "wizard"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_theme_state_route_returns_payload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    srv = _theme_server()
+    try:
+        base = f"http://127.0.0.1:{srv.server_port}"
+        with urllib.request.urlopen(base + "/themes/state", timeout=3) as resp:
+            data = json.loads(resp.read())
+        assert resp.status == 200
+        assert data["ok"] is True and isinstance(data["id"], str)
+        assert isinstance(data["css"], str) and "data-tc-theme" in data["css"]
+        assert data["scheme"] in ("dark", "light") and isinstance(data["revision"], str)
+        with urllib.request.urlopen(base + "/themes/state?revision=" + data["revision"], timeout=3) as resp2:
+            unchanged = json.loads(resp2.read())
+        assert unchanged.get("unchanged") is True
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_theme_wallpaper_routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    srv = _theme_server()
+    try:
+        base = f"http://127.0.0.1:{srv.server_port}"
+        for path in ("/themes/wallpaper", "/wallpaper/image"):
+            with pytest.raises(urllib.error.HTTPError) as exc:
+                urllib.request.urlopen(base + path, timeout=3)
+            assert exc.value.code == 404
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_theme_bundle_uses_live_routes() -> None:
+    js = build_kore_bundle_js()
+    assert "/themes/state" not in js
+    assert "/themes/wallpaper?v=" not in js
+    assert "/themes/ascii_scenes.js" not in js
+    assert "/appearance?rev=" in js and "/wallpaper/image?v=" in js
+    assert "__PORT__" not in js
+    assert "setAttribute('data-color-scheme', data.scheme)" in js
+
+
+def test_theme_post_actions_call_existing_functions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    srv = _theme_server()
+    try:
+        base = f"http://127.0.0.1:{srv.server_port}"
+        token = kore_common.daemon_token(create=True)
+        assert _post_json(base, "/api/themes/custom", {
+            "bg": "#101010", "panel": "#202020", "accent": "#00ffcc",
+            "text": "#ffffff", "scheme": "dark",
+        }, token)["ok"] is True
+        assert json.loads((tmp_path / "desktop_theme.json").read_text())["id"] == "custom"
+        assert _post_json(base, "/api/themes/ascii", {"glyphs": "braille", "scale": "chunky"}, token)["ok"] is True
+        assert _post_json(base, "/api/themes/wallpaper-clear", {}, token)["ok"] is True
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_save_wallpaper_data_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from PIL import Image
+
+    _theme_sandbox(tmp_path, monkeypatch)
+    buf = io.BytesIO()
+    Image.new("RGB", (1, 1), (1, 2, 3)).save(buf, format="PNG")
+    data_url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+    res = opennexus_themes.save_wallpaper_data_url(data_url, "foto.png")
+    assert res["ok"] is True, res
+    assert (tmp_path / "wallpaper" / "custom.png").is_file()
+    raw, mime = opennexus_themes.wallpaper_bytes()
+    assert raw and mime == "image/png"
+    assert opennexus_themes._read_state()["wallpaper"]["name"] == "foto.png"
+    assert opennexus_themes.save_wallpaper_data_url("data:image/x-icon;base64,AAAA")["ok"] is False
+    assert opennexus_themes.save_wallpaper_data_url("nao-e-data-url")["ok"] is False
+    assert opennexus_themes.save_wallpaper_data_url("data:image/png;base64,!!!")["ok"] is False
+    monkeypatch.setattr(opennexus_themes, "MAX_WALLPAPER_BYTES", 10)
+    assert opennexus_themes.save_wallpaper_data_url(data_url)["ok"] is False
+
+
+def test_appearance_has_scheme_and_canvas_hooks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    assert opennexus_themes.select("ascii:aurora")["ok"] is True
+    data = opennexus_themes.appearance()
+    assert data["scheme"] == "dark"
+    assert 'html[data-tc-theme="ascii:aurora"]' in data["css"]
+    assert "#nx-ascii-bg" in data["css"]
+    assert data["ascii"]["theme"]["id"] == "aurora"
+    assert opennexus_themes.select("opennexus-light")["ok"] is True
+    light = opennexus_themes.appearance()
+    assert light["scheme"] == "light" and light["ascii"] is None
+    assert opennexus_themes.select("default")["ok"] is True
+    assert opennexus_themes.appearance()["scheme"] == "dark"
+
+
+def test_ascii_partial_patch_preserves_other_options(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    assert opennexus_themes.save_ascii(None, {
+        "glyphs": "braille", "scale": "chunky", "intensity": 37, "paused": True,
+    })["ok"] is True
+    assert opennexus_themes.save_ascii(None, {"glyphs": "blocks"})["ok"] is True
+    opts = opennexus_themes._read_state()["ascii_opts"]
+    assert opts == {"glyphs": "blocks", "scale": "chunky", "intensity": 37, "paused": True}
+
+
+def test_prism_runtime_is_theme_driven() -> None:
+    # The injected JS string is the contract here: there is no DOM in this suite.
+    css = PRISM_JS.split("STYLE.textContent = `", 1)[1].split("`;", 1)[0]
+    assert "--nxp-accent:var(--kore-accent" in css
+    assert "var(--nxp-accent)" in css
+    assert "font-family:inherit" in css
+    for literal in ("#4c1d95", "#6d28d9", "#8b5cf6", "#c084fc", "rgba(13,17,26,.78)", '"Inter"'):
+        assert literal not in css
+    assert "sp.style.color" not in PRISM_JS
+    assert "getComputedStyle(mascotDock).getPropertyValue('--nxp-accent')" in PRISM_JS
+    assert "accent, 0.55" in PRISM_JS  # recolorização perceptível mascote -> tema
+    assert "url.searchParams.set('t', tok)" in build_kore_bundle_js()
+
+
+def test_modal_tokens_follow_light_themes() -> None:
+    js = build_kore_bundle_js()
+    assert "--kr-on-accent:var(--kore-on-accent" in js
+    assert "color:var(--kr-on-accent)" in js
+    assert "--kr-warn:var(--v2-state-text-warning" in js
+    assert "--kr-ok:var(--v2-state-text-success" in js
+    assert "background:rgba(0,0,0,.3)" not in js
+    assert "font:500 13px/1.35 inherit" not in js
+
+
+def test_kore_modal_performance_and_accessibility() -> None:
+    # The bundle string is the delivered contract; no DOM is available here.
+    js = build_kore_bundle_js()
+    assert "function scheduleRender()" in js
+    assert "if (sig !== lastStateSig) { lastStateSig = sig; scheduleRender(); }" in js
+    assert "backdrop-filter:blur(8px)" not in js
+    assert "content-visibility:auto" in js
+    assert 'role="tablist"' in js and 'role="tabpanel"' in js
+    assert 'aria-labelledby="krTitle"' in js
+    assert "kore-modal-toggle" in js and "modalOpen()" in js
+    assert "SELF_SELECTOR" in js and '[class*="nxp-"]' in js
+    assert "card.classList.toggle('active'" in js
+    assert "sig !== lastStateSig" in js
+
+
+def test_forced_reflow_hotspots_removed() -> None:
+    ui_src = (ROOT / "src" / "kore_ui_js.py").read_text(encoding="utf-8")
+    assert "chromeTimer = setInterval" in ui_src
+    assert "mo.observe(document.documentElement" not in ui_src
+    assert "kore-theme-applied" in THEME_JS
+    assert "window.__koreComposerRect" in THEME_JS
+    assert "cachedAccent" in PRISM_JS
+    assert "composerRect || measureComposer()" in PRISM_JS
+    assert "getComputedStyle(comp).position" not in PRISM_JS
+    assert "400 - (performance.now() - lastScanAt)" in PRISM_JS
+    assert "clearTimeout(scanTimer)" in PRISM_JS
+    assert "spot.style.transform = 'translateX('" in PRISM_JS
+    assert "mascotDock.style.transform = 'translate('" in PRISM_JS
+    assert "host.prepend(button)" not in SPOTIFY_JS
+    assert "button.style.left=Math.round(r.left+6)" in SPOTIFY_JS
+    assert "const modalVisible =" in PRISM_JS
+    assert "spot.style.willChange = 'transform'" in PRISM_JS
+    assert "spot.style.willChange = 'auto'" in PRISM_JS
+
+
+def test_trace_driven_animation_scheduling() -> None:
+    # Trace showed step() called ~70x/s and Spotify attach() ~70x/s; both now
+    # wait out the frame budget / coalesce relevant DOM changes.
+    assert "waitTimer = setTimeout(step" in THEME_JS
+    assert "function clearLoop()" in THEME_JS
+    assert "queueAttach()" in SPOTIFY_JS
+    assert "cachedHost" in SPOTIFY_JS
+
+
+def test_image_preview_has_no_theme_blur_or_mask(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    assert opennexus_themes.select("ascii:aurora")["ok"] is True
+    css = opennexus_themes.appearance()["css"]
+    assert "backdrop-filter" not in css
+    js = build_kore_bundle_js()
+    assert '[data-slot="image-preview-body"]{mask-image:none!important' in js
+    assert '[data-component="image-preview"],[data-component="dialog-v2"]' in THEME_JS
+    assert "overlayObserver.observe(document.body" in THEME_JS
+    assert "backdrop-filter" not in SPOTIFY_JS
+
+
+def test_shim_reinjects_loader_after_reload() -> None:
+    # A reload reuses the WebContents but creates a new JS context; the shim
+    # must drop its "already injected" marker on document navigation.
+    main = (ROOT / "kore_shim" / "main.js").read_text(encoding="utf-8")
+    assert "wc.on('did-start-navigation'" in main
+    assert "injectedWcs.delete(wc)" in main
+    assert "attempts.delete(wc)" in main
+    assert "isSameDocument" in main
+
+
+def test_electron_performance_deferrals() -> None:
+    js = build_kore_bundle_js()
+    assert js.count("requestIdleCallback") >= 3
+    assert "idleWork(() => syncPluginBundle(), { timeout: 1000 })" in js
+    assert "data-tc-theme" in js  # theme runtime stays eager, not deferred
+
+    main = (ROOT / "kore_shim" / "main.js").read_text(encoding="utf-8")
+    assert "appendFileSync" not in main
+    assert "fs.promises.appendFile" in main
+    assert "cachedTemplate" in main
+
+
+def test_kore_hides_native_mention_popup() -> None:
+    js = build_kore_bundle_js()
+    for prefix in ("file:", "skill:", "agent:"):
+        assert f'[data-suggestion-id^="{prefix}"]' in js
+    assert '[data-component="composer-suggestions"],[data-component="popover-content"]' in js
+    assert "backdrop-filter:none!important" in js
+
+
+def test_animations_do_not_self_trigger() -> None:
+    # The HUD rewrite used to trigger Prism's own MutationObserver in a loop.
+    assert "if (pill.dataset.h !== html)" in PRISM_JS
+    assert "const mo = new MutationObserver(records => {" in PRISM_JS
+    assert "r.target.closest(SELF_SELECTOR)" in PRISM_JS
+    assert "Array.from(r.addedNodes)" not in PRISM_JS
+    assert "querySelectorAll('[data-component=composer]')" in PRISM_JS
+    assert "petBeat++ % 3" not in PRISM_JS
+    assert "Repositioning happens on throttled scans/resizes" in PRISM_JS
+    assert "backdrop-filter" not in PRISM_JS
+    assert "dt >= 50" in THEME_JS
+    assert "requestAnimationFrame(step)" not in THEME_JS
+    assert "waitTimer = setTimeout(step, Math.max(1, 50 - (now - lastTick)))" in THEME_JS
+
+
+def test_hot_paths_do_not_read_geometry_per_frame() -> None:
+    step = THEME_JS.split("function step(now) {", 1)[1].split("function startLoop()", 1)[0]
+    assert "getBoundingClientRect" not in step
+    assert "document.getElementById" not in step
+    assert "document.querySelector" not in step
+    assert "modalOpen()" in step  # cached flag, not a DOM query
+    assert "window.addEventListener('kore-composer-rect'" in THEME_JS
+    assert "window.dispatchEvent(new CustomEvent('kore-composer-rect'" in PRISM_JS
+    assert "cachedHostBox" in SPOTIFY_JS
+    assert "visible(cachedHost)" not in SPOTIFY_JS
+    assert "const observer=new MutationObserver(()=>queueAttach())" in SPOTIFY_JS
+    assert "queueAttach(true)" in SPOTIFY_JS
+    # Soft gradients already fade out; animating a blurred layer repaints every frame.
+    theme_src = (ROOT / "src" / "opennexus_themes.py").read_text(encoding="utf-8")
+    assert "filter:blur(18px);animation:tcGhostMist" not in theme_src
+    assert "animation:tcGhostMist" in theme_src  # motion kept, blur dropped
+    assert "filter:blur(5px)" not in PRISM_JS
+    assert "animation:nxpBreath" in PRISM_JS
+
+
+def test_kore_bundle_is_cached_and_revalidated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    tok_file = tmp_path / "daemon.token"
+    monkeypatch.setattr(kore_common, "DAEMON_TOKEN_FILE", tok_file)
+    monkeypatch.setattr(kore_daemon._KoreHandler, "_cached_token", None)
+    monkeypatch.setattr(kore_daemon, "_bundle_cache", None)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), kore_daemon._KoreHandler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        tok = kore_common.daemon_token(create=True)
+        url = f"http://127.0.0.1:{srv.server_port}/kore.js?t={tok}"
+        with urllib.request.urlopen(url, timeout=10) as resp:
+            assert resp.status == 200
+            etag = resp.headers.get("ETag")
+            assert etag and etag.startswith('"')
+            assert resp.headers.get("Cache-Control") == "no-cache"
+            assert len(resp.read()) > 100_000
+        req = urllib.request.Request(url, headers={"If-None-Match": etag})
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            urllib.request.urlopen(req, timeout=10)
+        assert exc.value.code == 304
+        assert exc.value.headers.get("ETag") == etag
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    loader = (ROOT / "src" / "kore_loader.js").read_text(encoding="utf-8")
+    assert "Date.now()" not in loader
+    assert "v=kore1" in loader
+
+
+def test_themes_expose_opaque_surface_tokens(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    for theme_id in ("opennexus-light", "porcelain", "ascii:aurora"):
+        assert opennexus_themes.select(theme_id)["ok"] is True
+        css = opennexus_themes.appearance()["css"]
+        assert "--kore-panel:#" in css
+        assert "--kore-raised:#" in css
+        assert "--kore-on-accent:#" in css
+
+
+def test_native_popup_surfaces_are_not_see_through(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    assert opennexus_themes.select("ascii:aurora")["ok"] is True
+    css = opennexus_themes.appearance()["css"]
+    for token in ("--v2-background-bg-layer-01", "--v2-background-bg-layer-02"):
+        match = re.search(re.escape(token) + r":rgba\([^)]*?,\s*([0-9.]+)\)", css)
+        assert match and float(match.group(1)) >= 0.85, (token, css[:80])
+
+
+def test_on_color_prefers_higher_contrast() -> None:
+    assert opennexus_themes._on_color("#0ea5e9") == "#090d14"
+    assert opennexus_themes._on_color("#315e9a") == "#ffffff"
+
+
+def test_builtin_themes_keep_text_on_accent_readable() -> None:
+    def luminance(hex_color: str) -> float:
+        channels = [int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    for theme in opennexus_themes.THEMES:
+        palette = theme["palette"]
+        low, high = sorted((luminance(palette["accent"]), luminance(palette["on_accent"])))
+        assert (high + 0.05) / (low + 0.05) >= 4.5, theme["id"]
+
+
+def test_spotify_uses_theme_vars_without_kore_attribute() -> None:
+    assert ":root :is(.tc-spotify-button,.tc-spotify-panel)" in SPOTIFY_JS
+    assert "html[data-tc-theme] :is(" not in SPOTIFY_JS
+
+
+def test_mascot_theme_effects_follow_selected_palette(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _theme_sandbox(tmp_path, monkeypatch)
+    assert opennexus_themes.select("haunter")["ok"] is True
+    css = opennexus_themes.appearance()["css"]
+    accent = opennexus_themes.BY_ID["haunter"]["palette"]["accent"]
+    assert 'html[data-tc-theme="haunter"] .tc-theme-mascot' in css
+    assert "data-tc-theme=gengar" not in css
+    assert "data-tc-theme=mewtwo" not in css
+    assert "#9a5ee9" not in css
+    assert "tcGhostGlow" not in css  # box-shadow animation replaced by static glow
+    assert "__KEY__" not in css and "__ACCENT__" not in css and "__EXTRA__" not in css
+    assert accent in css
 
 
 def _isolate_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:

@@ -31,27 +31,53 @@ TOR_DEFAULT_SOCKS_PORT = 9050
 TOR_BROWSER_SOCKS_PORT = 9150
 
 DETACHED_PROCESS = 0x00000008
+# Diretórios onde o Tor do sistema (principalmente no Linux) guarda os bancos GeoIP.
+_GEOIP_SYSTEM_DIRS = (Path("/usr/share/tor"), Path("/etc/tor"), Path("/var/lib/tor"))
 _TOR_START_LOCK = threading.Lock()
 _LAST_NEWNYM_AT = 0.0
 
 
 def _find_geoip_files() -> tuple[Path | None, Path | None]:
-    """Locate geoip and geoip6 bundled inside TOR_DIR if present."""
+    """Locate geoip/geoip6 in TOR_DIR, near the Tor binary, or in system paths."""
     geo4: Path | None = None
     geo6: Path | None = None
-    if not TOR_DIR.is_dir():
-        return None, None
+
+    def _consider(p: Path) -> None:
+        nonlocal geo4, geo6
+        if not p.is_file():
+            return
+        low = p.name.lower()
+        if low == "geoip" and geo4 is None:
+            geo4 = p
+        elif low == "geoip6" and geo6 is None:
+            geo6 = p
+
+    roots: list[Path] = [TOR_DIR]
+    if os.environ.get("KORE_BUNDLE_ROOT"):
+        roots.append(Path(os.environ["KORE_BUNDLE_ROOT"]) / "usr/share/tor")
+    # No Linux/Nix o Tor do sistema costuma trazer os arquivos em share/tor,
+    # não dentro do diretório portátil usado no Windows; no Windows esses
+    # caminhos simplesmente não existem e são ignorados.
+    roots += list(_GEOIP_SYSTEM_DIRS)
     try:
-        for p in TOR_DIR.rglob("geoip*"):
-            if not p.is_file():
-                continue
-            low = p.name.lower()
-            if low == "geoip" and geo4 is None:
-                geo4 = p
-            elif low == "geoip6" and geo6 is None:
-                geo6 = p
-    except OSError:
-        pass
+        exe = find_tor_exe()
+    except Exception:
+        exe = ""
+    if exe:
+        base = Path(exe).resolve().parent
+        roots += [base / "share" / "tor", base.parent / "share" / "tor"]
+    for root in roots:
+        if geo4 is not None and geo6 is not None:
+            break
+        try:
+            if root.is_dir():
+                for name in ("geoip", "geoip6"):
+                    _consider(root / name)
+                if root == TOR_DIR:
+                    for p in root.rglob("geoip*"):
+                        _consider(p)
+        except OSError:
+            pass
     return geo4, geo6
 
 
@@ -96,30 +122,40 @@ def test_socks5_alive(port: int, host: str = "127.0.0.1", timeout: float = 1.2) 
 
 
 def find_tor_exe() -> Path | None:
-    """Locate portable or installed tor.exe across system and portable paths."""
+    """Locate portable or installed tor across system and portable paths."""
+    tor_name = "tor.exe" if sys.platform == "win32" else "tor"
     candidates = [
-        TOR_DIR / "tor" / "tor.exe",
-        TOR_DIR / "Tor" / "tor.exe",
-        TOR_DIR / "tor.exe",
-        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
-        Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
-        Path.home() / "Desktop" / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
-        Path.home() / "OneDrive" / "Desktop" / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
-        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
+        TOR_DIR / "tor" / tor_name,
+        TOR_DIR / "Tor" / tor_name,
+        TOR_DIR / tor_name,
     ]
+    if sys.platform == "win32":
+        candidates += [
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
+            Path.home() / "Desktop" / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
+            Path.home() / "OneDrive" / "Desktop" / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Tor Browser" / "Browser" / "TorBrowser" / "Tor" / "tor.exe",
+        ]
+    else:
+        candidates += [
+            Path("/usr/bin/tor"),
+            Path("/usr/local/bin/tor"),
+            Path("/bin/tor"),
+        ]
     for c in candidates:
-        if c.is_file():
+        if c.is_file() and (sys.platform == "win32" or os.access(c, os.X_OK)):
             return c
 
     # System PATH lookup
-    system_tor = shutil.which("tor.exe") or shutil.which("tor")
+    system_tor = shutil.which(tor_name)
     if system_tor and os.path.isfile(system_tor):
         return Path(system_tor)
 
     # Recursive search if unzipped in custom subfolder
     if TOR_DIR.is_dir():
-        for p in TOR_DIR.rglob("tor.exe"):
-            if p.is_file():
+        for p in TOR_DIR.rglob(tor_name):
+            if p.is_file() and (sys.platform == "win32" or os.access(p, os.X_OK)):
                 return p
     return None
 
@@ -135,6 +171,7 @@ def get_active_tor_target() -> tuple[str, int] | None:
 
 def fetch_tor_bundle_url() -> list[str]:
     """Get list of mirror download URLs for Tor Expert Bundle."""
+    bundle_os = "windows-x86_64" if sys.platform == "win32" else "linux-x86_64"
     urls = []
     api_url = "https://aus1.torproject.org/torbrowser/update_3/release/downloads.json"
     req = urllib.request.Request(api_url, headers={"User-Agent": "Mozilla/5.0"})
@@ -143,16 +180,16 @@ def fetch_tor_bundle_url() -> list[str]:
             data = json.loads(resp.read().decode("utf-8"))
             version = data.get("version")
             if version:
-                urls.append(f"https://dist.torproject.org/torbrowser/{version}/tor-expert-bundle-windows-x86_64-{version}.tar.gz")
-                urls.append(f"https://archive.org/download/tor-expert-bundle-{version}/tor-expert-bundle-windows-x86_64-{version}.tar.gz")
+                urls.append(f"https://dist.torproject.org/torbrowser/{version}/tor-expert-bundle-{bundle_os}-{version}.tar.gz")
+                urls.append(f"https://archive.org/download/tor-expert-bundle-{version}/tor-expert-bundle-{bundle_os}-{version}.tar.gz")
     except Exception:
         pass
 
     urls.extend([
-        "https://archive.org/download/tor-expert-bundle-14.0.7/tor-expert-bundle-windows-x86_64-14.0.7.tar.gz",
-        "https://tor.calyxinstitute.org/dist/torbrowser/14.0.7/tor-expert-bundle-windows-x86_64-14.0.7.tar.gz",
-        "https://tor.eff.org/dist/torbrowser/14.0.7/tor-expert-bundle-windows-x86_64-14.0.7.tar.gz",
-        "https://dist.torproject.org/torbrowser/14.0.7/tor-expert-bundle-windows-x86_64-14.0.7.tar.gz",
+        f"https://tor.calyxinstitute.org/dist/torbrowser/14.0.7/tor-expert-bundle-{bundle_os}-14.0.7.tar.gz",
+        f"https://tor.eff.org/dist/torbrowser/14.0.7/tor-expert-bundle-{bundle_os}-14.0.7.tar.gz",
+        f"https://dist.torproject.org/torbrowser/14.0.7/tor-expert-bundle-{bundle_os}-14.0.7.tar.gz",
+        f"https://archive.org/download/tor-expert-bundle-14.0.7/tor-expert-bundle-{bundle_os}-14.0.7.tar.gz",
     ])
     return urls
 
@@ -211,6 +248,11 @@ def download_and_extract_tor() -> tuple[bool, str]:
 
     exe = find_tor_exe()
     if exe and exe.is_file():
+        if sys.platform != "win32":
+            try:
+                exe.chmod(exe.stat().st_mode | 0o111)
+            except OSError:
+                pass
         return True, L(f"Tor installed at {exe}", f"Tor instalado en {exe}")
     return False, L("Tor was unpacked but tor.exe wasn't found.", "Tor se descomprimió pero no aparece tor.exe.")
 
@@ -275,12 +317,15 @@ def start_portable_tor() -> tuple[bool, str]:
             if geo6:
                 args += ["--GeoIPv6File", str(geo6)]
 
+            # Mantém o spawn multiplataforma do fork dentro do fluxo de
+            # bootstrap 100% do oficial (creationflags só existe no Windows).
             try:
-                proc = subprocess.Popen(
-                    args,
-                    creationflags=CREATE_NO_WINDOW | DETACHED_PROCESS,
-                    close_fds=True,
-                )
+                kwargs: dict = {"close_fds": True}
+                if sys.platform == "win32":
+                    kwargs["creationflags"] = CREATE_NO_WINDOW | DETACHED_PROCESS
+                else:
+                    kwargs["start_new_session"] = True
+                proc = subprocess.Popen(args, **kwargs)
                 TOR_PID_FILE.write_text(str(proc.pid), encoding="utf-8")
             except Exception as exc:
                 return False, L(f"Couldn't start tor.exe: {exc}", f"No se pudo iniciar tor.exe: {exc}")

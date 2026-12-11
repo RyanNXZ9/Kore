@@ -20,7 +20,6 @@ from ouc_common import (
     ensure_dirs,
     find_warp_cli,
     get_warp_local_v6,
-    is_admin,
     is_keeper_paused,
     record_warp_path,
     run_warp,
@@ -391,12 +390,15 @@ def main() -> int:
             if mode in ("warp", "clean"):
                 if warp_bin and not is_keeper_paused():
                     ensure_connected(warp_bin)
-                    if is_admin() and (
-                        os.environ.get("OUC_FIREWALL_KILLSWITCH") == "1"
-                        or is_killswitch_installed()
-                    ):
-                        if not is_killswitch_installed():
-                            install_killswitch()
+                # Rootless no Linux: a flag habilita um sandbox bubblewrap em
+                # zen_lane; não há privilégio de administrador envolvido.
+                # Mantém também o ensure() do backend embutido do oficial.
+                if (
+                    os.environ.get("OUC_FIREWALL_KILLSWITCH") == "1"
+                    or is_killswitch_installed()
+                ):
+                    if not is_killswitch_installed():
+                        install_killswitch()
                 try:
                     import warp_embedded
                     if warp_embedded.enabled() and not is_keeper_paused():

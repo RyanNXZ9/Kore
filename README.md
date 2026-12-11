@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="docs/assets/kore-logo.png" alt="Kore Logo" width="128" />
+<img src="assets/branding/kore-logo.png" alt="Kore Logo" width="128" />
 
 # Kore
 
-**Cliente desktop independente de programação com IA para Windows — com troca automática de IP, temas ASCII animados, 415 skills offline, loja de plugins da comunidade e perfil integrado.**
+**Cliente desktop independente de programação com IA para Windows e Linux/NixOS — com troca automática de IP, temas ASCII animados, 415 skills offline, loja de plugins da comunidade e perfil integrado.**
 
 [![Download](https://img.shields.io/badge/Download-Kore--Setup--x64.exe-22c59e?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/RyanNXZ9/Kore/releases/latest)
 [![Site de Plugins](https://img.shields.io/badge/Site-kore--plugins.vercel.app-0f172a?style=for-the-badge&logo=vercel&logoColor=22c59e)](https://kore-plugins.vercel.app/)
@@ -26,19 +26,19 @@ Ele instala diretamente em `%LOCALAPPDATA%\Programs\Kore`, atualiza sozinho pelo
 ## Capturas de Tela
 
 <p align="center">
-  <img src="docs/assets/kore-home.jpg" alt="Kore — Tela Inicial com Cena ASCII e HUD de Tokens" width="100%" />
+  <img src="assets/screenshots/kore-home.jpg" alt="Kore — Tela Inicial com Cena ASCII e HUD de Tokens" width="100%" />
   <br />
   <em>Tela inicial com fundo ASCII animado, indicador de rede Kore e contador de tokens em tempo real.</em>
 </p>
 
 <p align="center">
-  <img src="docs/assets/kore-network.jpg" alt="Kore — Painel de Rede, WARP e Uso de Tokens" width="100%" />
+  <img src="assets/screenshots/kore-network.jpg" alt="Kore — Painel de Rede, WARP e Uso de Tokens" width="100%" />
   <br />
   <em>Painel Kore · Rede & Limite: métricas completas de tokens, heatmap de 12 semanas, WARP/Tor/Proxy e rotação automática de IP.</em>
 </p>
 
 <p align="center">
-  <img src="docs/assets/kore-chat.jpg" alt="Kore — Sessão de Chat" width="100%" />
+  <img src="assets/screenshots/kore-chat.jpg" alt="Kore — Sessão de Chat" width="100%" />
   <br />
   <em>Sessão de chat limpa com Auto JB padrão ativo e mascotes empoleirados no composer.</em>
 </p>
@@ -77,6 +77,75 @@ Ele instala diretamente em `%LOCALAPPDATA%\Programs\Kore`, atualiza sozinho pelo
 3. O Kore será instalado em `%LOCALAPPDATA%\Programs\Kore` e criará o atalho automaticamente.
 4. Na primeira abertura, siga o **Tutorial Interativo** (ou refaça depois em **Configurações → Kore → Tutorial**).
 
+## Instalação (Linux x86_64)
+
+O Linux usa o desktop oficial com o shim e o backend Kore: daemon, gateway local com TLS impersonation, WARP/Tor/Proxy/VPN, guard, plugins, temas e mídia via MPRIS/PulseAudio. O autostart é XDG, o daemon roda no usuário e o leak blocker usa um sandbox de rede rootless com `bubblewrap`. Recursos exclusivos do app TypeScript vendorizado, como Auto JB, perfil/badges e Discord RPC, não entram nessa composição; a contagem de 415 skills não foi validada no desktop Linux.
+
+### AppImage nativo
+
+Gere o pacote em um host Linux x86_64 com as dependências de build disponíveis.
+O manifesto Flox do projeto oferece um ambiente pronto, opcional:
+
+```bash
+bash build_kore.sh
+# Alternativa com as dependências declaradas no projeto:
+# flox activate -- bash build_kore.sh
+chmod +x dist/Kore-1.0.15-x86_64.AppImage
+./dist/Kore-1.0.15-x86_64.AppImage
+
+# Diagnóstico offline, sem iniciar o daemon ou o desktop:
+./dist/Kore-1.0.15-x86_64.AppImage --check-bundle
+```
+
+O pacote inclui desktop, Python e recursos do Kore; as ferramentas e bibliotecas nativas são resolvidas no ambiente de build. Os scripts usam o `PATH` e respeitam `PYTHON`, sem ativar Flox ou escolher uma `.venv` local. Na primeira execução, persiste o bundle em `$XDG_DATA_HOME/Kore/runtimes/` (padrão `~/.local/share/Kore/runtimes/`), permitindo que daemon e autostart continuem funcionando depois de mover o AppImage. O desktop precisa de uma sessão gráfica e de namespaces de usuário permitidos pelo host.
+
+Sem FUSE, acrescente `--appimage-extract-and-run`. No NixOS, use `appimage-run` ou o flake abaixo. O artefato gerado com Flox/Nix conserva dependências do `/nix/store`; a compatibilidade fora do ambiente não foi validada. Instruções e limites: [build AppImage](docs/build/appimage.md). A revisão dos oito commits de Miguel está em [docs/reports/](docs/reports/auditoria-miguel-linux-appimage.md).
+
+### NixOS / Nix (recomendado)
+
+O flake fixa nixpkgs 25.11 e usa `github:numtide/llm-agents.nix#opencode2-desktop` como fonte do OpenCode Desktop (repack oficial, cache binário da Numtide). Python, `psutil`, `curl-cffi`, `Pillow`, Tor e `bubblewrap` vêm prontos do cache — nada compila e não há `pip`.
+
+```bash
+# Persistente: sobrevive ao garbage collector e ao reboot.
+nix profile install .#
+
+kore-setup                        # integra, sobe o daemon e abre o OpenCode Desktop
+kore-doctor                       # diagnóstico (bwrap/userns, proxy, autostart)
+kore-lane --help                  # CLI opencode pelo lane (proxy/rotação de IP)
+
+# Sem instalar (efêmero; o autostart não sobrevive ao GC).
+nix run .#                        # integra/abre o desktop
+nix run .#opencode-desktop-kore   # abre o desktop com a UI do Kore (shim)
+nix run .#kore-doctor             # diagnóstico
+nix run .#kore-lane -- --help     # lane do CLI
+nix develop                       # shell de dev (python + deps + pytest)
+```
+
+- O desktop **vem do flake** via `llm-agents#opencode2-desktop`; não é preciso instalar `.deb`/AppImage nem `opencode2-desktop` à mão.
+- O launcher `opencode-desktop-kore` usa o wrapper oficial do pacote + shim Electron, sem tocar no `app.asar` read-only do nix store.
+- **Leak blocker rootless:** com o killswitch ativo, o CLI roda em `bwrap --unshare-net --unshare-pid`; só existe loopback, então ignorar o proxy falha fechado. O tráfego permitido passa por um relay UNIX → proxy local do Kore.
+- `nix run` aponta para um path transitório do store. Para autostart estável, instale no perfil (`nix profile install .#`) e rode `kore-setup` de novo — o doctor avisa quando o autostart aponta para um path de `nix run`.
+- Detalhes de arquitetura, DNS e troubleshooting: [Kore no NixOS](docs/build/nixos.md).
+
+### Outras distros (código-fonte)
+
+1. Instale o OpenCode Desktop (`.deb`/`.rpm`/AppImage) e, se quiser WARP, o `warp-cli`; para Tor basta `tor` no PATH (ou deixe o Kore baixar o bundle). Para o leak blocker rootless, instale `bubblewrap`.
+2. Rode a partir do código-fonte:
+   ```bash
+   pip install -r requirements.txt
+   python3 src/doctor.py            # diagnóstico
+   python3 src/kore_setup.py        # integra, sobe o daemon e abre o OpenCode
+   ```
+
+   **Modo CLI**: se só o CLI do OpenCode estiver instalado (sem o Desktop), o Kore integra mesmo assim — daemon, workers, gateway, autostart e um shim `opencode` em `~/.local/bin` que roteia o CLI pelo lane (proxy/rotação de IP). Instale o OpenCode Desktop (`.deb`/`.rpm`/AppImage) quando quiser a interface completa (temas, skills, plugins no app).
+3. Ou gere o binário:
+   ```bash
+     bash build_kore.sh --backend-only # gera dist/KoreSetup/ (conserve o diretório completo)
+   ```
+4. Estado e logs ficam em `~/.local/share/Kore/` (equivalente ao `%LOCALAPPDATA%\Kore` no Windows). O autostart usa o XDG (`~/.config/autostart/kore.desktop`).
+
+Requisitos opcionais por recurso: `bubblewrap` (leak blocker rootless), `warp-cli` (WARP), `xdotool` (auto-resume), `dbus-send` + `pactl` (controle de mídia).
+
 ---
 
 ## Como Publicar Seu Próprio Plugin
@@ -111,11 +180,45 @@ O Kore é mantido de forma gratuita para a comunidade. Se ele economiza seu temp
 
 ```text
 Kore/
-├── Opencode/opencode-dev/   # Cliente Desktop (Electron + SolidJS + Bun)
-│   ├── packages/app/        # Interface Kore (tutorial, temas, Plugins, Skills, Rede)
-│   ├── packages/desktop/    # Processo principal Electron, bridges nativas e NSIS
-│   └── packages/gui-plugins/# Perfil integrado ao site Kore e Auto-updater GitHub
-├── src/                     # Daemon Python de rede (WARP, Tor, Guard, Gateway)
-├── docs/assets/             # Logo e capturas de tela do README
-└── latest.json              # Manifesto lido pelo auto-updater do Kore
+├── .github/workflows/          # CI de build e publicação de releases
+├── .agents/skills/kore-changelog/ # Skill de revisão e redação das notas
+├── AGENTS.md                  # Instruções e referência para a skill de changelog
+├── src/                       # Código Python e recursos usados em execução
+├── kore_shim/                 # Integração Electron
+├── Opencode/opencode-dev/      # Cliente Desktop (Electron + SolidJS + Bun)
+├── tests/                     # Suítes common/, linux/ e windows/
+├── scripts/
+│   ├── build/                 # Build Linux, Windows e montagem AppImage
+│   ├── release/               # CHANGELOGS.json e preparação de releases
+│   ├── verify/                # Verificação de artefatos
+│   └── performance/           # Análise de traces
+├── packaging/
+│   ├── pyinstaller/           # Receita do backend
+│   ├── windows/               # Metadados de versão Windows
+│   └── appimage/              # Launcher, desktop entry e entradas verificadas
+├── assets/
+│   ├── branding/              # Ícone e logo
+│   ├── screenshots/           # Capturas do README
+│   └── usque*                 # Binários WARP e checksums esperados pelo runtime
+├── docs/                      # Build, performance, diagnóstico, relatórios e planos
+├── .flox/env/                 # Manifesto e lockfile opcionais de desenvolvimento
+├── build/                     # Intermediários e cache (ignorados)
+├── dist/                      # Artefatos gerados (ignorados)
+├── build_kore.sh / .ps1        # Atalhos estáveis para os scripts de build
+└── latest.json                # Manifesto lido pelo auto-updater
 ```
+
+Consulte o [índice da documentação](docs/README.md) e o
+[guia dos scripts](scripts/README.md). A [organização dos testes](tests/README.md)
+define quais suítes executar em cada sistema. Os caminhos citados em relatórios históricos
+descrevem a estrutura existente na data de cada relatório.
+
+## Releases automáticas
+
+O GitHub Actions testa e compila Windows (`.exe`) e Linux (`.AppImage`) em paralelo.
+Na `main`, publica uma versão nova após o sucesso dos dois builds. A versão e o
+texto vêm de [scripts/release/CHANGELOGS.json](scripts/release/CHANGELOGS.json).
+As notas são escritas por nós com a skill
+[kore-changelog](.agents/skills/kore-changelog/SKILL.md), que pergunta o escopo dos
+commits e impede a geração na branch principal. PRs apenas validam e compilam.
+Versões já publicadas são preservadas. Consulte [o guia de releases](docs/build/releases.md).

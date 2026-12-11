@@ -16,6 +16,7 @@ from typing import Any
 from kore_common import (
     KORE_DIR,
     append_log,
+    kore_launch_argv,
     is_port_open,
     spawn_detached,
 )
@@ -76,16 +77,11 @@ def _save_app_settings(patch: dict[str, Any]) -> dict[str, Any]:
 
 
 def _worker_cmd(role: str) -> list[str]:
-    if getattr(sys, "frozen", False):
-        installed = KORE_DIR / "Kore.exe"
-        exe = str(installed if installed.is_file() else Path(sys.executable).resolve())
-        return [exe, "--worker", role]
-    script = Path(__file__).resolve().parent / "kore_setup.py"
-    pyw = Path(sys.executable).with_name("pythonw.exe")
-    py = str(pyw if pyw.is_file() else Path(sys.executable))
-    return [py, str(script), "--worker", role]
+    return kore_launch_argv("--worker", role)
 
 
+# Restaurado: o fork Linux removeu esta definição, mas o guardião de porta do
+# oficial a usa para limitar avisos de dono estrangeiro a 1x/60s.
 _PORT_WARN_CACHE: dict[tuple[int, int], float] = {}
 _AF_INET = 2
 _TCP_TABLE_OWNER_PID_LISTENER = 3
@@ -171,6 +167,15 @@ def _is_our_proxy_owner(owner: dict[str, Any] | None) -> bool:
         return True
     if name_l in ("kore.exe", "koresetup.exe") and "--worker keeper" in cmd_l:
         return True
+    # Linux/Nix: o binário pode estar no store (/nix/store/...-kore-1.0.15/bin/kore)
+    # e não dentro de KORE_DIR, que no fork é um diretório de dados XDG.
+    exe_base = exe_l.rstrip("/\\").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    if "--worker keeper" in cmd_l and (
+        exe_base in ("kore", "kore.exe", "kore-daemon", "koresetup", "koresetup.exe", "kore-setup")
+        or "warp_keeper.py" in cmd_l
+        or "kore_setup.py" in cmd_l
+    ):
+        return True
     # Dev run from source: python running Kore\src\warp_keeper.py or kore_setup.py --worker keeper
     if "python" in name_l and ("kore" in cmd_l and ("warp_keeper" in cmd_l or "--worker keeper" in cmd_l)):
         return True
@@ -213,6 +218,10 @@ def _worker_running(role: str) -> bool:
         return True
 
     if role == "keeper" and is_port_open("127.0.0.1", SERVICE_PROXY_PORT):
+        # Mantém a verificação de dono do oficial: heartbeat é 45s no keeper e
+        # um arquivo órfão não prova que o processo está vivo. Se a porta é
+        # servida por binário nosso, o keeper está trabalhando — não spawnar
+        # duplicado (ele morreria no mutex e geraria spam de log).
         owner = _find_tcp_listener_owner(SERVICE_PROXY_PORT)
         if _is_our_proxy_owner(owner):
             return True
@@ -245,7 +254,7 @@ def ensure_workers_running() -> dict[str, bool]:
             continue
         if not _worker_running(role):
             try:
-                proc = spawn_detached(_worker_cmd(role))
+                proc = spawn_detached(_worker_cmd(role), pdeathsig=True)
                 assigned = win_job.assign(proc)
                 started[role] = True
                 append_log(f"spawned Kore worker: {role} (pid={proc.pid}, job={assigned})")
@@ -740,7 +749,37 @@ class KoreNetworkEngine:
                     result = {"ok": True, "ip": ip, "verified_by": self._verified_by, "message": self._last_message}
                     return result
 
+                # No Linux/Nix o backend embutido (usque) substitui o warp-cli
+                # quando não há CLI ou quando o usuário escolheu explicitamente 'embedded'.
                 warp_bin = find_warp_cli()
+                try:
+                    import warp_embedded
+                    configured_backend, _ = warp_embedded._resolve_backend()
+                    if (not warp_bin or configured_backend == "embedded") and warp_embedded.ready_for_egress():
+                        we_res = warp_embedded.rotate()
+                        if we_res and we_res.get("ok"):
+                            after = trace_service_proxy(timeout=8.0)
+                            ip = str(after.get("ip", "") or "")
+                            if ip and (not initial_ip or ip != initial_ip):
+                                bump_egress_epoch()
+                                self._record_hop(ip)
+                                self._verified_ip = ip
+                                self._verified_by = "service-proxy"
+                                self._ip_cache = ip
+                                self._ip_mode = mode
+                                self._ip_ts = time.time()
+                                self._last_error = ""
+                                self._last_rotate_ok = True
+                                self._last_message = f"WARP embutido rotacionado ({ip}) via :{SERVICE_PROXY_PORT}."
+                                self._trigger_limit_resume(session_id, reason)
+                                return {"ok": True, "ip": ip, "verified_by": "service-proxy", "message": self._last_message}
+                            self._last_error = "WARP embutido rotacionou, mas o proxy não confirmou novo IP."
+                            self._last_rotate_ok = False
+                            self._last_message = self._last_error
+                            return {"ok": False, "error": self._last_error, "message": self._last_message}
+                except Exception as exc:
+                    append_log(f"kore_network: embedded WARP rotation error: {exc}", level="warn")
+
                 if not warp_bin:
                     tor_res = self._fallback_to_tor_rotation(initial_ip)
                     if tor_res:

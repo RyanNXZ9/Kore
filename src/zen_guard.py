@@ -13,7 +13,13 @@ from pathlib import Path
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
-_SCRIPTS = Path(os.environ.get("LOCALAPPDATA", "")) / "opennexus" / "scripts"
+import ouc_common
+
+_SCRIPTS = (
+    Path(os.environ.get("LOCALAPPDATA", "")) / "opennexus" / "scripts"
+    if os.name == "nt"
+    else ouc_common.SCRIPTS_DIR
+)
 if _SCRIPTS.is_dir() and str(_SCRIPTS) not in sys.path:
     sys.path.append(str(_SCRIPTS))
 
@@ -1363,6 +1369,23 @@ def _rotate(
             return
 
     # 3. WARP / Clean Endpoint mode: rotate IPv6 /64 subnet
+    # No Linux/Nix o backend embutido (usque) pode substituir o warp-cli.
+    try:
+        import warp_embedded
+        configured_backend, _ = warp_embedded._resolve_backend()
+        if (not warp_bin or configured_backend == "embedded") and warp_embedded.ready_for_egress():
+            we_res = warp_embedded.rotate()
+            if we_res and we_res.get("ok"):
+                append_log(GUARD_LOG_FILE, f"embedded WARP rotated: {we_res.get('msg') or 'ok'}")
+                state["last_hop"] = now
+                state["last_ok_hop"] = now
+                _save_state(state)
+                if resume:
+                    _dispatch_auto_resume(state)
+                return
+    except Exception as exc:
+        append_log(GUARD_LOG_FILE, f"embedded WARP rotation error: {exc}")
+
     if not warp_bin:
         append_log(GUARD_LOG_FILE, "wall detected without warp-cli — attempting automatic Tor fallback")
         if not _auto_tor(state, warp_bin, now, list(wall_sessions or [])):

@@ -15,7 +15,7 @@ import json
 import subprocess
 from typing import Any
 
-from ouc_common import CREATE_NO_WINDOW, find_opencode_cli
+from ouc_common import NO_WINDOW_FLAGS, find_opencode_cli
 
 INTEGRATION = "opencode"
 EXPORT_TIMEOUT = 30.0
@@ -32,7 +32,7 @@ def _run(args: list[str], timeout: float) -> subprocess.CompletedProcess[str] | 
             capture_output=True,
             text=True,
             timeout=timeout,
-            creationflags=CREATE_NO_WINDOW,
+            creationflags=NO_WINDOW_FLAGS,
         )
     except (OSError, subprocess.SubprocessError):
         return None

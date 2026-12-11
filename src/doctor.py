@@ -1,20 +1,21 @@
-"""Doctor for Windows: health check for WARP tunnel, background tasks, and lane shim."""
+"""Doctor: health check for WARP tunnel, background workers, and lane shim (Windows and Linux)."""
 
 from __future__ import annotations
 
-import ctypes
 import json
+import os
 import shutil
 import socket
 import sys
 from pathlib import Path
 
+from kore_common import VERSION
 from ouc_common import (
     BIN_DIR,
     GUARD_STATE_FILE,
+    IS_WINDOWS,
     MUTEX_GUARD,
     MUTEX_KEEPER,
-    VERSION,
     SERVICE_PROXY_PORT,
     TASK_GUARD,
     TASK_KEEPER,
@@ -23,6 +24,7 @@ from ouc_common import (
     get_egress_v6,
     get_warp_local_v6,
     is_cloudflare_v6,
+    is_mutex_held,
     normalize_v6_64,
     run_hidden,
     warp_status,
@@ -43,22 +45,24 @@ def _bad(msg: str) -> None:
 
 
 def _is_mutex_held(name: str) -> bool:
-    kernel32 = ctypes.windll.kernel32
-    kernel32.OpenMutexW.restype = ctypes.c_void_p
-    SYNCHRONIZE = 0x00100000
-    handle = kernel32.OpenMutexW(SYNCHRONIZE, False, f"Local\\{name}")
-    if handle:
-        kernel32.CloseHandle(ctypes.c_void_p(handle))
-        return True
-    return False
+    return is_mutex_held(name)
 
 
 def _task_exists(task_name: str) -> bool:
+    if not IS_WINDOWS:
+        return False
     try:
         res = run_hidden(["schtasks", "/Query", "/TN", task_name], timeout=6.0)
         return res.returncode == 0
     except Exception:
         return False
+
+
+def _worker_installed_hint(role: str) -> str:
+    """What to tell the user when a worker is down, per platform."""
+    if IS_WINDOWS:
+        return f"run: schtasks /Run /TN {TASK_KEEPER if role == 'keeper' else TASK_GUARD}"
+    return "start OpenCode (the Kore daemon respawns workers automatically)"
 
 
 def main() -> int:
@@ -71,7 +75,7 @@ def main() -> int:
 
     print("")
     print("  ======================================")
-    print(f"  opennexus {VERSION} — doctor · opennexus")
+    print(f"  Kore {VERSION} — doctor")
     print("  ======================================")
     print("")
 
@@ -81,7 +85,7 @@ def main() -> int:
     elif _task_exists(TASK_KEEPER):
         _bad(f"warp-keeper down (task installed) — run: schtasks /Run /TN {TASK_KEEPER}")
     else:
-        _bad("warp-keeper not running & scheduled task missing — re-run install.ps1")
+        _bad("warp-keeper not running — " + _worker_installed_hint("keeper"))
 
     # 2. Egress Mode Check (WARP, Tor, or Custom Proxy)
     mode = "warp"
@@ -137,7 +141,7 @@ def main() -> int:
         # WARP Mode Check
         warp_bin = find_warp_cli()
         if not warp_bin:
-            _warn("warp-cli.exe not found — install Cloudflare WARP, or switch to Tor / Custom Proxy mode")
+            _warn("warp-cli not found — install Cloudflare WARP, or switch to Tor / Custom Proxy mode")
         else:
             connected, warp_m, raw = warp_status(warp_bin)
             if connected:
@@ -181,7 +185,7 @@ def main() -> int:
     elif _task_exists(TASK_GUARD):
         _bad(f"zen-guard down (task installed) — run: schtasks /Run /TN {TASK_GUARD}")
     else:
-        _bad("zen-guard not running & scheduled task missing — re-run install.ps1")
+        _bad("zen-guard not running — " + _worker_installed_hint("guard"))
 
     if GUARD_STATE_FILE.is_file():
         try:
@@ -199,11 +203,24 @@ def main() -> int:
         except Exception as exc:
             print(f"       guard state unreadable: {exc}")
 
-    # 6. Firewall kill-switch (optional admin rule)
+    # 6. Leak blocker / rootless sandbox
+    if not IS_WINDOWS:
+        from kore_sandbox import sandbox_supported
+        sb_ok, sb_detail = sandbox_supported()
+        if sb_ok:
+            _ok(f"rootless network sandbox: {sb_detail}")
+        else:
+            _warn(f"rootless network sandbox unavailable: {sb_detail}")
+
     if is_killswitch_installed():
-        _ok("firewall kill-switch (leak blocker): installed")
-    else:
+        if IS_WINDOWS:
+            _ok("firewall kill-switch (leak blocker): installed")
+        else:
+            _ok("leak blocker: enabled (bubblewrap network namespace, no root)")
+    elif IS_WINDOWS:
         _warn("firewall kill-switch not installed (proxy still fails closed via WARP IPv6 bind; run install.bat as Admin to add firewall rule)")
+    else:
+        _warn("leak blocker off — enable it in the app to run the CLI in the rootless sandbox (no sudo needed)")
 
     # 7. Real opencode binary + PATH shim check
     real_oc = find_opencode_cli()
@@ -231,9 +248,34 @@ def main() -> int:
     if proxy_up and svc_proxied:
         _ok(f"OpenCode Desktop & background service -> WARP lane (127.0.0.1:{SERVICE_PROXY_PORT})")
     elif proxy_up:
-        _warn(f"service proxy listening on 127.0.0.1:{SERVICE_PROXY_PORT}, but service.json not wired — re-run install.bat")
+        _warn(
+            f"service proxy listening on 127.0.0.1:{SERVICE_PROXY_PORT}, but service.json not wired "
+            f"— re-run {'install.bat' if IS_WINDOWS else 'kore-setup'}"
+        )
     else:
-        _warn(f"Desktop/service proxy not listening on 127.0.0.1:{SERVICE_PROXY_PORT} — restart {TASK_KEEPER} (or press Fix everything in the app)")
+        _warn(
+            f"Desktop/service proxy not listening on 127.0.0.1:{SERVICE_PROXY_PORT} — restart the Kore daemon "
+            f"(or press Fix everything in the app)"
+        )
+
+    # 8b. Linux autostart: warn when it points at a transient `nix run` store path.
+    if not IS_WINDOWS:
+        autostart = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")) / "autostart" / "kore.desktop"
+        if autostart.is_file():
+            try:
+                text = autostart.read_text(encoding="utf-8", errors="replace")
+                exec_line = next((ln for ln in text.splitlines() if ln.startswith("Exec=")), "")
+                if "/nix/store/" in exec_line:
+                    _warn(
+                        "autostart points at a nix store path; install with `nix profile install .#` "
+                        "so the daemon survives garbage collection"
+                    )
+                elif exec_line:
+                    _ok("autostart entry present (XDG)")
+            except OSError:
+                pass
+        else:
+            _warn("autostart entry not found (enable 'start with system' in the app)")
 
     from zen_proxy import proxy_status
     transport = proxy_status()
@@ -250,13 +292,22 @@ def main() -> int:
             _bad(f"relay unavailable: {relay.get('error', 'unknown error')}")
 
     which_oc = shutil.which("opencode")
-    expected_shim = str(BIN_DIR / "opencode.cmd").lower()
+    shim_name = "opencode.cmd" if IS_WINDOWS else "opencode"
+    expected_shim = str(BIN_DIR / shim_name).lower()
+    lane_installed = (BIN_DIR / shim_name).is_file()
+    lane_bin = shutil.which("kore-lane") if not IS_WINDOWS else None
     if which_oc and which_oc.lower() == expected_shim:
         _ok(f"opencode on PATH -> lane ({which_oc})")
+    elif not IS_WINDOWS and lane_bin:
+        # NixOS/flake: `kore-lane` is the supported CLI entrypoint; a stale
+        # ~/.local/share/Kore/bin/opencode is not needed.
+        _ok(f"CLI lane: {lane_bin} (use `kore-lane` for proxy/rotation)")
+    elif not IS_WINDOWS and not lane_installed:
+        _ok("CLI lane available as `kore-lane`")
     elif which_oc:
-        _warn(f"opencode on PATH resolves to {which_oc} instead of {BIN_DIR / 'opencode.cmd'} — open a new terminal or move {BIN_DIR} earlier in PATH")
+        _warn(f"opencode on PATH resolves to {which_oc} instead of {BIN_DIR / shim_name} — open a new terminal or move {BIN_DIR} earlier in PATH")
     else:
-        _warn(f"opencode not on PATH — add {BIN_DIR} to User PATH")
+        _warn(f"opencode not on PATH — add {BIN_DIR} to {'User PATH' if IS_WINDOWS else 'PATH'}")
 
     print("")
     print("  all [OK] = ready. run `opencode` from a fresh terminal.")

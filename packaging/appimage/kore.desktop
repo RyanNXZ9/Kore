@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Kore
+Comment=Assistente de programação com IA
+Exec=AppRun
+Icon=kore
+Categories=Development;IDE;
+Terminal=false
+StartupWMClass=ai.opencode.desktop

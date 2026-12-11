@@ -2,6 +2,8 @@
 build/
 dist/
 out/
+.rttest
+.rttestcopy
 *.exe
 *.zip
 *.tar.gz
@@ -9,6 +11,11 @@ out/
 *.log
 *.tmp
 manifest_*.xml
+# These directories contain maintained source/configuration, not build outputs.
+!scripts/build/
+!scripts/build/**
+!docs/build/
+!docs/build/**
 
 # Python
 __pycache__/
@@ -21,6 +28,12 @@ venv/
 node_modules/
 .turbo/
 .vite/
+# Share the declarative environment, not local Flox state.
+.flox/*
+!.flox/env/
+.flox/env/*
+!.flox/env/manifest.toml
+.flox/env/manifest.lock
 packages/*/dist/
 packages/*/out/
 Opencode/opencode-dev/dist/
@@ -35,3 +48,7 @@ Opencode/kore-entrega/
 PROMPT_*.md
 .DS_Store
 Thumbs.db
+result
+
+# Nix build symlinks (locais, apontam para /nix/store)
+result-*

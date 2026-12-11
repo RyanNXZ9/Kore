@@ -3,12 +3,14 @@ from __future__ import annotations
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ctypes
+import hashlib
 import hmac
 import json
 import os
 from pathlib import Path
 import sys
 import threading
+import time
 import urllib.parse
 import webbrowser
 from typing import Any
@@ -23,13 +25,15 @@ from kore_common import (
     daemon_launch_command,
     daemon_token,
     ensure_dirs,
+    kore_launch_argv,
     load_settings,
     save_settings,
     set_windows_autostart,
     spawn_detached,
 )
-from kore_network import KoreNetworkEngine
+from kore_network import KoreNetworkEngine, ensure_workers_running
 import kore_plugins
+import kore_providers
 from kore_ui_js import build_kore_bundle_js
 import opennexus_gateway
 import opennexus_impersonate
@@ -46,6 +50,19 @@ _ERROR_ALREADY_EXISTS = 183
 _ALLOWED_ORIGIN_SCHEMES = ("file://", "app://", "oc://", "opencode://", "tauri://")
 
 _NET = KoreNetworkEngine()
+_bundle_lock = threading.Lock()
+_bundle_cache: tuple[bytes, str] | None = None
+
+
+def _bundle_with_etag() -> tuple[bytes, str]:
+    """Build the 250 KB UI bundle once; reloads are answered with an ETag/304."""
+    global _bundle_cache
+    if _bundle_cache is None:
+        with _bundle_lock:
+            if _bundle_cache is None:
+                raw = build_kore_bundle_js().encode("utf-8")
+                _bundle_cache = (raw, hashlib.sha256(raw).hexdigest())
+    return _bundle_cache
 
 
 class _KoreHandler(BaseHTTPRequestHandler):
@@ -84,7 +101,7 @@ class _KoreHandler(BaseHTTPRequestHandler):
                 return True
         return False
 
-    def _cors_headers(self) -> None:
+    def _cors_headers(self, cache: str = "no-store") -> None:
         origin = (self.headers.get("Origin") or "").strip()
         low = origin.lower()
         if origin and (low == "null" or low.startswith(_ALLOWED_ORIGIN_SCHEMES)):
@@ -92,7 +109,7 @@ class _KoreHandler(BaseHTTPRequestHandler):
             self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-OpenNexus, X-Kore, X-Kore-Token")
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
 
     def _send_bytes(self, code: int, ctype: str, payload: bytes) -> None:
         self.send_response(code)
@@ -136,16 +153,38 @@ class _KoreHandler(BaseHTTPRequestHandler):
         if path == "/kore.js":
             if not self._authorized(qs):
                 return self._send_json(403, {"ok": False, "error": "Token ausente ou inválido."})
-            js = build_kore_bundle_js().encode("utf-8")
-            return self._send_bytes(200, "application/javascript; charset=utf-8", js)
+            js, digest = _bundle_with_etag()
+            etag = '"' + digest + '"'
+            if hmac.compare_digest((self.headers.get("If-None-Match") or "").strip(), etag):
+                self.send_response(304)
+                self._cors_headers("no-cache")
+                self.send_header("ETag", etag)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self._cors_headers("no-cache")
+            self.send_header("ETag", etag)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(js)))
+            self.end_headers()
+            self.wfile.write(js)
         if path == "/appearance":
             rev = (qs.get("rev") or [""])[0]
             return self._send_json(200, opennexus_themes.appearance(rev))
-        if path == "/wallpaper/image":
-            raw, mime = opennexus_themes.wallpaper_bytes()
+        if path in ("/wallpaper/image", "/themes/wallpaper"):
+            result = opennexus_themes.wallpaper_bytes()
+            raw, mime = result if result else (None, None)
             if not raw:
                 return self._send_json(404, {"ok": False})
             return self._send_bytes(200, mime or "application/octet-stream", raw)
+        if path == "/themes/state":
+            rev = (qs.get("revision") or qs.get("rev") or [""])[0]
+            return self._send_json(200, opennexus_themes.appearance(rev))
+        if path == "/themes/ascii_scenes.js":
+            # Compatibilidade com bundles em cache: o engine atual vem em /kore.js.
+            return self._send_bytes(
+                200, "application/javascript; charset=utf-8", opennexus_themes.ascii_scenes_bytes()
+            )
         if path == "/usage/stats":
             force = (qs.get("force") or [""])[0] == "1"
             return self._send_json(200, opennexus_usage.stats(force=force))
@@ -191,6 +230,8 @@ class _KoreHandler(BaseHTTPRequestHandler):
             return self._send_json(200, kore_plugins.catalog(force=force))
         if path == "/api/plugins/bundle":
             return self._send_json(200, kore_plugins.active_bundle())
+        if path == "/api/providers":
+            return self._send_json(200, kore_providers.status())
         return self._send_json(404, {"ok": False, "error": "Rota não encontrada."})
 
     def do_POST(self) -> None:
@@ -277,6 +318,20 @@ class _KoreHandler(BaseHTTPRequestHandler):
                 opennexus_gateway.clear_cooldowns()
                 return self._send_json(200, opennexus_gateway.status())
             return self._send_json(200, opennexus_gateway.status())
+        if path == "/api/providers":
+            act = str(body.get("action") or "status").strip().lower()
+            provider_id = str(body.get("id") or "").strip()
+            if act == "clear_key":
+                res = kore_providers.clear_key(provider_id)
+            elif act == "set_key":
+                res = kore_providers.set_key(provider_id, str(body.get("key") or ""))
+            elif act == "test":
+                res = kore_providers.test_provider(provider_id)
+            elif act == "ensure":
+                res = kore_providers.ensure_all()
+            else:
+                res = kore_providers.status()
+            return self._send_json(200 if res.get("ok", True) else 400, res)
         if path == "/api/settings":
             updated = save_settings(body)
             if "start_with_windows" in body:
@@ -293,7 +348,7 @@ class _KoreHandler(BaseHTTPRequestHandler):
             res = opennexus_themes.set_ascii_opts(body)
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/themes/prism":
-            res = opennexus_themes.set_prism(body)
+            res = opennexus_themes.save_prism(body)
             return self._send_json(200 if res.get("ok") else 400, res)
         if path == "/api/themes/wallpaper":
             if body.get("data_url"):
@@ -336,22 +391,29 @@ class _KoreHandler(BaseHTTPRequestHandler):
                 return self._send_json(200, {"ok": True})
             return self._send_json(400, {"ok": False, "error": "URL inválida."})
         if path == "/api/uninstall":
-            if getattr(sys, "frozen", False):
-                target = KORE_DIR / "Kore.exe"
-                exe = str(target if target.is_file() else Path(sys.executable).resolve())
-                spawn_detached([exe, "--uninstall", "--wait"])
-            else:
-                pyw = Path(sys.executable).with_name("pythonw.exe")
-                py = str(pyw if pyw.is_file() else Path(sys.executable))
-                spawn_detached([py, str(Path(__file__).resolve().parent / "kore_setup.py"), "--uninstall", "--wait"])
+            spawn_detached(kore_launch_argv("--uninstall", "--wait"))
             return self._send_json(200, {"ok": True, "message": "Desinstalação agendada: o OpenCode será fechado e restaurado ao original."})
         return self._send_json(404, {"ok": False, "error": "Rota não encontrada."})
 
 
 def _acquire_daemon_mutex() -> int | None:
-    """Acquire named Win32 mutex Local\\Kore-Daemon. Returns handle or None if already held."""
+    """Single-instance guard: Win32 mutex on Windows, exclusive flock on Linux.
+
+    Returns a handle (Windows handle int or lock file fd) if newly owned, else None.
+    """
     if os.name != "nt":
-        return 1
+        import fcntl
+        lock_path = KORE_DIR / "run" / "daemon.lock"
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(lock_path), os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(fd)
+            return None
+        os.ftruncate(fd, 0)
+        os.write(fd, str(os.getpid()).encode())
+        return fd
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
     kernel32.CreateMutexW.restype = ctypes.c_void_p
@@ -369,7 +431,13 @@ def _acquire_daemon_mutex() -> int | None:
 
 
 def _release_daemon_mutex(handle: int | None) -> None:
-    if os.name != "nt" or not handle:
+    if handle is None:
+        return
+    if os.name != "nt":
+        try:
+            os.close(handle)
+        except OSError:
+            pass
         return
     try:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -382,6 +450,10 @@ def _release_daemon_mutex(handle: int | None) -> None:
 
 def run_daemon() -> int:
     ensure_dirs()
+    try:
+        kore_providers.ensure_all()
+    except Exception as exc:
+        append_log(f"providers init error: {exc}", level="warn")
     mutex = _acquire_daemon_mutex()
     if mutex is None:
         append_log("daemon already running (mutex Local\\Kore-Daemon held); exiting", level="info")
@@ -399,6 +471,19 @@ def run_daemon() -> int:
         except Exception as exc:
             append_log(f"asar boot guard error: {exc}", level="warn")
         _NET.start()
+
+        # Watchdog: o keeper (:41987) pode morrer (ex.: túnel WARP isolado cai).
+        # Sem isso, o lane fica fora para sempre — só o boot do daemon recriaria
+        # os workers. Reavalia a cada 15s; ensure_workers_running é idempotente.
+        def _workers_watchdog() -> None:
+            while True:
+                time.sleep(15)
+                try:
+                    ensure_workers_running()
+                except Exception as exc:  # noqa: BLE001
+                    append_log(f"workers watchdog error: {exc}", level="warn")
+
+        threading.Thread(target=_workers_watchdog, daemon=True, name="kore-workers-watchdog").start()
         try:
             if load_settings().get("gateway_enabled"):
                 opennexus_gateway.start_for_mode()

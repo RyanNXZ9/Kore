@@ -35,11 +35,13 @@ MANUAL_FILE = LANE_DIR / "vpn_manual.json"
 #   plan:    "free" (has a free plan), "trial" or "paid"
 CATALOG: list[dict] = [
     {"id": "proton", "name": "Proton VPN", "plan": "free",
+     "linux_exe": ["protonvpn-app", "protonvpn"],
      "match": r"^proton ?vpn", "adapter": r"proton ?vpn", "service": r"^protonvpn"},
     {"id": "norton", "name": "Norton VPN", "plan": "paid", "suite": True,
      "match": r"^norton (360|vpn|secure vpn|ultra vpn)", "adapter": r"norton vpn", "service": r"^nortonvpn$",
      "exe": [r"Norton\Suite\NortonUI.exe"]},
     {"id": "windscribe", "name": "Windscribe", "plan": "free",
+     "linux_exe": ["windscribe", "windscribe-cli"],
      "match": r"^windscribe", "adapter": r"windscribe", "service": r"^windscribe",
      "cli": {"exe": [r"Windscribe\windscribe-cli.exe"], "kind": "windscribe"}},
     {"id": "tunnelbear", "name": "TunnelBear", "plan": "free",
@@ -51,18 +53,23 @@ CATALOG: list[dict] = [
     {"id": "hotspotshield", "name": "Hotspot Shield", "plan": "free",
      "match": r"^hotspot shield", "adapter": r"hotspot ?shield|hydra", "service": r"hotspot ?shield|hss"},
     {"id": "nordvpn", "name": "NordVPN", "plan": "paid",
+     "linux_exe": ["nordvpn", "nordvpn-user"],
      "match": r"^nordvpn", "adapter": r"nordlynx|nordvpn", "service": r"^nordvpn",
      "cli": {"exe": [r"NordVPN\nordvpn.exe"], "kind": "nordvpn"}},
     {"id": "surfshark", "name": "Surfshark", "plan": "paid",
      "match": r"^surfshark", "adapter": r"surfshark", "service": r"^surfshark"},
     {"id": "expressvpn", "name": "ExpressVPN", "plan": "paid",
+    "linux_exe": ["expressvpn"],
      "match": r"^expressvpn", "adapter": r"expressvpn", "service": r"expressvpn"},
     {"id": "cyberghost", "name": "CyberGhost", "plan": "paid",
+    "linux_exe": ["cyberghostvpn"],
      "match": r"^cyberghost", "adapter": r"cyberghost", "service": r"cyberghost"},
     {"id": "pia", "name": "Private Internet Access", "plan": "paid",
+     "linux_exe": ["piactl", "pia"],
      "match": r"^private internet access", "adapter": r"private internet access|wgpia|\bpia\b", "service": r"^pia",
      "cli": {"exe": [r"Private Internet Access\piactl.exe"], "kind": "pia"}},
     {"id": "mullvad", "name": "Mullvad VPN", "plan": "paid",
+     "linux_exe": ["mullvad-gui", "mullvad"],
      "match": r"^mullvad", "adapter": r"mullvad", "service": r"^mullvad",
      "cli": {"exe": [r"Mullvad VPN\resources\mullvad.exe"], "kind": "mullvad"}},
     {"id": "avast", "name": "Avast SecureLine VPN", "plan": "paid", "suite": True,
@@ -273,10 +280,60 @@ def vpn_exit_ip(vpn_id: str, timeout: float = 8.0) -> str:
 
 # ---------------------------------------------------------------------------------------------------------------
 # Installed apps
+# Windows: registry Uninstall entries. Linux: .desktop launcher files.
+
+_DESKTOP_DIRS = (
+    Path("/usr/share/applications"),
+    Path("/usr/local/share/applications"),
+    Path("/var/lib/flatpak/exports/share/applications"),
+    Path.home() / ".local/share/applications",
+    Path.home() / ".local/share/flatpak/exports/share/applications",
+)
+
+
+def _desktop_entries() -> list[dict]:
+    """Parse .desktop files into [{'name', 'version', 'location', 'icon', 'exec', 'id'}]."""
+    out: list[dict] = []
+    seen: set[str] = set()
+    for d in _DESKTOP_DIRS:
+        try:
+            files = sorted(d.glob("*.desktop"))
+        except OSError:
+            continue
+        for f in files:
+            if f.name in seen:
+                continue
+            seen.add(f.name)
+            try:
+                cur: dict = {}
+                section = ""
+                for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
+                    line = line.strip()
+                    if line.startswith("[") and line.endswith("]"):
+                        section = line
+                        continue
+                    if section != "[Desktop Entry]":
+                        continue
+                    key, sep, val = line.partition("=")
+                    if not sep:
+                        continue
+                    cur[key.strip()] = val.strip()
+                name = cur.get("Name", "")
+                no_display = cur.get("NoDisplay", "").lower() == "true"
+                if name and not no_display:
+                    out.append({
+                        "name": name, "version": cur.get("X-AppVersion", ""),
+                        "location": str(f.parent), "icon": cur.get("Icon", ""),
+                        "exec": cur.get("Exec", ""), "id": f.name[: -len(".desktop")],
+                    })
+            except OSError:
+                continue
+    return out
+
 
 def _uninstall_entries() -> list[dict]:
     if not IS_WINDOWS:
-        return []
+        return _desktop_entries()
     import winreg
     out = []
     roots = [(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
@@ -307,7 +364,23 @@ def _uninstall_entries() -> list[dict]:
 
 def _service_names() -> list[str]:
     if not IS_WINDOWS:
-        return []
+        # systemd units that look like a VPN daemon (name + description, like psutil.win_service_iter).
+        out: list[str] = []
+        for res in (run_hidden(["systemctl", "list-unit-files", "--type=service", "--no-legend"], timeout=6.0),
+                    run_hidden(["systemctl", "list-units", "--type=service", "--all", "--no-legend"], timeout=6.0)):
+            if res.returncode != 0:
+                continue
+            for line in (res.stdout or "").splitlines():
+                parts = line.split()
+                if len(parts) >= 5 and parts[0].endswith(".service"):
+                    out.append(f"{parts[0][:-len('.service')]} {' '.join(parts[4:])}")
+        seen: set[str] = set()
+        uniq = []
+        for s in out:
+            if s not in seen:
+                seen.add(s)
+                uniq.append(s)
+        return uniq
     try:
         import psutil
         return [f"{s.name()} {s.display_name()}" for s in psutil.win_service_iter()]
@@ -324,11 +397,27 @@ def _exe_from_icon_value(raw: str) -> str:
         raw = raw[1:].split('"', 1)[0]
     else:
         raw = re.sub(r",\s*-?\d+$", "", raw)
-    return raw if raw.lower().endswith(".exe") and Path(raw).is_file() else ""
+    if IS_WINDOWS:
+        return raw if raw.lower().endswith(".exe") and Path(raw).is_file() else ""
+    return raw if Path(raw).is_file() and os.access(raw, os.X_OK) else ""
 
 
 def _find_exe(vpn: dict, entry: dict | None) -> str:
     import os
+    if not IS_WINDOWS:
+        # 1. The .desktop entry's Exec (first token; drop field codes like %U).
+        if entry and entry.get("exec"):
+            first = entry["exec"].split()[0]
+            if "/" in first and Path(first).is_file() and os.access(first, os.X_OK):
+                return first
+        # 2. Well-known Linux install locations.
+        for rel in vpn.get("linux_exe", []):
+            for base in ("/usr/bin", "/usr/local/bin", "/opt", "/usr/lib", "/snap/bin",
+                         str(Path.home() / ".local" / "bin")):
+                p = Path(base) / rel
+                if p.is_file() and os.access(p, os.X_OK):
+                    return str(p)
+        return ""
     for rel in vpn.get("exe", []):
         for base in (os.environ.get("ProgramFiles", r"C:\Program Files"),
                      os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")):
@@ -350,8 +439,51 @@ def _find_exe(vpn: dict, entry: dict | None) -> str:
 # ---------------------------------------------------------------------------------------------------------------
 # Real app icons (taken from the app's own .exe, never drawn by us)
 
+def _linux_icon_png(icon_name: str, out: Path, size: int = 64) -> bool:
+    """Extract the app's own themed icon (.png) to `out`; False when there is none."""
+    if not icon_name:
+        return False
+    candidates: list[Path] = []
+    if icon_name.startswith("/"):
+        candidates.append(Path(icon_name))
+    else:
+        bases = (Path("/usr/share/icons"), Path("/usr/local/share/icons"),
+                 Path.home() / ".local/share/icons", Path("/usr/share/pixmaps"))
+        for base in bases:
+            if not base.is_dir():
+                continue
+            # Prefer the requested size, then bigger sizes scaled down, then any.
+            for want in (f"{size}x{size}", "128x128", "256x256", "512x512", "48x48", "scalable"):
+                try:
+                    candidates.extend(sorted(base.glob(f"*/{want}/apps/{icon_name}.png")))
+                except OSError:
+                    continue
+            candidates.extend(sorted(base.glob(f"{icon_name}.png")))
+    for cand in candidates:
+        try:
+            if not cand.is_file() or cand.suffix.lower() != ".png":
+                continue
+            if cand.stat().st_size > 512 * 1024:
+                continue
+            from PIL import Image
+            img = Image.open(cand)
+            if img.mode != "RGBA":
+                img = img.convert("RGBA")
+            if img.width != size or img.height != size:
+                img = img.resize((size, size))
+            out.parent.mkdir(parents=True, exist_ok=True)
+            img.save(out)
+            return True
+        except Exception:
+            continue
+    return False
+
+
 def _extract_icon_png(exe: str, out: Path, size: int = 64) -> bool:
-    if not IS_WINDOWS or not exe or not Path(exe).is_file():
+    if not IS_WINDOWS:
+        # On Linux the icon comes from the app's themed icon, keyed by binary name.
+        return _linux_icon_png(Path(exe).stem if exe else "", out, size)
+    if not exe or not Path(exe).is_file():
         return False
     import ctypes
     from ctypes import wintypes
@@ -542,9 +674,30 @@ _CLI_PLACES = {
 }
 
 
+# Linux CLI binaries for the same VPN apps (checked on PATH and in standard dirs).
+_LINUX_CLI = {
+    "pia": ("piactl",),
+    "mullvad": ("mullvad",),
+    "nordvpn": ("nordvpn", "nordvpn-cli"),
+    "windscribe": ("windscribe-cli", "windscribe"),
+    "proton": ("protonvpn-cli", "protonvpn"),
+    "surfshark": ("surfshark",),
+    "ivacy": ("ivacy",),
+    "purevpn": ("purevpn",),
+}
+
+
 def cli_exe(vpn_id: str) -> str:
     """The VPN app's command-line program, if it has one and it's installed ('' otherwise)."""
     import os
+    if not IS_WINDOWS:
+        import shutil
+        vpn = get_vpn(vpn_id) or {}
+        for name in _LINUX_CLI.get(vpn_id, ()) or (Path(vpn.get("id", "")).name,):
+            found = shutil.which(name)
+            if found:
+                return found
+        return ""
     vpn = get_vpn(vpn_id) or {}
     for rel in (vpn.get("cli") or {}).get("exe", []):
         for base in (os.environ.get("ProgramFiles", r"C:\Program Files"),
@@ -640,6 +793,38 @@ def catalog_names() -> list[dict]:
 
 def launch_app(vpn_id: str) -> bool:
     """Open the VPN's own window so the user can pick another server."""
+    if not IS_WINDOWS:
+        import shutil
+        import subprocess
+        entries = _desktop_entries()
+        vpn = get_vpn(vpn_id) or {}
+        rx = re.compile(vpn.get("match", ""), re.I) if vpn.get("match") else None
+        entry = None
+        if rx:
+            entry = next((e for e in entries if rx.search(e["name"])), None)
+        if not entry:
+            entry = next((e for e in entries if vpn_id in e.get("id", "").lower()
+                          or vpn.get("name", "").lower() in e["name"].lower()), None)
+        if entry and entry.get("id"):
+            for launcher in ("gtk-launch", "gio"):
+                exe = shutil.which(launcher)
+                if not exe:
+                    continue
+                if launcher == "gtk-launch":
+                    cmd = [exe, entry["id"]]
+                else:
+                    cmd = [exe, "launch", entry["id"]]
+                try:
+                    subprocess.Popen(cmd, close_fds=True, start_new_session=True,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    return True
+                except Exception:
+                    continue
+        exe = vpn.get("exe") if isinstance(vpn.get("exe"), str) else ""
+        if exe and Path(exe).is_file() and os.access(exe, os.X_OK):
+            subprocess.Popen([exe], close_fds=True, start_new_session=True)
+            return True
+        return False
     vpn = get_vpn(vpn_id)
     if not vpn:
         return False

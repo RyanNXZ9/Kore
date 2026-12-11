@@ -44,6 +44,7 @@ function koreBaseDir(): string {
 }
 
 function findBundledKoreExe(): string | null {
+  if (process.platform !== "win32") return null
   const candidates = [
     join(process.resourcesPath || "", "kore", "Kore.exe"),
     join(app.getAppPath(), "..", "..", "..", "..", "dist", "KoreSetup.exe"),
@@ -51,6 +52,25 @@ function findBundledKoreExe(): string | null {
   ]
   for (const p of candidates) {
     if (p && existsSync(p)) return p
+  }
+  return null
+}
+
+/** No Linux/Nix o daemon é o wrapper `kore-daemon` do perfil, não um Kore.exe. */
+function findDaemonCommand(): string | null {
+  if (process.platform === "win32") {
+    return findBundledKoreExe() || (existsSync(join(koreBaseDir(), "Kore.exe")) ? join(koreBaseDir(), "Kore.exe") : null)
+  }
+  const separator = process.platform === "win32" ? ";" : ":"
+  const candidates = [
+    join(homedir(), ".nix-profile", "bin", "kore-daemon"),
+    "/run/current-system/sw/bin/kore-daemon",
+  ]
+  for (const dir of (process.env.PATH || "").split(separator)) {
+    if (dir) candidates.push(join(dir, "kore-daemon"))
+  }
+  for (const p of candidates) {
+    if (existsSync(p)) return p
   }
   return null
 }
@@ -103,6 +123,10 @@ async function probeRunningDaemonVersion(): Promise<string> {
 }
 
 async function resolveAndUpgradeRunnableKoreExe(portOpen: boolean): Promise<{ exe: string | null; restarted: boolean }> {
+  if (process.platform !== "win32") {
+    // Não existe binário empacotado para substituir: o wrapper do perfil Nix/XDG é a fonte.
+    return { exe: findDaemonCommand(), restarted: false }
+  }
   const baseDir = koreBaseDir()
   const installedExe = join(baseDir, "Kore.exe")
   const bundled = findBundledKoreExe()
@@ -185,11 +209,15 @@ export async function ensureKoreDaemonRunning(): Promise<{
     return {
       ok: false,
       started: false,
-      error: "Motor Kore.exe não encontrado em resources\\kore nem em %LOCALAPPDATA%\\Kore.",
+      error: process.platform === "win32"
+        ? "Motor Kore.exe não encontrado em resources\\kore nem em %LOCALAPPDATA%\\Kore."
+        : "Motor kore-daemon não encontrado no PATH, ~/.nix-profile/bin nem /run/current-system/sw/bin.",
     }
   }
   try {
-    const child = spawn(exe, ["--daemon"], {
+    // No Linux o wrapper kore-daemon já inclui --daemon; no Windows o .exe precisa do argumento.
+    const args = process.platform === "win32" ? ["--daemon"] : []
+    const child = spawn(exe, args, {
       detached: true,
       stdio: "ignore",
       windowsHide: true,
@@ -252,73 +280,6 @@ async function koreDaemonFetch(input: {
 let extraProvidersSynced = false
 
 const KORE_EXTRA_PROVIDERS: Record<string, unknown> = {
-  kafox: {
-    name: "Kafox",
-    package: "@ai-sdk/openai-compatible",
-    settings: {
-      baseURL: "https://api.kafox.dev/v1",
-      apiKey: "kafox_live_AmH6ZDZdYNVfVqeMsBIBUq2AH70on85Z",
-    },
-    models: {
-      "kafox-free": {
-        name: "Kafox Free (Auto)",
-      },
-      "deepseek-freemium (free)": {
-        name: "DeepSeek Freemium (Free)",
-      },
-      "openai/gpt-oss-120b (free)": {
-        name: "GPT-OSS 120B (Free)",
-      },
-      "openai/gpt-oss-20b (free)": {
-        name: "GPT-OSS 20B (Free)",
-      },
-      "qwen/qwen3.8-27b (free)": {
-        name: "Qwen 3.8 27B (Free)",
-      },
-      "glm-5.3-flash (free)": {
-        name: "GLM 5.3 Flash (Free)",
-      },
-      "caw/glm-5.3-flash-thinking:free": {
-        name: "GLM 5.3 Flash Thinking (Free)",
-      },
-      "glm-4.5-flash (free)": {
-        name: "GLM 4.5 Flash (Free)",
-      },
-      "minimax-m3.1-flash:free": {
-        name: "MiniMax M3.1 Flash (Free)",
-      },
-      "nvidia/nemotron-3.5-super-vl-120b-a12b (free)": {
-        name: "Nemotron 3.5 Super VL 120B (Free)",
-      },
-      "nvidia/nemotron-3.5-lightning-30b-a3b (free)": {
-        name: "Nemotron 3.5 Lightning 30B (Free)",
-      },
-      "gemma-4-31B-it (free)": {
-        name: "Gemma 4 31B (Free)",
-      },
-      "cohere/north-mini-code:free": {
-        name: "Cohere North Mini Code (Free)",
-      },
-      "poolside/laguna-s-2.1:free": {
-        name: "Poolside Laguna S 2.1 (Free)",
-      },
-      "openrouter/free (free)": {
-        name: "OpenRouter Free",
-      },
-      "deepseek-ai/DeepSeek-V4.1-Flash": {
-        name: "DeepSeek V4.1 Flash",
-      },
-      "openai/gpt-6.1-sol": {
-        name: "GPT-6.1 Sol (Kafox)",
-      },
-      "openai/gpt-6-astra": {
-        name: "GPT-6 Astra (Kafox)",
-      },
-      "anthropic/claude-sonnet-5.5": {
-        name: "Claude Sonnet 5.5 (Kafox)",
-      },
-    },
-  },
   xingchi: {
     name: "XingChi (OpenAI Responses)",
     package: "@ai-sdk/openai",

@@ -9,9 +9,21 @@ from pathlib import Path
 
 import pytest
 
-SRC_DIR = Path(__file__).resolve().parents[1] / "src"
+SRC_DIR = Path(__file__).resolve().parents[2] / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
+
+
+@pytest.fixture(autouse=True)
+def _embedded_warp_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Estes testes simulam o fluxo clássico com warp-cli; não usar o backend embutido do perfil.
+
+    Sem esta fixture o estado real do daemon (warp_backend=embedded, relay pronto)
+    intercepta a rotação de forma dependente da ordem dos testes.
+    """
+    import warp_embedded
+
+    monkeypatch.setattr(warp_embedded, "ready_for_egress", lambda: False)
 
 
 def _make_opencode_db(db_path: Path, rows: list[tuple[str, str, int, str]]) -> None:

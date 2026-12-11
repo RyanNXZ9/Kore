@@ -1,4 +1,4 @@
-"""Embedded Cloudflare WARP backend powered by bundled usque.exe + fail-closed HTTP relay."""
+"""Embedded Cloudflare WARP backend powered by bundled usque + fail-closed HTTP relay (Windows e Linux)."""
 from __future__ import annotations
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -88,14 +88,22 @@ def _parse_expected_sha256(sha_file: Path) -> str | None:
     return None
 
 
+def _binary_names() -> tuple[str, str]:
+    """(binary, checksum) names for the current platform; upstream ships both usque builds."""
+    if os.name == "nt":
+        return "usque.exe", "usque.sha256"
+    return "usque", "usque-linux.sha256"
+
+
 def locate_binary() -> tuple[str, str]:
-    """Locate bundled assets/usque.exe and verify its SHA-256 if assets/usque.sha256 exists."""
+    """Locate the platform-specific bundled usque and verify its SHA-256."""
     assets = _assets_dir()
-    exe = assets / "usque.exe"
+    binary_name, checksum_name = _binary_names()
+    exe = assets / binary_name
     if not exe.is_file():
         return "", f"binary_missing: {exe}"
 
-    sha_file = assets / "usque.sha256"
+    sha_file = assets / checksum_name
     if sha_file.is_file():
         expected = _parse_expected_sha256(sha_file)
         if not expected:
@@ -200,7 +208,7 @@ def _inspect_tracked_usque(state: dict[str, Any]) -> tuple[str, Any]:
         if not proc.is_running() or proc.status() == psutil.STATUS_ZOMBIE:
             return "dead", None
         name = (proc.name() or "").casefold()
-        if name != "usque.exe":
+        if name not in ("usque.exe", "usque"):
             return "mismatch", proc
         expected_ct = state.get("create_time")
         if expected_ct is not None:
@@ -234,9 +242,13 @@ def _is_our_relay_owner(owner: dict[str, Any] | None) -> bool:
         pass
     name = str(owner.get("name") or "").lower()
     cmd = str(owner.get("cmdline") or "").lower()
-    if name in ("kore.exe", "koresetup.exe") and ("--daemon" in cmd or "--worker keeper" in cmd):
+    if name in ("kore.exe", "koresetup.exe", "kore", "kore-daemon", "kore-setup") and (
+        "--daemon" in cmd or "--worker keeper" in cmd
+    ):
         return True
-    if "python" in name and ("kore_daemon" in cmd or "kore_setup" in cmd or "warp_keeper" in cmd):
+    if "python" in name and (
+        "kore_daemon" in cmd or "kore-daemon" in cmd or "kore_setup" in cmd or "warp_keeper" in cmd
+    ):
         return True
     return False
 
@@ -484,6 +496,7 @@ def _ensure_registered(bin_path: str) -> tuple[bool, str]:
             stderr=subprocess.PIPE,
             timeout=20.0,
             creationflags=_CREATE_NO_WINDOW,
+            preexec_fn=win_job.preexec_fn(),
         )
     except subprocess.TimeoutExpired:
         msg = "register_timeout: usque register exceeded 20s"
@@ -528,6 +541,7 @@ def _spawn_usque(bin_path: str, usque_port: int, use_http2: bool) -> tuple[subpr
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             creationflags=_CREATE_NO_WINDOW,
+            preexec_fn=win_job.preexec_fn(),
         )
     except OSError as exc:
         return None, f"usque_spawn_failed: {exc}"
@@ -592,7 +606,7 @@ def status() -> dict[str, Any]:
 
 
 def start() -> dict[str, Any]:
-    """Register (if needed), start usque.exe, and start the fail-closed HTTP relay."""
+    """Register (if needed), start the platform usque binary, and start the fail-closed HTTP relay."""
     with _LOCK:
         if ready():
             return {"ok": True, "msg": "WARP embutido já está ativo."}
@@ -685,7 +699,7 @@ def start() -> dict[str, Any]:
 
 
 def stop() -> dict[str, Any]:
-    """Stop the HTTP relay and terminate our verified usque.exe process."""
+    """Stop the HTTP relay and terminate our verified usque process."""
     with _LOCK:
         _stop_relay_server()
         st = _read_state()

@@ -134,6 +134,8 @@ async function downloadAndVerify(manifest: KoreLatestManifest): Promise<string> 
 
 function launchInstallerAndExit(stagedPath: string): void {
   const ext = extname(stagedPath).toLowerCase()
+  // Defesa em profundidade: um instalador Windows nunca deve ser spawnado no Linux.
+  if (process.platform !== "win32" && ext === ".exe") return
   const currentExe = process.execPath
   const installDir = dirname(currentExe)
 
@@ -205,6 +207,11 @@ export const make = Effect.fn("Updater.koreGithub")(function* (
     try: async () => {
       const manifest = await fetchManifest()
       if (!manifest) return undefined
+      // O release oficial publica um instalador .exe; nunca tentar executá-lo em Linux/macOS.
+      if (process.platform !== "win32" && /\.exe($|\?)/i.test(manifest.url)) {
+        pendingManifest = null
+        return undefined
+      }
       if (!isNewerVersion(manifest.version, app.getVersion())) {
         pendingManifest = null
         return undefined

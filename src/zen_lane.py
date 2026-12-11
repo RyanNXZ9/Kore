@@ -1,4 +1,9 @@
-"""Zen Lane for Windows: launches opencode through an ephemeral WARP IPv6-pinned proxy."""
+"""Kore lane (Windows and Linux): launches opencode through an ephemeral local proxy.
+
+On Linux with the leak blocker enabled, the CLI runs inside a rootless
+bubblewrap network namespace: the only reachable endpoint is the local relay,
+so bypassing the proxy fails closed without root or iptables.
+"""
 
 from __future__ import annotations
 
@@ -120,13 +125,14 @@ def main() -> int:
     if desktop_mode:
         target = find_opencode_desktop()
         if not target:
-            print("OpenCode.exe desktop app not found.", file=sys.stderr)
+            print("OpenCode Desktop not found.", file=sys.stderr)
             return 1
     else:
         target = find_opencode_cli()
         if not target:
             print(
-                "opencode CLI binary not found — set OUC_REAL_BIN or reinstall OpenCode.",
+                "opencode CLI binary not found — set KORE_OPENCODE_CLI (or OUC_REAL_BIN) "
+                "or reinstall OpenCode.",
                 file=sys.stderr,
             )
             return 1
@@ -184,6 +190,51 @@ def main() -> int:
     cmd = [target, *launch_args]
     if target.lower().endswith((".cmd", ".bat")):
         cmd = [os.environ.get("COMSPEC", "cmd.exe"), "/c", *cmd]
+
+    # Linux + leak blocker: run the CLI inside a rootless network namespace.
+    # Outside the proxy there is only loopback, so no root/iptables is needed.
+    if sys.platform.startswith("linux"):
+        try:
+            from ouc_firewall import is_killswitch_installed
+            from kore_sandbox import launch_sandboxed, sandbox_supported
+            if is_killswitch_installed():
+                if is_standalone_or_server:
+                    print(
+                        "[zen-lane] killswitch ignorado em modo --server/--standalone: "
+                        "o host precisa alcançar o servidor. Use o proxy explicitamente.",
+                        file=sys.stderr,
+                    )
+                else:
+                    ok, detail = sandbox_supported()
+                    if not ok:
+                        if os.environ.get("KORE_SANDBOX_FALLBACK") == "1":
+                            print(
+                                f"[zen-lane] aviso: sandbox indisponível ({detail}); "
+                                "executando apenas com proxy cooperativo (fallback habilitado).",
+                                file=sys.stderr,
+                            )
+                        else:
+                            print(
+                                f"[zen-lane] killswitch ativo, mas o sandbox rootless não está "
+                                f"disponível ({detail}).\n"
+                                "Recusando executar sem isolamento de rede (fail-closed).\n"
+                                "Desative o killswitch ou instale/ajuste o bubblewrap; "
+                                "KORE_SANDBOX_FALLBACK=1 permite o modo apenas-proxy.",
+                                file=sys.stderr,
+                            )
+                            return 1
+                    else:
+                        try:
+                            return launch_sandboxed(cmd, proxy_port=port, env=env)
+                        except Exception as exc:  # noqa: BLE001
+                            print(f"[zen-lane] falha ao iniciar o sandbox: {exc}", file=sys.stderr)
+                            return 1
+                        finally:
+                            srv.shutdown()
+                            srv.server_close()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[zen-lane] checagem do sandbox falhou: {exc}", file=sys.stderr)
+            return 1
 
     try:
         proc = subprocess.run(cmd, env=env)

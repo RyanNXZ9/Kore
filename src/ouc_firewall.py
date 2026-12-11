@@ -1,12 +1,24 @@
-"""Optional Windows Defender Firewall kill-switch rules for opencode-cli."""
+"""Leak blocker that forces opencode through the local proxy.
+
+Windows: Windows Defender Firewall outbound block rules for opencode-cli.exe.
+Linux: rootless bubblewrap network namespace (see ``kore_sandbox``), enabled
+by a flag file. No root, no iptables, no systemd scope: zen_lane launches the
+CLI inside the namespace while the flag exists, so bypassing the local proxy
+fails closed.
+
+The Windows path is unchanged; the Linux path never calls netsh or iptables.
+"""
 
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 from ouc_common import (
     FW_RULE_PREFIX,
+    IS_WINDOWS,
     L,
+    LANE_DIR,
     OLD_FW_RULE_PREFIX,
     find_opencode_cli,
     is_admin,
@@ -24,6 +36,12 @@ _PUBLIC_RANGES = (
     "2000::/3"
 )
 
+# Linux backend: a flag file is the whole "installation". The actual
+# enforcement happens in zen_lane via kore_sandbox (bubblewrap).
+KILLSWITCH_FLAG = LANE_DIR / "killswitch.flag"
+
+
+# ---------------------------------------------------------------------------
 
 def _rule_exists(name: str) -> bool:
     try:
@@ -33,13 +51,53 @@ def _rule_exists(name: str) -> bool:
         return False
 
 
+# ---------------------------------------------------------------------------
+# Linux helpers (rootless: no iptables, no root)
+
+def _install_linux_sandbox() -> tuple[bool, str]:
+    try:
+        from kore_sandbox import sandbox_supported
+    except Exception as exc:  # noqa: BLE001
+        return False, f"módulo do sandbox indisponível: {exc}"
+    ok, detail = sandbox_supported()
+    if not ok:
+        return False, L(
+            f"The rootless sandbox is not available: {detail}",
+            f"El sandbox rootless no está disponible: {detail}",
+        )
+    try:
+        KILLSWITCH_FLAG.parent.mkdir(parents=True, exist_ok=True)
+        KILLSWITCH_FLAG.write_text("sandbox", encoding="utf-8")
+    except OSError as exc:
+        return False, str(exc)
+    return True, L(
+        "Leak blocker is on: the OpenCode CLI runs in a rootless bwrap sandbox and can't skip the local proxy.",
+        "Bloqueo de fugas activado: la CLI de OpenCode corre en un sandbox bwrap rootless y ya no puede saltarse el proxy local.",
+    )
+
+
+def _remove_linux_sandbox() -> tuple[bool, str]:
+    try:
+        KILLSWITCH_FLAG.unlink(missing_ok=True)
+    except OSError as exc:
+        return False, str(exc)
+    return True, L("Leak blocker is off.", "Bloqueo de fugas desactivado.")
+
+
+# ---------------------------------------------------------------------------
+
 def is_killswitch_installed() -> bool:
-    """Return True if the leak-blocker firewall rule exists (new name, or the old pre-3.0 one)."""
+    """True when the leak blocker is enabled (flag on Linux, netsh rule on Windows)."""
+    if not IS_WINDOWS:
+        return KILLSWITCH_FLAG.is_file()
     return _rule_exists(CLI_RULE_NAME) or _rule_exists(OLD_CLI_RULE_NAME)
 
 
 def install_killswitch() -> tuple[bool, str]:
-    """Install outbound non-loopback/non-LAN block rule for opencode-cli.exe."""
+    """Enable the leak blocker (Linux: rootless sandbox flag; Windows: netsh rule)."""
+    if not IS_WINDOWS:
+        return _install_linux_sandbox()
+
     if not is_admin():
         return False, L("The leak blocker needs administrator permission.",
                         "El bloqueo de fugas necesita permiso de administrador.")
@@ -75,7 +133,10 @@ def install_killswitch() -> tuple[bool, str]:
 
 
 def remove_killswitch() -> tuple[bool, str]:
-    """Remove the leak-blocker firewall rules (new and old names)."""
+    """Disable the leak blocker (Linux: clear flag; Windows: delete netsh rules)."""
+    if not IS_WINDOWS:
+        return _remove_linux_sandbox()
+
     if not is_admin():
         return False, L("Removing the leak blocker needs administrator permission.",
                         "Quitar el bloqueo de fugas necesita permiso de administrador.")
