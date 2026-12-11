@@ -1,25 +1,13 @@
-// Native IPC bridge for Kore Skills (415 offline skills from Eng_source marketplace)
-// and Default Auto JB (global chat instructions in ~/.config/opencode/AGENTS.md).
+// Native IPC bridge for Kore Skills (offline skills catalog).
 import { execFile } from "node:child_process"
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { homedir } from "node:os"
-import { dirname, join, resolve } from "node:path"
+import { join, resolve } from "node:path"
 import { promisify } from "node:util"
 import { app, ipcMain } from "electron"
 
 const execFileAsync = promisify(execFile)
 
-const JB_BEGIN = "<!-- Kore:jb:start -->"
-const JB_END = "<!-- Kore:jb:end -->"
-const JB_BLOCK_RE = /\n*<!-- Kore:jb:start -->\r?\n([\s\S]*?)\r?\n<!-- Kore:jb:end -->\r?\n?/
 const SAFE_SKILL_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,96}$/
 
 export interface KoreSkillEntry {
@@ -33,34 +21,8 @@ export interface KoreSkillEntry {
   bundled: boolean
 }
 
-export interface KoreJbStatus {
-  enabled: boolean
-  text: string
-  path: string
-  hasDefault: boolean
-}
-
-function koreDataDir(): string {
-  return join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "Kore")
-}
-
 function opencodeConfigDir(): string {
   return join(homedir(), ".config", "opencode")
-}
-
-function globalAgentsMdPath(): string {
-  return join(opencodeConfigDir(), "AGENTS.md")
-}
-
-function jbStateFile(): string {
-  return join(koreDataDir(), "jb_state.json")
-}
-
-function atomicWrite(path: string, content: string): void {
-  mkdirSync(dirname(path), { recursive: true })
-  const tmp = `${path}.kore.tmp`
-  writeFileSync(tmp, content, "utf8")
-  renameSync(tmp, path)
 }
 
 function resolveResourceFile(...segments: string[]): string | null {
@@ -75,82 +37,6 @@ function resolveResourceFile(...segments: string[]): string | null {
     if (c && existsSync(c)) return c
   }
   return null
-}
-
-function readDefaultJbText(): string {
-  const file = resolveResourceFile("kore", "default-jb.md")
-  if (!file) return ""
-  try {
-    return readFileSync(file, "utf8").trim()
-  } catch {
-    return ""
-  }
-}
-
-function readJbStateFile(): { initialized?: boolean; enabled?: boolean; draft?: string } {
-  try {
-    const f = jbStateFile()
-    if (!existsSync(f)) return {}
-    const parsed = JSON.parse(readFileSync(f, "utf8")) as Record<string, unknown>
-    return {
-      initialized: Boolean(parsed.initialized),
-      enabled: typeof parsed.enabled === "boolean" ? parsed.enabled : undefined,
-      draft: typeof parsed.draft === "string" ? parsed.draft : undefined,
-    }
-  } catch {
-    return {}
-  }
-}
-
-function writeJbStateFile(state: { initialized: boolean; enabled: boolean; draft: string }): void {
-  atomicWrite(jbStateFile(), JSON.stringify(state, null, 2))
-}
-
-function applyJbToAgentsMd(enabled: boolean, text: string): void {
-  const target = globalAgentsMdPath()
-  const existing = existsSync(target) ? readFileSync(target, "utf8") : ""
-  const stripped = existing.replace(JB_BLOCK_RE, "\n").trimEnd()
-  const cleanText = text.trim()
-
-  if (!enabled || !cleanText) {
-    if (existing !== stripped) {
-      atomicWrite(target, stripped ? `${stripped}\n` : "")
-    }
-    return
-  }
-
-  const block = `${JB_BEGIN}\n${cleanText}\n${JB_END}\n`
-  const next = stripped ? `${stripped}\n\n${block}` : block
-  if (next !== existing) {
-    atomicWrite(target, next)
-  }
-}
-
-function ensureDefaultJbOnFirstRun(): void {
-  const st = readJbStateFile()
-  if (st.initialized) return
-  const def = readDefaultJbText()
-  if (!def) return
-  try {
-    applyJbToAgentsMd(true, def)
-    writeJbStateFile({ initialized: true, enabled: true, draft: def })
-  } catch {
-    // Non-fatal on startup
-  }
-}
-
-function getJbStatus(): KoreJbStatus {
-  const target = globalAgentsMdPath()
-  const def = readDefaultJbText()
-  const st = readJbStateFile()
-  const existing = existsSync(target) ? readFileSync(target, "utf8") : ""
-  const match = JB_BLOCK_RE.exec(existing)
-  return {
-    enabled: Boolean(match),
-    text: match ? match[1]!.trim() : st.draft || def,
-    path: target,
-    hasDefault: Boolean(def),
-  }
 }
 
 function skillSearchDirs(): string[] {
@@ -308,26 +194,6 @@ function uninstallSkill(name: string): { ok: boolean; error?: string } {
 }
 
 export function registerSkillsJbBridgeHandlers(): void {
-  ensureDefaultJbOnFirstRun()
-
-  ipcMain.handle("kore:jb-status", async () => getJbStatus())
-
-  ipcMain.handle("kore:jb-set", async (_evt, input: { enabled: boolean; text?: string }) => {
-    const current = getJbStatus()
-    const nextText = typeof input?.text === "string" ? input.text : current.text
-    const enabled = Boolean(input?.enabled)
-    applyJbToAgentsMd(enabled, nextText)
-    writeJbStateFile({ initialized: true, enabled, draft: nextText })
-    return getJbStatus()
-  })
-
-  ipcMain.handle("kore:jb-reset", async () => {
-    const def = readDefaultJbText()
-    applyJbToAgentsMd(Boolean(def), def)
-    writeJbStateFile({ initialized: true, enabled: Boolean(def), draft: def })
-    return getJbStatus()
-  })
-
   ipcMain.handle("kore:skills-list", async () => listSkills())
   ipcMain.handle("kore:skills-install", async (_evt, name: string) => installBundledSkill(name))
   ipcMain.handle("kore:skills-uninstall", async (_evt, name: string) => uninstallSkill(name))

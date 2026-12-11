@@ -1,0 +1,19 @@
+.kore-titlebar-tools { display: flex; align-items: center; gap: 7px; margin-right: 10px; min-width: 0; -webkit-app-region: no-drag; }
+.kore-titlebar-store-wrap { position: relative; flex: none; }
+.kore-titlebar-tool { height: 27px; min-width: 27px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 6px; border: 1px solid var(--v2-border-border-base); border-radius: 9px; background: var(--v2-background-bg-layer-01); color: var(--v2-text-text-base); }
+.kore-titlebar-tool svg { width: 16px; height: 16px; flex: none; }
+.kore-titlebar-store { cursor: pointer; color: var(--v2-icon-icon-accent); }
+.kore-titlebar-store:hover { border-color: var(--v2-icon-icon-accent); }
+.kore-titlebar-store.is-reminding { animation: kore-store-nudge 2.4s ease-in-out infinite; }
+.kore-titlebar-media { min-width: 27px; max-width: min(290px, 25vw); color: var(--v2-icon-icon-accent); }
+.kore-titlebar-media-text { min-width: 0; display: flex; align-items: baseline; gap: 6px; font-size: 11px; color: var(--v2-text-text-base); white-space: nowrap; }
+.kore-titlebar-media-text b { flex: none; font-weight: 600; color: var(--v2-icon-icon-accent); }
+.kore-titlebar-media-text span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.kore-titlebar-reminder { position: absolute; top: calc(100% + 9px); right: 0; width: 258px; padding: 13px 14px; border: 1px solid var(--v2-border-border-base); border-radius: 12px; background: var(--v2-background-bg-layer-01); box-shadow: 0 12px 30px rgba(0,0,0,.35); color: var(--v2-text-text-base); font-size: 12px; line-height: 1.45; z-index: 100; }
+.kore-titlebar-reminder strong { font-size: 12px; }
+.kore-titlebar-reminder p { margin: 6px 0 11px; color: var(--v2-text-text-muted); }
+.kore-titlebar-reminder-close { position: absolute; top: 5px; right: 8px; padding: 2px 5px; color: var(--v2-text-text-muted); cursor: pointer; }
+.kore-titlebar-reminder-link { padding: 5px 9px; border-radius: 7px; background: var(--v2-icon-icon-accent); color: var(--v2-background-bg-deep); cursor: pointer; font-weight: 600; }
+@keyframes kore-store-nudge { 0%, 82%, 100% { transform: rotate(0); } 86% { transform: rotate(-12deg); } 90% { transform: rotate(12deg); } 94% { transform: rotate(-6deg); } }
+@media (max-width: 950px) { .kore-titlebar-media-text { display: none; } }
+@media (prefers-reduced-motion: reduce) { .kore-titlebar-store.is-reminding { animation: none; } }

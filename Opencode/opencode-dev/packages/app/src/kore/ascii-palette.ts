@@ -1,5 +1,5 @@
 // Applies the active ASCII scene's full colour palette to the app's root design tokens
-// so the titlebar, composer, cards, borders, text, and accents match the live scene (as in OpenNexus).
+// so the titlebar, composer, cards, borders, text, and accents match the live scene.
 import type { KoreAsciiTheme } from "./ascii-themes"
 import { mixHex } from "./custom-theme"
 

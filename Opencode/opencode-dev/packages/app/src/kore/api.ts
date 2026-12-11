@@ -12,27 +12,6 @@ export type KoreAsciiScale = "fine" | "normal" | "chunky"
 export type KoreWallpaperFit = "cover" | "contain" | "tile" | "stretch"
 export type KoreMascotPosition = "bottom-right" | "bottom-left" | "top-right" | "top-left"
 export type KoreMascotId = "none" | KorePetId
-export type KoreRelayHandoff = "none" | "antigravity"
-
-export interface KoreRelayConfig {
-  enabled: boolean
-  port: number
-  maxAttempts: number
-  rotateTimeoutMs: number
-  handoff: KoreRelayHandoff
-  windowTitle: string
-  dryRun: boolean
-}
-
-export const DEFAULT_KORE_RELAY: KoreRelayConfig = {
-  enabled: false,
-  port: 47821,
-  maxAttempts: 6,
-  rotateTimeoutMs: 90_000,
-  handoff: "antigravity",
-  windowTitle: "antigravity",
-  dryRun: false,
-}
 
 export interface KoreVisualConfig {
   wordmark: boolean
@@ -56,10 +35,7 @@ export interface KoreVisualConfig {
   wallpaperBlur: number
   wallpaperDim: number
   wallpaperFit: KoreWallpaperFit
-  autoDismissFreeLimit: boolean
-  autoRotateOnLimit: boolean
   customTheme: KoreCustomTheme
-  relay: KoreRelayConfig
   visualSchemaVersion?: number
 }
 
@@ -83,10 +59,7 @@ export const DEFAULT_KORE_VISUAL: KoreVisualConfig = {
   wallpaperBlur: 4,
   wallpaperDim: 0.45,
   wallpaperFit: "cover",
-  autoDismissFreeLimit: true,
-  autoRotateOnLimit: true,
   customTheme: { ...DEFAULT_KORE_CUSTOM_THEME },
-  relay: { ...DEFAULT_KORE_RELAY },
 }
 
 /** Scenes from the first native build that the ported 53-scene catalog spells differently. */
@@ -121,6 +94,7 @@ function migrateMascot(value: unknown): KoreMascotId {
 }
 
 export interface KoreBridge {
+  nowPlaying?: () => Promise<{ source: string; title: string; artist: string } | null>
   getToken: () => Promise<string>
   ensureDaemon: () => Promise<{ ok: boolean; started: boolean; token?: string; error?: string }>
   request?: (input: { path: string; method?: string; body?: string }) => Promise<{
@@ -128,45 +102,6 @@ export interface KoreBridge {
     status: number
     text: string
   }>
-  relayToken?: () => Promise<string>
-  relayStart?: (opts?: Partial<KoreRelayConfig>) => Promise<{
-    ok: boolean
-    pid?: number
-    port?: number
-    alreadyRunning?: boolean
-    error?: string
-    detail?: string
-  }>
-  relayStop?: (port?: number) => Promise<{ ok: boolean }>
-  relayRestart?: (opts?: Partial<KoreRelayConfig>) => Promise<{
-    ok: boolean
-    pid?: number
-    port?: number
-    error?: string
-    detail?: string
-  }>
-  relayStatus?: (port?: number) => Promise<Record<string, unknown>>
-  relayLimit?: (input: { port?: number; id?: string; reason: string; prompt?: string }) => Promise<{
-    ok: boolean
-    status: number
-    text: string
-  }>
-  relayTestHandoff?: (input?: {
-    port?: number
-    reason?: string
-    prompt?: string
-    windowTitle?: string
-    handoff?: string
-  }) => Promise<{
-    ok: boolean
-    text: string
-    windowTitle: string
-    handoff: string
-    offlinePreview?: boolean
-  }>
-  jbStatus?: () => Promise<{ enabled: boolean; text: string; path: string; hasDefault: boolean }>
-  jbSet?: (input: { enabled: boolean; text?: string }) => Promise<{ enabled: boolean; text: string; path: string; hasDefault: boolean }>
-  jbReset?: () => Promise<{ enabled: boolean; text: string; path: string; hasDefault: boolean }>
   skillsList?: () => Promise<{
     ok: boolean
     targetDir: string
@@ -203,26 +138,6 @@ function getBridge(): KoreBridge | undefined {
   return getKoreBridge()
 }
 
-function migrateRelay(raw: unknown): KoreRelayConfig {
-  if (!raw || typeof raw !== "object") return { ...DEFAULT_KORE_RELAY }
-  const r = raw as Partial<KoreRelayConfig>
-  return {
-    enabled: typeof r.enabled === "boolean" ? r.enabled : false,
-    port: typeof r.port === "number" && r.port >= 1024 && r.port <= 65535 ? Math.floor(r.port) : DEFAULT_KORE_RELAY.port,
-    maxAttempts:
-      typeof r.maxAttempts === "number" && r.maxAttempts >= 1 && r.maxAttempts <= 20
-        ? Math.floor(r.maxAttempts)
-        : DEFAULT_KORE_RELAY.maxAttempts,
-    rotateTimeoutMs:
-      typeof r.rotateTimeoutMs === "number" && r.rotateTimeoutMs >= 5000 && r.rotateTimeoutMs <= 300_000
-        ? Math.floor(r.rotateTimeoutMs)
-        : DEFAULT_KORE_RELAY.rotateTimeoutMs,
-    handoff: r.handoff === "none" ? "none" : "antigravity",
-    windowTitle: typeof r.windowTitle === "string" && r.windowTitle.trim() ? r.windowTitle : DEFAULT_KORE_RELAY.windowTitle,
-    dryRun: typeof r.dryRun === "boolean" ? r.dryRun : false,
-  }
-}
-
 function loadVisualConfig(): KoreVisualConfig {
   try {
     const raw = localStorage.getItem(VISUAL_STORAGE_KEY)
@@ -230,7 +145,6 @@ function loadVisualConfig(): KoreVisualConfig {
       return {
         ...DEFAULT_KORE_VISUAL,
         customTheme: { ...DEFAULT_KORE_CUSTOM_THEME },
-        relay: { ...DEFAULT_KORE_RELAY },
       }
     }
     const parsed = JSON.parse(raw) as Partial<KoreVisualConfig> & { asciiScene?: unknown; mascot?: unknown }
@@ -255,7 +169,6 @@ function loadVisualConfig(): KoreVisualConfig {
       asciiIntensity,
       mascot,
       mascotSecondary,
-      relay: migrateRelay(parsed.relay),
       customTheme: { ...DEFAULT_KORE_CUSTOM_THEME, ...(parsed.customTheme ?? {}) },
       visualSchemaVersion: 2,
     }
@@ -394,125 +307,18 @@ export async function koreApi<T = Record<string, unknown>>(
   return data as T
 }
 
-const seenAutoRotateWalls = new Map<string, number>()
-let autoRotateInFlight = false
-let lastAutoRotateAt = 0
-
 export function emitKoreToast(message: string, durationMs = 5000): void {
   if (typeof window === "undefined") return
   window.dispatchEvent(new CustomEvent("kore:toast", { detail: { message, durationMs } }))
 }
 
-export function triggerKoreAutoRotate(
-  reason = "limit",
-  opts?: { sessionId?: string; wallAt?: number },
-): void {
-  if (!visualConfig().autoRotateOnLimit) return
-  const now = Date.now()
-  const sid = opts?.sessionId?.trim() || "global"
-  // Suppress redundant DOM fallback triggers right after an explicit session.step.failed rotation
-  if (sid === "global" && now - lastAutoRotateAt < 15_000) return
-  const wallKey = opts?.wallAt ? `${sid}:${opts.wallAt}` : `${sid}:${Math.floor(now / 12_000)}`
-  if (seenAutoRotateWalls.has(wallKey)) return
-  if (autoRotateInFlight) return
-  seenAutoRotateWalls.set(wallKey, now)
-  if (seenAutoRotateWalls.size > 100) {
-    const oldest = seenAutoRotateWalls.keys().next().value
-    if (oldest) seenAutoRotateWalls.delete(oldest)
-  }
-
-  autoRotateInFlight = true
-  lastAutoRotateAt = now
-  emitKoreToast(`Kore: limite detectado (${reason}) — trocando IP…`, 9000)
-  void koreApi<{ ok: boolean; ip?: string; verified_by?: string; message?: string; error?: string }>("/api/rotate", {
-    method: "POST",
-    body: { reason, session_id: sid === "global" ? "" : sid },
-  })
-    .then((res) => {
-      if (res.ok) {
-        const via = res.verified_by ? ` (${res.verified_by})` : ""
-        emitKoreToast(
-          res.ip ? `Kore: nova rota confirmada — ${res.ip}${via}` : res.message || "Kore: nova rota confirmada.",
-          6500,
-        )
-      } else {
-        const err = res.error || res.message || "rota esgotada"
-        emitKoreToast(`Kore: rota esgotada — ${err}`, 8000)
-      }
-    })
-    .catch((err) => {
-      const msg = err instanceof Error ? err.message : String(err)
-      emitKoreToast(`Kore: falha ao trocar IP — ${msg}`, 7000)
-    })
-    .finally(() => {
-      autoRotateInFlight = false
-    })
-}
-
 export interface KoreStatusResponse {
   ok: boolean
   version: string
-  network: {
-    ok: boolean
-    mode: string
-    warp_scope: string
-    custom_proxy: string
-    custom_type: string
-    public_ip: string
-    verified_ip?: string
-    verified_by?: string
-    rotating: boolean
-    healing: boolean
-    tor_downloading: boolean
-    phase: string
-    hops: number
-    day_hops?: number
-    failed_hops: number
-    backoff_until?: number
-    last_message: string
-    last_error?: string
-    last_wall_at?: number
-    last_rotate_ok?: boolean | null
-    pending_chats?: number
-    proxy_running: boolean
-    proxy_port: number
-    proxy_owner?: { pid: number; name: string; exe?: string; cmdline: string } | null
-    proxy_foreign_owner?: { pid: number; name: string; exe?: string; cmdline: string } | null
-    keeper_running: boolean
-    keeper_port_owner?: { pid: number; name: string; exe?: string; cmdline: string } | null
-    guard_running: boolean
-    warp_installed: boolean
-    warp_connected: boolean
-    tor_installed: boolean
-    tor_running: boolean
-    auto_resume: boolean
-    chat_handoff: boolean
-    auto_tor: boolean
-  }
-  gateway: {
-    ok: boolean
-    running: boolean
-    host: string
-    port: number
-    base_url: string
-    impersonate_available?: boolean
-    requests: number
-    failovers: number
-    rotations: number
-    errors: number
-    models_count: number
-    error?: string
-  }
-  settings: {
-    auto_dismiss_modal: boolean
-    start_with_windows: boolean
-    kore_wordmark: boolean
-    registry_url: string
-    gateway_enabled: boolean
-    gateway_tls_impersonate?: boolean
-    gateway_context_sanitize?: boolean
-    gateway_keyless_fallback?: boolean
-    gateway_persona?: string
+  settings?: {
+    start_with_windows?: boolean
+    kore_wordmark?: boolean
+    registry_url?: string
   }
 }
 

@@ -1,4 +1,4 @@
-// Pixel-art mascots ported from OpenNexus Prism (`opennexus_prism_js.py`).
+// Pixel-art mascots for Kore.
 // One 16x13 glyph grid per pose, tinted by a per-character palette, drawn on a canvas.
 import { createEffect, createSignal, onCleanup, onMount, type Component } from "solid-js"
 

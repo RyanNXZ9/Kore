@@ -6,6 +6,7 @@ import { captureLaunchLinks } from "./lifecycle/launch-links"
 import { startSidecarProbe } from "./service/sidecar-probe"
 import { registerStorageSnapshotHandler } from "./storage/snapshot"
 import { registerKoreBridgeHandlers, ensureKoreDaemonRunning } from "./kore-bridge"
+import { registerMediaBridgeHandlers } from "./media-bridge"
 import { createEarlyWindow, earlyWindowClosed } from "./windows/early"
 import { rendererAssetsServed } from "./windows/protocol"
 import { registerRendererScheme } from "./windows/scheme"
@@ -25,6 +26,7 @@ if (acquireApplicationLock()) {
     marks.ready = Date.now()
     registerStorageSnapshotHandler()
     registerKoreBridgeHandlers()
+    registerMediaBridgeHandlers()
     void ensureKoreDaemonRunning()
     createEarlyWindow()
     marks.window = Date.now()

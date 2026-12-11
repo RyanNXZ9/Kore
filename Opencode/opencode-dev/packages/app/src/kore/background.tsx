@@ -1,7 +1,6 @@
 import { createEffect, createSignal, onCleanup, onMount, Show, untrack, type Component } from "solid-js"
 import { useTheme } from "@opencode/ui/theme/context"
 import { useKoreVisual } from "./api"
-import { notifyKoreRelay } from "./relay"
 import { drawAsciiScene } from "./ascii-engine"
 import { applyAsciiPaletteVars } from "./ascii-palette"
 import { ASCII_THEME_BY_ID, DEFAULT_ASCII_SCENE } from "./ascii-themes"
@@ -10,25 +9,6 @@ import { KorePluginHost } from "./plugin-host"
 import { KoreBottomHud } from "./prism-widgets"
 import { KoreTutorialOverlay } from "./tutorial"
 import "./kore-bg.css"
-
-// Dialog text that signals a usage/rate limit, matched case-insensitively against visible toast/dialog text.
-const LIMIT_PATTERNS = [
-  "rate limit",
-  "usage limit",
-  "limit reached",
-  "reached your limit",
-  "reached your usage limit",
-  "out of usage",
-  "quota exceeded",
-  "too many requests",
-  "try again later",
-  "free messages for today",
-  "mensagens gratuitas de hoje",
-  "serão redefinidas",
-  "limite de uso",
-  "limite atingido",
-  "limite de taxa",
-] as const
 
 export const KoreBackgroundLayer: Component = () => {
   const visual = useKoreVisual()
@@ -170,57 +150,6 @@ export const KoreBackgroundLayer: Component = () => {
       window.removeEventListener("resize", resize)
       mq?.removeEventListener?.("change", onMotionChange)
     })
-  })
-
-  // Dual-layer UI rate-limit detector: dismisses Free limit modal AND triggers automatic IP rotation
-  createEffect(() => {
-    const dismissEnabled = visual().autoDismissFreeLimit
-    const rotateEnabled = visual().autoRotateOnLimit
-    if (!dismissEnabled && !rotateEnabled) return
-
-    const scan = () => {
-      const nodes = document.querySelectorAll<HTMLElement>(
-        '[role="dialog"], [role="alert"], [data-slot="dialog-content"], [data-component="toast"]',
-      )
-      for (const el of nodes) {
-        const txt = (el.innerText || "").toLowerCase()
-        const isLimit = LIMIT_PATTERNS.some((pat) => txt.includes(pat))
-        if (!isLimit) continue
-
-        if (
-          dismissEnabled &&
-          !el.dataset.koreDismissed &&
-          (txt.includes("opencode go") || txt.includes("subscribe") || txt.includes("don't show again"))
-        ) {
-          const btns = Array.from(el.querySelectorAll<HTMLElement>('button, [role="button"]'))
-          const target =
-            btns.find((b) => (b.innerText || "").toLowerCase().includes("don't show again")) ??
-            btns.find(
-              (b) =>
-                ["×", "✕", "x"].includes((b.innerText || "").trim().toLowerCase()) ||
-                (b.getAttribute("aria-label") || "").toLowerCase().includes("close"),
-            )
-          if (target) {
-            el.dataset.koreDismissed = "1"
-            try {
-              target.click()
-            } catch {
-              // Ignore click errors
-            }
-          }
-        }
-
-        if (rotateEnabled && !el.dataset.koreRotated) {
-          el.dataset.koreRotated = "1"
-          notifyKoreRelay("ui-limit")
-        }
-      }
-    }
-
-    const obs = new MutationObserver(scan)
-    obs.observe(document.body, { childList: true, subtree: true })
-    scan()
-    onCleanup(() => obs.disconnect())
   })
 
   // Listen for Kore live toast events + Ctrl+Shift+K shortcut

@@ -1,4 +1,4 @@
-// Custom theme support, ported from the OpenNexus appearance editor (`opennexus_themes.py`).
+// Custom theme support for the Kore appearance editor.
 // The old surface wrote raw CSS variables; here the same knobs become a registered `DesktopTheme`
 // (colours) plus a small set of root variables the design system already reads (font, radius, size).
 import type { DesktopTheme, HexColor } from "@opencode/ui/theme/types"
