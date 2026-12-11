@@ -1,7 +1,7 @@
 ﻿{
-    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.15/Kore-Setup-x64.exe",
-    "notes":  "WARP embutido (usque.exe v4.2.1 com verificação SHA-256 e relay fail-closed em :41992/:41993) com seleção de backend (auto/cli/embedded) e fallback determinístico, memória durável por projeto (<learned_memory>) via #memoria: e painel na UI, além do provedor Kafox integrado.",
-    "published_at":  "2026-12-10T16:28:00Z",
-    "version":  "1.0.15",
-    "sha256":  "356abea23a1b06d23b93e9bff3561e64796d94defb4acd96f9cd93add77fa3b9"
+    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.16/Kore-Setup-x64.exe",
+    "notes":  "Versão limpa do Kore Desktop: removidas funções e referências de troca de IP, WARP/Tor/proxy, Relay e Auto JB; mantidos temas ASCII, mascotes, plugins da comunidade, 415 skills offline, perfil Discord, métricas de tokens, player de mídia na barra superior e provedor Kafox.",
+    "published_at":  "2026-12-11T00:09:00Z",
+    "version":  "1.0.16",
+    "sha256":  "c399d3674f4906ce51a1d1bfa42390fd7345583e7ea2c67f58b9f93ae356f27c"
 }

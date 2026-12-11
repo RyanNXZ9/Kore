@@ -51,11 +51,11 @@ const STEPS: readonly TutorialStep[] = [
   },
   {
     id: "workspace",
-    badge: "Passo 2 · Chat & Auto JB",
-    title: "Projetos, sessões e Auto JB ativo",
-    body: "Esta é sua área principal de trabalho. Abra qualquer projeto, inicie conversas e programe direto com o Kore — o Auto JB padrão já vem ativo no chat desde o primeiro uso.",
+    badge: "Passo 2 · Espaço de Trabalho",
+    title: "Projetos, sessões e personalização",
+    body: "Esta é sua área principal de trabalho. Abra qualquer projeto, inicie conversas e programe direto com o Kore no seu ritmo.",
     bullets: [
-      "Você pode editar ou desativar o Auto JB quando quiser em Configurações → Kore.",
+      "Personalize temas ASCII, wallpaper e mascotes em Configurações → Aparência.",
       "Os temas ASCII e mascotes deixam o visual vivo sem atrapalhar a leitura.",
     ],
     selector: '[data-slot="home-panel"], [data-slot="session-chat-panel"], [data-component="new-session"]',
@@ -63,12 +63,12 @@ const STEPS: readonly TutorialStep[] = [
   },
   {
     id: "kore-pill",
-    badge: "Passo 3 · Rede & Limite",
-    title: "WARP automático e troca de IP",
-    body: "O motor de rede do Kore fica rodando em segundo plano o tempo todo. Se o limite gratuito bater no meio de uma tarefa, ele detecta automaticamente e gira o IP via Cloudflare WARP ou Tor.",
+    badge: "Passo 3 · Painel Kore",
+    title: "Acesso rápido ao painel Kore",
+    body: "Use o indicador Kore no canto inferior esquerdo para abrir rapidamente estatísticas de uso, plugins, skills e preferências do aplicativo.",
     bullets: [
-      "Clique no indicador Kore aqui no canto ou aperte Ctrl+Shift+K para abrir o painel de rede.",
-      "Escolha entre WARP isolado, Tor, Proxy Custom ou Relay automático.",
+      "Clique no indicador Kore aqui no canto ou aperte Ctrl+Shift+K para abrir o painel.",
+      "Acompanhe seu histórico de tokens, modelos mais usados e streak diário.",
     ],
     selector: ".kore-prism-pill",
     pad: 8,

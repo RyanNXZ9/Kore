@@ -6,7 +6,6 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import { app, ipcMain } from "electron"
 import { registerDiscordBridgeHandlers } from "./discord-bridge"
-import { registerRelayBridgeHandlers } from "./relay-bridge"
 import { registerSiteProfileBridgeHandlers } from "./site-profile-bridge"
 import { registerSkillsJbBridgeHandlers } from "./skills-jb-bridge"
 
@@ -14,8 +13,6 @@ const DAEMON_HOST = "127.0.0.1"
 const DAEMON_PORT = 41990
 const DAEMON_BASE = `http://${DAEMON_HOST}:${DAEMON_PORT}`
 const EXPECTED_DAEMON_VERSION = "1.0.15"
-export const KORE_PROXY_PORT = 41987
-export const KORE_PROXY_URL = `http://${DAEMON_HOST}:${KORE_PROXY_PORT}`
 
 let cachedBundledHash: { path: string; sha256: string } | null = null
 let daemonVerifiedThisSession = false
@@ -252,69 +249,6 @@ async function koreDaemonFetch(input: {
   }
 }
 
-export function readKoreEgressMode(): string {
-  try {
-    const p = join(koreBaseDir(), "lane", "egress_mode.json")
-    if (!existsSync(p)) return "warp"
-    const parsed = JSON.parse(readFileSync(p, "utf-8")) as { mode?: string }
-    const mode = String(parsed?.mode || "warp").trim().toLowerCase()
-    return mode || "warp"
-  } catch {
-    return "warp"
-  }
-}
-
-export function egressModeUsesProxy(mode = readKoreEgressMode()): boolean {
-  return mode !== "clean" && mode !== "vpn"
-}
-
-export function buildKoreProxyEnv(proxyUrl = KORE_PROXY_URL): Record<string, string> {
-  return {
-    HTTP_PROXY: proxyUrl,
-    HTTPS_PROXY: proxyUrl,
-    ALL_PROXY: proxyUrl,
-    http_proxy: proxyUrl,
-    https_proxy: proxyUrl,
-    all_proxy: proxyUrl,
-    NO_PROXY: "127.0.0.1,localhost,::1",
-    no_proxy: "127.0.0.1,localhost,::1",
-  }
-}
-
-interface ServiceProxyMarker {
-  pid: number
-  proxyUrl: string
-  updatedAt: number
-}
-
-function serviceProxyMarkerPath(): string {
-  return join(koreBaseDir(), "run", "service_proxy.json")
-}
-
-export function readServiceProxyMarker(): ServiceProxyMarker | null {
-  try {
-    const p = serviceProxyMarkerPath()
-    if (!existsSync(p)) return null
-    const parsed = JSON.parse(readFileSync(p, "utf-8")) as Partial<ServiceProxyMarker>
-    if (typeof parsed.pid === "number" && typeof parsed.proxyUrl === "string") {
-      return { pid: parsed.pid, proxyUrl: parsed.proxyUrl, updatedAt: Number(parsed.updatedAt || 0) }
-    }
-    return null
-  } catch {
-    return null
-  }
-}
-
-export function writeServiceProxyMarker(pid: number, proxyUrl: string): void {
-  try {
-    const p = serviceProxyMarkerPath()
-    mkdirSync(join(koreBaseDir(), "run"), { recursive: true })
-    writeFileSync(p, JSON.stringify({ pid, proxyUrl, updatedAt: Date.now() }, null, 2), "utf-8")
-  } catch {
-    // non-fatal
-  }
-}
-
 let extraProvidersSynced = false
 
 const KORE_EXTRA_PROVIDERS: Record<string, unknown> = {
@@ -451,38 +385,6 @@ export function ensureKoreExtraProviders(): void {
   }
 }
 
-/**
- * Ensures the Kore daemon (:41990) and its local egress proxy (:41987) are listening before
- * opencode-cli.exe starts, so all provider traffic actually routes through WARP / Tor / Custom proxy.
- */
-export async function ensureKoreProxyReady(timeoutMs = 10_000): Promise<{
-  useProxy: boolean
-  proxyUrl: string
-  mode: string
-}> {
-  ensureKoreExtraProviders()
-  const mode = readKoreEgressMode()
-  if (!egressModeUsesProxy(mode)) {
-    return { useProxy: false, proxyUrl: "", mode }
-  }
-
-  // Fast path only after this Electron session verified the running daemon binary matches our bundled release
-  if (daemonVerifiedThisSession && (await isPortOpen(DAEMON_HOST, KORE_PROXY_PORT, 350))) {
-    return { useProxy: true, proxyUrl: KORE_PROXY_URL, mode }
-  }
-
-  await ensureKoreDaemonRunning().catch(() => undefined)
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (await isPortOpen(DAEMON_HOST, KORE_PROXY_PORT, 350)) {
-      return { useProxy: true, proxyUrl: KORE_PROXY_URL, mode }
-    }
-    await new Promise((r) => setTimeout(r, 250))
-  }
-
-  return { useProxy: false, proxyUrl: "", mode }
-}
-
 export function registerKoreBridgeHandlers(): void {
   ensureKoreExtraProviders()
   ipcMain.handle("kore:get-token", () => readDaemonToken())
@@ -490,7 +392,6 @@ export function registerKoreBridgeHandlers(): void {
   ipcMain.handle("kore:fetch", (_event, input: { path: string; method?: string; body?: string }) =>
     koreDaemonFetch(input),
   )
-  registerRelayBridgeHandlers()
   registerDiscordBridgeHandlers()
   registerSkillsJbBridgeHandlers()
   registerSiteProfileBridgeHandlers()

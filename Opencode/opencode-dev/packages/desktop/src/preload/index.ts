@@ -24,6 +24,8 @@ const snapshot: Promise<WindowSnapshot> = ipcRenderer
   .catch(() => ({ storage: {} }))
 
 const koreBridge = {
+  nowPlaying: () =>
+    ipcRenderer.invoke("kore:now-playing") as Promise<{ source: string; title: string; artist: string } | null>,
   getToken: () => ipcRenderer.invoke("kore:get-token") as Promise<string>,
   ensureDaemon: () =>
     ipcRenderer.invoke("kore:ensure-daemon") as Promise<{
@@ -34,67 +36,12 @@ const koreBridge = {
     }>,
   request: (input: { path: string; method?: string; body?: string }) =>
     ipcRenderer.invoke("kore:fetch", input) as Promise<{ ok: boolean; status: number; text: string }>,
-  relayToken: () => ipcRenderer.invoke("kore:relay-token") as Promise<string>,
-  relayStart: (opts?: {
-    port?: number
-    maxAttempts?: number
-    rotateTimeoutMs?: number
-    handoff?: "none" | "antigravity"
-    windowTitle?: string
-    dryRun?: boolean
-  }) =>
-    ipcRenderer.invoke("kore:relay-start", opts) as Promise<{
-      ok: boolean
-      pid?: number
-      port?: number
-      alreadyRunning?: boolean
-      error?: string
-      detail?: string
-    }>,
-  relayStop: (port?: number) => ipcRenderer.invoke("kore:relay-stop", port) as Promise<{ ok: boolean }>,
-  relayRestart: (opts?: {
-    port?: number
-    maxAttempts?: number
-    rotateTimeoutMs?: number
-    handoff?: "none" | "antigravity"
-    windowTitle?: string
-    dryRun?: boolean
-  }) =>
-    ipcRenderer.invoke("kore:relay-restart", opts) as Promise<{
-      ok: boolean
-      pid?: number
-      port?: number
-      error?: string
-      detail?: string
-    }>,
-  relayStatus: (port?: number) =>
-    ipcRenderer.invoke("kore:relay-status", port) as Promise<Record<string, unknown>>,
-  relayLimit: (input: { port?: number; id?: string; reason: string; prompt?: string }) =>
-    ipcRenderer.invoke("kore:relay-limit", input) as Promise<{ ok: boolean; status: number; text: string }>,
-  relayTestHandoff: (input?: {
-    port?: number
-    reason?: string
-    prompt?: string
-    windowTitle?: string
-    handoff?: string
-  }) =>
-    ipcRenderer.invoke("kore:relay-test-handoff", input) as Promise<{
-      ok: boolean
-      text: string
-      windowTitle: string
-      handoff: string
-      offlinePreview?: boolean
-    }>,
   discordConnect: (opts?: { presence?: boolean; details?: string; state?: string }) =>
     ipcRenderer.invoke("kore:discord-connect", opts) as Promise<Record<string, unknown>>,
   discordStatus: () => ipcRenderer.invoke("kore:discord-status") as Promise<Record<string, unknown>>,
   discordPresence: (opts: { enabled: boolean; details?: string; state?: string }) =>
     ipcRenderer.invoke("kore:discord-presence", opts) as Promise<Record<string, unknown>>,
   discordDisconnect: () => ipcRenderer.invoke("kore:discord-disconnect") as Promise<Record<string, unknown>>,
-  jbStatus: () => ipcRenderer.invoke("kore:jb-status") as Promise<Record<string, unknown>>,
-  jbSet: (input: { enabled: boolean; text?: string }) =>
-    ipcRenderer.invoke("kore:jb-set", input) as Promise<Record<string, unknown>>,
-  jbReset: () => ipcRenderer.invoke("kore:jb-reset") as Promise<Record<string, unknown>>,
   skillsList: () => ipcRenderer.invoke("kore:skills-list") as Promise<Record<string, unknown>>,
   skillsInstall: (name: string) => ipcRenderer.invoke("kore:skills-install", name) as Promise<Record<string, unknown>>,
   skillsUninstall: (name: string) =>

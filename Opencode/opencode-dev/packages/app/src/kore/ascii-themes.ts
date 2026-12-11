@@ -1,4 +1,4 @@
-// 53 procedural ASCII scene palettes, ported from OpenNexus (`opennexus_ascii_themes.py`).
+// 53 procedural ASCII scene palettes for Kore.
 // Each entry is the colour set the character-field renderer in `ascii-engine.js` samples per cell.
 export interface KoreAsciiTheme {
   id: string

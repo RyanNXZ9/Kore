@@ -15,14 +15,7 @@ import { DesktopCli } from "./desktop-cli"
 import { getKeepServiceRunning } from "./keep-running"
 import { SidecarCredentials } from "./sidecar-credentials"
 import { takeSidecarProbe } from "./sidecar-probe"
-import {
-  buildKoreProxyEnv,
-  egressModeUsesProxy,
-  ensureKoreProxyReady,
-  KORE_PROXY_URL,
-  readServiceProxyMarker,
-  writeServiceProxyMarker,
-} from "../kore-bridge"
+import { ensureKoreExtraProviders } from "../kore-bridge"
 
 export * as BackgroundService from "./background-service"
 
@@ -82,53 +75,14 @@ const probe = Effect.fn("BackgroundService.probe")(function* () {
   const setup = yield* prepare("initial")
   const adopted = yield* adopt(setup, service, true)
 
-  // Never adopt a pre-existing opencode-cli.exe that was started without Kore's egress proxy (:41987).
-  if (egressModeUsesProxy()) {
-    const marker = readServiceProxyMarker()
-    if (!adopted.runningPid || !marker || marker.pid !== adopted.runningPid || marker.proxyUrl !== KORE_PROXY_URL) {
-      yield* Effect.logInfo("probed CLI lacks Kore egress proxy; forcing proxied restart", {
-        runningPid: adopted.runningPid,
-        markerPid: marker?.pid,
-      })
-      return undefined
-    }
-  }
-
   return adopted.credentials
 })
 
 const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: BackgroundServiceMachine.ConnectMode) {
   const runFork = Effect.runForkWith(yield* Effect.context<FileSystem.FileSystem | Path.Path>())
   const setup = yield* prepare(mode)
-  const fs = yield* FileSystem.FileSystem
 
-  // Wait for Kore's local egress proxy (:41987) before spawning opencode-cli.exe so WARP/Tor actually carries traffic.
-  const proxy = yield* Effect.promise(() => ensureKoreProxyReady(10_000))
-  const proxyEnv = proxy.useProxy ? buildKoreProxyEnv(proxy.proxyUrl) : undefined
-
-  // If an existing opencode-cli.exe is registered without matching Kore proxy env, stop it cleanly so Service.ensure
-  // spawns a fresh one with HTTP_PROXY/HTTPS_PROXY pointing at 127.0.0.1:41987.
-  const existingPid = yield* fs.readFileString(setup.file ?? setup.client.fallback()).pipe(
-    Effect.map(
-      (text) => Option.getOrUndefined(Schema.decodeUnknownOption(Schema.fromJsonString(RegisteredService))(text))?.pid,
-    ),
-    Effect.orElseSucceed(() => undefined),
-  )
-  const marker = readServiceProxyMarker()
-  const desiredProxyUrl = proxy.useProxy ? proxy.proxyUrl : ""
-  if (
-    existingPid &&
-    (!marker || marker.pid !== existingPid || marker.proxyUrl !== desiredProxyUrl)
-  ) {
-    yield* Effect.logInfo("replacing CLI service to apply Kore egress proxy", {
-      existingPid,
-      desiredProxyUrl,
-      mode: proxy.mode,
-    })
-    yield* Effect.tryPromise(() => setup.client.Service.stop({ file: setup.file, pty: "handoff" })).pipe(
-      Effect.catch(() => Effect.void),
-    )
-  }
+  ensureKoreExtraProviders()
 
   const run = (version = setup.version) =>
     setup.client.Service.ensure({
@@ -142,13 +96,11 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
         "--service",
         ...(setup.isolated ? ["--hostname", "0.0.0.0", "--port", String(0x0c0c)] : []),
       ],
-      env: proxyEnv,
       onStart: (reason, previousVersion) =>
         runFork(
           Effect.logInfo("v2 CLI background service starting", {
             reason,
             previousVersion,
-            koreProxy: desiredProxyUrl || "direct",
           }),
         ),
     })
@@ -162,9 +114,6 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
   )
 
   const ready = yield* adopt(setup, service, false)
-  if (ready.runningPid) {
-    writeServiceProxyMarker(ready.runningPid, desiredProxyUrl)
-  }
 
   // Only packaged and isolated builds run a staged copy; any other binary sits in the source tree.
   // Keep both the bundled stage and the running server's stage so its executable stays on disk. This runs only

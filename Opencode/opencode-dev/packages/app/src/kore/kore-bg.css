@@ -262,7 +262,6 @@ html[data-kore-wallpaper="true"] .settings-screen :is(
   .settings-list,
   .kore-stat-card,
   .kore-usage-card,
-  .kore-relay-status-card,
   .kore-plugin-card,
   .kore-status-banner
 ),
@@ -271,7 +270,6 @@ html[data-kore-ascii="true"] .settings-screen :is(
   .settings-list,
   .kore-stat-card,
   .kore-usage-card,
-  .kore-relay-status-card,
   .kore-plugin-card,
   .kore-status-banner
 ) {
