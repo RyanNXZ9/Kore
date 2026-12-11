@@ -1,7 +1,7 @@
 {
-    "url": "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.18/KoreSetup-1.0.18-x64.exe",
-    "notes": "Aether WARP multi-hop (masque -> mim -> gool -> tor), reset in-place transparente no Gateway :4199 e continuidade automática em nova sessão com 100% do contexto no OpenCode 2.5.1 (Windows e Linux).",
-    "published_at": "2026-12-11T20:44:30Z",
-    "version": "1.0.18",
-    "sha256": "327115cb7865bad92e8546d63aee2199c2f7f0d50ec605a13939606d3a42dfca"
+    "url": "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.19/KoreSetup-1.0.19-x64.exe",
+    "notes": "Fix Aether cross-process (daemon vs keeper) sem falso port_occupied/HTTP 400, toast exibindo mensagem real de erro e detecção automática do Kore Desktop Electron em Programs\\Kore\\Kore.exe.",
+    "published_at": "2026-12-11T21:16:35Z",
+    "version": "1.0.19",
+    "sha256": "6ea76595bcecf8ed17011e0c9a32d80b1743edc380709208c55359937725c669"
 }
