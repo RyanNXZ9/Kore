@@ -214,7 +214,7 @@ _KORE_NATIVE_UI_JS = r'''
     });
     const data = await res.json();
     if (!res.ok || data.ok === false) {
-      throw new Error((data.error || data.message || 'Erro no Kore.') + ' (HTTP ' + res.status + ')');
+      throw new Error((data.error || data.message || data.msg || 'Erro no Kore.') + ' (HTTP ' + res.status + ')');
     }
     return data;
   }

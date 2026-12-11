@@ -316,21 +316,27 @@ def find_opencode_desktop(skip_shadow: bool = False) -> str | None:
                 name = (p.info["name"] or "").lower()
                 exe = p.info["exe"] or ""
                 # The CLI is ALSO called opencode.exe; only the Electron app has resourcespp.asar next to it.
-                if name == "opencode.exe" and not is_own_path(exe) and _is_desktop_exe(exe):
+                if name in ("opencode.exe", "kore.exe") and not is_own_path(exe) and _is_desktop_exe(exe):
                     return str(exe)
             except Exception:
                 pass
     except Exception:
         pass
 
+    pg_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+    pg_files_x86 = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
     candidates = (
         LOCAL_APPDATA / "Programs" / "ai.opencode.desktop" / "OpenCode.exe",
         LOCAL_APPDATA / "Programs" / "OpenCode" / "OpenCode.exe",
         LOCAL_APPDATA / "OpenCode" / "OpenCode.exe",
-        Path(r"C:\Program Files\OpenCode\OpenCode.exe"),
-        Path(r"C:\Program Files\ai.opencode.desktop\OpenCode.exe"),
-        Path(r"C:\Program Files (x86)\OpenCode\OpenCode.exe"),
-        Path(r"C:\Program Files (x86)\ai.opencode.desktop\OpenCode.exe"),
+        LOCAL_APPDATA / "Programs" / "Kore" / "Kore.exe",
+        LOCAL_APPDATA / "Programs" / "Kore Dev" / "Kore.exe",
+        pg_files / "OpenCode" / "OpenCode.exe",
+        pg_files / "ai.opencode.desktop" / "OpenCode.exe",
+        pg_files / "Kore" / "Kore.exe",
+        pg_files_x86 / "OpenCode" / "OpenCode.exe",
+        pg_files_x86 / "ai.opencode.desktop" / "OpenCode.exe",
+        pg_files_x86 / "Kore" / "Kore.exe",
     )
     for c in candidates:
         if c.is_file() and _is_desktop_exe(str(c)):

@@ -6,11 +6,14 @@ hammering the WARP device registration API.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+import ctypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import select
 import socket
 import subprocess
@@ -32,10 +35,93 @@ _VALID_MODES: tuple[str, ...] = ("auto", "masque", "mim", "gool", "tor")
 _VALID_NOIZE: tuple[str, ...] = ("off", "light", "firewall", "balanced", "gfw", "aggressive")
 
 _LOCK = threading.RLock()
+_OP_TLS = threading.local()
+_AETHER_MUTEX_NAME = "Local\\Kore-Aether-Op"
 _RELAY_SERVER: ThreadingHTTPServer | None = None
 _RELAY_THREAD: threading.Thread | None = None
 _RELAY_BOUND_PORT: int | None = None
 _RUNTIME_BLOCKED = False
+
+
+@contextmanager
+def _aether_op_lock(timeout: float = 35.0):
+    """Re-entrant intra-process + cross-process mutex serializing keeper and daemon Aether ops."""
+    depth = int(getattr(_OP_TLS, "depth", 0) or 0)
+    if depth > 0:
+        _OP_TLS.depth = depth + 1
+        try:
+            with _LOCK:
+                yield
+        finally:
+            _OP_TLS.depth = depth
+        return
+
+    _OP_TLS.depth = 1
+    try:
+        with _LOCK:
+            if os.name != "nt":
+                import fcntl
+
+                lock_dir = _run_dir()
+                lock_dir.mkdir(parents=True, exist_ok=True)
+                fd = os.open(str(lock_dir / "warp_aether.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+                owned = False
+                try:
+                    deadline = time.monotonic() + float(timeout)
+                    while True:
+                        try:
+                            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                            owned = True
+                            break
+                        except OSError:
+                            if time.monotonic() >= deadline:
+                                break
+                            time.sleep(0.05)
+                    yield
+                finally:
+                    if owned:
+                        try:
+                            fcntl.flock(fd, fcntl.LOCK_UN)
+                        except OSError:
+                            pass
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+                return
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+            kernel32.CreateMutexW.restype = ctypes.c_void_p
+            kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+            kernel32.WaitForSingleObject.restype = ctypes.c_uint32
+            kernel32.ReleaseMutex.argtypes = [ctypes.c_void_p]
+            kernel32.ReleaseMutex.restype = ctypes.c_bool
+            kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+            kernel32.CloseHandle.restype = ctypes.c_bool
+
+            handle = kernel32.CreateMutexW(None, False, _AETHER_MUTEX_NAME)
+            if not handle:
+                yield
+                return
+            owned_w32 = False
+            try:
+                ms = max(100, int(float(timeout) * 1000))
+                rc = kernel32.WaitForSingleObject(ctypes.c_void_p(handle), ms)
+                owned_w32 = rc in (0, 0x80)
+                yield
+            finally:
+                if owned_w32:
+                    try:
+                        kernel32.ReleaseMutex(ctypes.c_void_p(handle))
+                    except Exception:
+                        pass
+                try:
+                    kernel32.CloseHandle(ctypes.c_void_p(handle))
+                except Exception:
+                    pass
+    finally:
+        _OP_TLS.depth = 0
 
 
 def _run_dir() -> Path:
@@ -288,15 +374,124 @@ def _inspect_tracked_aether(state: dict[str, Any]) -> tuple[str, Any]:
         return "none", None
 
 
-def _check_port_owner(port: int, allow_self: bool = True, allow_aether_pid: int | None = None) -> tuple[bool, str]:
+def _find_port_owner(port: int) -> dict[str, Any] | None:
+    try:
+        import kore_network
+        return kore_network._find_tcp_listener_owner(int(port))
+    except Exception:
+        return None
+
+
+def _is_our_kore_process(owner: dict[str, Any] | None) -> bool:
+    """True when `owner` belongs to this Kore install (daemon, keeper, setup, or test runner)."""
+    if not owner:
+        return False
+    if owner.get("pid") == os.getpid():
+        return True
+    exe_l = str(owner.get("exe") or "").lower()
+    cmd_l = str(owner.get("cmdline") or "").lower()
+    name_l = str(owner.get("name") or "").lower()
+    if "tokencode" in exe_l or "tokencode" in cmd_l or "tokencode" in name_l:
+        return False
+    try:
+        import kore_network
+        if kore_network._is_our_proxy_owner(owner):
+            return True
+    except Exception:
+        pass
+    kore_dir_l = str(kore_common.KORE_DIR).lower()
+    if exe_l and exe_l.startswith(kore_dir_l):
+        return True
+    exe_base = exe_l.rstrip("/\\").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    if exe_base in ("kore.exe", "koresetup.exe", "kore", "kore-daemon", "koresetup", "kore-setup") or name_l in (
+        "kore.exe",
+        "koresetup.exe",
+        "kore",
+        "kore-daemon",
+    ):
+        if ("--daemon" in cmd_l or "--worker keeper" in cmd_l or kore_dir_l in exe_l or "programs\\kore\\" in exe_l):
+            return True
+    if "python" in name_l and ("kore_daemon" in cmd_l or "warp_keeper" in cmd_l or "kore_setup" in cmd_l):
+        return True
+    return False
+
+
+def _is_our_aether_process(owner: dict[str, Any] | None) -> bool:
+    """True when `owner` is an `aether` binary spawned for this Kore installation's identity directory."""
+    if not owner:
+        return False
+    name_l = str(owner.get("name") or "").lower()
+    exe_l = str(owner.get("exe") or "").lower()
+    cmd_l = str(owner.get("cmdline") or "").lower()
+    expected_bin, _ = _binary_names()
+    is_bin = (
+        name_l in ("aether.exe", "aether")
+        or exe_l.endswith(f"\\{expected_bin}")
+        or exe_l.endswith(f"/{expected_bin}")
+    )
+    if not is_bin:
+        return False
+    if "tokencode" in cmd_l or "tokencode" in exe_l:
+        return False
+    ident_dir_l = str(_identity_dir()).lower().replace("/", "\\")
+    kore_dir_l = str(kore_common.KORE_DIR).lower().replace("/", "\\")
+    cmd_norm = cmd_l.replace("/", "\\")
+    if ident_dir_l in cmd_norm:
+        return True
+    if "aether-slot" in cmd_norm and (kore_dir_l in cmd_norm or "\\kore\\run\\aether" in cmd_norm):
+        return True
+    tracked_pid = _read_state().get("pid")
+    try:
+        if tracked_pid and int(owner.get("pid") or 0) == int(tracked_pid):
+            return True
+    except (TypeError, ValueError):
+        pass
+    return False
+
+
+def _parse_owner_tier_slot(owner: dict[str, Any] | None) -> tuple[str | None, int | None]:
+    """Infer `(tier, slot)` from a live Aether process command line, if present."""
+    if not owner:
+        return None, None
+    cmd_l = str(owner.get("cmdline") or "").lower()
+    tier: str | None = None
+    if "--tor" in cmd_l:
+        tier = "tor"
+    elif "--mim" in cmd_l:
+        tier = "mim"
+    elif "--gool" in cmd_l:
+        tier = "gool"
+    elif "--masque" in cmd_l:
+        tier = "masque"
+    slot: int | None = None
+    m = re.search(r"aether-slot(\d+)\.toml", cmd_l)
+    if m:
+        try:
+            slot = int(m.group(1)) % _IDENTITY_SLOTS
+        except ValueError:
+            slot = None
+    return tier, slot
+
+
+def _format_owner_err(port: int, owner: dict[str, Any]) -> str:
+    pid = owner.get("pid")
+    name = owner.get("name") or "?"
+    exe = owner.get("exe") or "?"
+    cmd = owner.get("cmdline") or ""
+    return f"port_occupied:{port} pid={pid} exe={exe} name={name} cmd={cmd[:120]}"
+
+
+def _check_port_owner(
+    port: int,
+    allow_self: bool = True,
+    allow_aether_pid: int | None = None,
+    allow_peer_kore: bool = False,
+    allow_our_aether: bool = False,
+) -> tuple[bool, str]:
     """Verify nobody foreign owns `port`. Returns (ok, error_detail)."""
     if not _port_open(port, timeout=0.2):
         return True, ""
-    try:
-        import kore_network
-        owner = kore_network._find_tcp_listener_owner(port)
-    except Exception:
-        owner = None
+    owner = _find_port_owner(port)
     if not owner:
         return True, ""
     pid = owner.get("pid")
@@ -304,10 +499,11 @@ def _check_port_owner(port: int, allow_self: bool = True, allow_aether_pid: int 
         return True, ""
     if allow_aether_pid and pid == allow_aether_pid:
         return True, ""
-    name = owner.get("name") or "?"
-    exe = owner.get("exe") or "?"
-    cmd = owner.get("cmdline") or ""
-    return False, f"port_occupied:{port} pid={pid} exe={exe} name={name} cmd={cmd[:120]}"
+    if allow_peer_kore and _is_our_kore_process(owner):
+        return True, ""
+    if allow_our_aether and _is_our_aether_process(owner):
+        return True, ""
+    return False, _format_owner_err(port, owner)
 
 
 # ---------------------------------------------------------------- fail-closed HTTP relay
@@ -482,12 +678,20 @@ def _start_relay_server(relay_port: int, target_proxy_port: int) -> tuple[bool, 
             return True, "relay_reused"
         if _RELAY_SERVER is not None:
             _stop_relay_server()
-        ok_owner, owner_err = _check_port_owner(relay_port, allow_self=True)
-        if not ok_owner:
-            return False, owner_err
+        if _port_open(relay_port, timeout=0.2):
+            owner = _find_port_owner(relay_port)
+            if owner and _is_our_kore_process(owner) and owner.get("pid") != os.getpid():
+                # Peer Kore process (e.g. `Kore.exe --worker keeper`) already hosts the relay on :41994!
+                return True, "relay_reused_peer"
+            if owner and owner.get("pid") != os.getpid():
+                return False, _format_owner_err(relay_port, owner)
         try:
             srv = _RelayServer(("127.0.0.1", relay_port), _make_relay_handler(target_proxy_port))
         except OSError as exc:
+            # Double-check if peer Kore bound the port right between our check and bind()
+            owner = _find_port_owner(relay_port)
+            if owner and _is_our_kore_process(owner) and owner.get("pid") != os.getpid():
+                return True, "relay_reused_peer"
             return False, f"relay_bind_failed:{relay_port}:{exc}"
         t = threading.Thread(target=srv.serve_forever, name="kore-aether-relay", daemon=True)
         t.start()
@@ -703,14 +907,25 @@ def _wait_tunnel_ready(
     return False, {}, f"aether_tunnel_timeout:{proxy_port}"
 
 
+def _live_aether_pid(st: dict[str, Any], pport: int) -> int | None:
+    """Resolve live PID of our Aether instance from state file or port ownership."""
+    kind, proc = _inspect_tracked_aether(st)
+    if kind == "match" and proc is not None:
+        return int(proc.pid)
+    if _port_open(pport, timeout=0.2):
+        owner = _find_port_owner(pport)
+        if _is_our_aether_process(owner) and owner and owner.get("pid"):
+            return int(owner["pid"])
+    return None
+
+
 def ready() -> bool:
     st = _read_state()
-    kind, _proc = _inspect_tracked_aether(st)
-    if kind != "match":
-        return False
     pport = int(st.get("proxy_port") or _proxy_port())
     rport = int(st.get("relay_port") or _relay_port())
-    return _port_open(pport, timeout=0.25) and _port_open(rport, timeout=0.25)
+    if not (_port_open(pport, timeout=0.25) and _port_open(rport, timeout=0.25)):
+        return False
+    return _live_aether_pid(st, pport) is not None
 
 
 def ready_for_egress() -> bool:
@@ -730,11 +945,14 @@ def status() -> dict[str, Any]:
     cfg_backend, resolved = _resolve_backend()
     bin_path, bin_err = locate_binary()
     st = _read_state()
-    kind, proc = _inspect_tracked_aether(st)
-    pid = int(proc.pid) if kind == "match" and proc is not None else None
     rport = int(st.get("relay_port") or _relay_port())
     pport = int(st.get("proxy_port") or _proxy_port())
+    pid = _live_aether_pid(st, pport)
     is_ready = bool(pid and _port_open(pport, timeout=0.2) and _port_open(rport, timeout=0.2))
+    # Clear stale port_occupied self-collision error when our Aether is in fact live and ready
+    raw_err = st.get("last_error")
+    if is_ready and isinstance(raw_err, str) and raw_err.startswith("port_occupied:"):
+        raw_err = None
     return {
         "backend": cfg_backend,
         "resolved_backend": resolved,
@@ -752,13 +970,22 @@ def status() -> dict[str, Any]:
         "verified_ip": st.get("verified_ip"),
         "colo": st.get("colo"),
         "runtime_blocked": _RUNTIME_BLOCKED,
-        "last_error": st.get("last_error") or (bin_err if not bin_path else None),
+        "last_error": raw_err or (bin_err if not bin_path else None),
         "last_rotate": st.get("last_rotate"),
     }
 
 
+def _kill_pid_safely(pid_int: int) -> None:
+    try:
+        import psutil
+        if psutil.pid_exists(pid_int):
+            _terminate_proc(psutil.Process(pid_int))
+    except Exception:
+        pass
+
+
 def start(tier: str | None = None, slot: int | None = None) -> dict[str, Any]:
-    with _LOCK:
+    with _aether_op_lock():
         _run_dir().mkdir(parents=True, exist_ok=True)
         bin_path, bin_err = locate_binary()
         if not bin_path:
@@ -778,25 +1005,92 @@ def start(tier: str | None = None, slot: int | None = None) -> dict[str, Any]:
         sport = _socks_port()
         rport = _relay_port()
 
+        # 1. Tracked Aether in state file
         kind, existing = _inspect_tracked_aether(st)
         if kind == "match" and existing is not None and _port_open(pport, timeout=0.25):
-            if str(st.get("tier") or "") == active_tier and int(st.get("slot") or 0) == active_slot:
+            cur_t = str(st.get("tier") or active_tier)
+            cur_s = int(st.get("slot") or 0)
+            if (tier is None or cur_t == active_tier) and (slot is None or cur_s == active_slot):
                 ok_rel, rel_msg = _start_relay_server(rport, pport)
                 if not ok_rel:
                     _write_state({"last_error": rel_msg})
                     return {"ok": False, "msg": rel_msg}
                 _write_state({"relay_port": rport, "proxy_port": pport, "last_error": None})
-                return {"ok": True, "msg": f"already_running:{active_tier}", "ip": st.get("verified_ip") or ""}
+                return {
+                    "ok": True,
+                    "msg": f"already_running:{cur_t}",
+                    "ip": st.get("verified_ip") or "",
+                    "colo": st.get("colo") or "",
+                    "tier": cur_t,
+                    "slot": cur_s,
+                }
             _terminate_proc(existing)
 
-        ok_owner, owner_err = _check_port_owner(pport, allow_self=False)
-        if not ok_owner:
-            _write_state({"last_error": owner_err})
-            return {"ok": False, "msg": owner_err}
+        # 2. Check if our own Kore Aether already owns `pport` (e.g. spawned by keeper while state had pid=None)
+        if _port_open(pport, timeout=0.2):
+            owner = _find_port_owner(pport)
+            if owner:
+                if _is_our_aether_process(owner):
+                    owner_pid = int(owner["pid"])
+                    o_tier, o_slot = _parse_owner_tier_slot(owner)
+                    adopt_tier = o_tier or str(st.get("tier") or active_tier)
+                    adopt_slot = o_slot if o_slot is not None else int(st.get("slot") or active_slot)
+                    same_target = (tier is None or adopt_tier == active_tier) and (
+                        slot is None or adopt_slot == active_slot
+                    )
+                    if same_target:
+                        ok_rel, rel_msg = _start_relay_server(rport, pport)
+                        if not ok_rel:
+                            _write_state({"last_error": rel_msg})
+                            return {"ok": False, "msg": rel_msg}
+                        vip = st.get("verified_ip")
+                        vcolo = st.get("verified_ip") and st.get("colo")
+                        if not vip:
+                            tr = _probe_proxy_trace(pport, timeout=3.0)
+                            vip = tr.get("ip") or None
+                            vcolo = tr.get("colo") or None
+                        _write_state({
+                            "pid": owner_pid,
+                            "create_time": _proc_create_time(owner_pid),
+                            "proxy_port": pport,
+                            "relay_port": rport,
+                            "tier": adopt_tier,
+                            "slot": adopt_slot,
+                            "verified_ip": vip,
+                            "colo": vcolo,
+                            "last_error": None,
+                        })
+                        return {
+                            "ok": True,
+                            "msg": f"adopted_running:{adopt_tier}",
+                            "ip": vip or "",
+                            "colo": vcolo or "",
+                            "tier": adopt_tier,
+                            "slot": adopt_slot,
+                        }
+                    # Different tier/slot requested: terminate our previous Aether instance cleanly
+                    _kill_pid_safely(owner_pid)
+                    deadline_free = time.monotonic() + 2.5
+                    while time.monotonic() < deadline_free and _port_open(pport, timeout=0.15):
+                        time.sleep(0.15)
+                else:
+                    owner_err = _format_owner_err(pport, owner)
+                    _write_state({"last_error": owner_err})
+                    return {"ok": False, "msg": owner_err}
 
         wait_budget = 35.0 if active_tier == "tor" else (24.0 if active_tier in ("mim", "gool") else 18.0)
         cfg_path = _config_file(active_slot)
         proc = _spawn_aether(bin_path, cfg_path, pport, sport, active_tier, use_h2=use_h2, noize=noize)
+        # Persist PID immediately so no peer reader sees `pid: null` while handshake runs.
+        _write_state({
+            "pid": int(proc.pid),
+            "create_time": _proc_create_time(int(proc.pid)),
+            "proxy_port": pport,
+            "tier": active_tier,
+            "slot": active_slot,
+            "h2": use_h2,
+            "last_error": None,
+        })
         opened, trace, wait_err = _wait_tunnel_ready(proc, pport, timeout=wait_budget)
 
         # Fallback: if UDP/QUIC fails to establish (and binary didn't fail DLL init) retry once over TCP 443 (--h2).
@@ -805,6 +1099,15 @@ def start(tier: str | None = None, slot: int | None = None) -> dict[str, Any]:
             _write_state({"last_error": f"{active_tier} QUIC failed ({wait_err}); retrying with --h2"})
             use_h2 = True
             proc = _spawn_aether(bin_path, cfg_path, pport, sport, active_tier, use_h2=True, noize=noize)
+            _write_state({
+                "pid": int(proc.pid),
+                "create_time": _proc_create_time(int(proc.pid)),
+                "proxy_port": pport,
+                "tier": active_tier,
+                "slot": active_slot,
+                "h2": True,
+                "last_error": None,
+            })
             opened, trace, wait_err = _wait_tunnel_ready(proc, pport, timeout=wait_budget)
 
         if not opened:
@@ -845,7 +1148,7 @@ def start(tier: str | None = None, slot: int | None = None) -> dict[str, Any]:
 
 
 def stop() -> dict[str, Any]:
-    with _LOCK:
+    with _aether_op_lock():
         _stop_relay_server()
         st = _read_state()
         kind, info = _inspect_tracked_aether(st)
@@ -855,7 +1158,21 @@ def stop() -> dict[str, Any]:
             return {"ok": False, "msg": "pid_mismatch", "detail": info}
         if kind == "match" and info is not None:
             _terminate_proc(info)
-        _write_state({"pid": None, "create_time": None, "relay_port": None, "proxy_port": None})
+        else:
+            pport = int(st.get("proxy_port") or _proxy_port())
+            if _port_open(pport, timeout=0.2):
+                owner = _find_port_owner(pport)
+                if _is_our_aether_process(owner) and owner and owner.get("pid"):
+                    _kill_pid_safely(int(owner["pid"]))
+        _write_state({
+            "pid": None,
+            "create_time": None,
+            "relay_port": None,
+            "proxy_port": None,
+            "verified_ip": None,
+            "colo": None,
+            "last_error": None,
+        })
         return {"ok": True, "msg": "stopped"}
 
 
@@ -881,7 +1198,7 @@ def _next_escalation(cur_tier: str, cur_slot: int, cfg_mode: str) -> tuple[str, 
 
 
 def rotate(*, reprovision: bool = False, force: bool = False) -> dict[str, Any]:
-    with _LOCK:
+    with _aether_op_lock():
         st = _read_state()
         now = time.time()
         last_rot = st.get("last_rotate")

@@ -213,7 +213,10 @@ def test_gateway_inplace_reset_on_sse_first_chunk_limit(monkeypatch: pytest.Monk
 # ---------------------------------------------------------------- Aether backend tests
 def test_warp_aether_status_without_binary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(kore_common, "RUN_DIR", tmp_path / "run")
+    monkeypatch.setattr(kore_common, "KORE_DIR", tmp_path / "kore_home")
     monkeypatch.setattr(warp_aether, "_assets_dir", lambda: tmp_path / "no_assets")
+    monkeypatch.setenv("KORE_AETHER_RELAY_PORT", str(_free_port()))
+    monkeypatch.setenv("KORE_AETHER_PROXY_PORT", str(_free_port()))
     st = warp_aether.status()
     assert st["binary_ok"] is False
     assert st["ready"] is False
@@ -708,5 +711,190 @@ def test_opencode_25_session_part_handoff_and_ptbr_wall_pipeline(
     assert moved_calls[0][0] == sid
     assert sid not in gstate["pending"]
     assert continue_calls == []  # zero wasted 'continue' on dead limited chat!
+
+
+# ---------------------------------------------------------------- v1.0.19 Cross-process Aether & Kore Desktop detection tests
+def test_aether_start_relay_reuses_peer_kore_keeper(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(kore_common, "RUN_DIR", tmp_path / "run")
+    monkeypatch.setattr(kore_common, "KORE_DIR", tmp_path / "kore_home")
+    warp_aether._stop_relay_server()
+
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    rport = srv.getsockname()[1]
+    try:
+        peer_owner = {
+            "pid": os.getpid() + 99999,
+            "name": "Kore.exe",
+            "exe": str((tmp_path / "kore_home" / "Kore.exe")),
+            "cmdline": f'"{tmp_path / "kore_home" / "Kore.exe"}" --worker keeper',
+        }
+        monkeypatch.setattr(warp_aether, "_find_port_owner", lambda p: peer_owner if int(p) == rport else None)
+        ok, msg = warp_aether._start_relay_server(rport, rport + 1)
+        assert ok is True
+        assert msg == "relay_reused_peer"
+    finally:
+        srv.close()
+
+
+def test_aether_start_adopts_our_running_aether_when_state_pid_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = tmp_path / "run"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(kore_common, "RUN_DIR", run_dir)
+    monkeypatch.setattr(kore_common, "KORE_DIR", tmp_path)
+
+    bin_name, sha_name = warp_aether._binary_names()
+    exe = tmp_path / bin_name
+    payload = b"fake-aether-v1019"
+    exe.write_bytes(payload)
+    (tmp_path / sha_name).write_text(f"{hashlib.sha256(payload).hexdigest()}  {bin_name}\n", encoding="utf-8")
+    monkeypatch.setattr(warp_aether, "_assets_dir", lambda: tmp_path)
+
+    # Open two local TCP listeners simulating keeper's relay (:rport) and our aether.exe (:pport)
+    rel_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    rel_sock.bind(("127.0.0.1", 0))
+    rel_sock.listen(1)
+    rport = rel_sock.getsockname()[1]
+
+    pxy_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    pxy_sock.bind(("127.0.0.1", 0))
+    pxy_sock.listen(1)
+    pport = pxy_sock.getsockname()[1]
+
+    monkeypatch.setenv("KORE_AETHER_RELAY_PORT", str(rport))
+    monkeypatch.setenv("KORE_AETHER_PROXY_PORT", str(pport))
+    warp_aether._stop_relay_server()
+
+    # State has pid=None (simulating race window before keeper wrote pid, or stale state)
+    kore_common.atomic_write_json(
+        run_dir / "warp_aether.json",
+        {"pid": None, "tier": "mim", "slot": 1, "last_error": f"port_occupied:{pport}"},
+    )
+
+    ident_slot = warp_aether._config_file(1)
+    peer_keeper = {
+        "pid": os.getpid() + 88888,
+        "name": "Kore.exe",
+        "exe": str(tmp_path / "Kore.exe"),
+        "cmdline": f'"{tmp_path / "Kore.exe"}" --worker keeper',
+    }
+    our_aether = {
+        "pid": 43320,
+        "name": bin_name,
+        "exe": str(exe),
+        "cmdline": f'"{exe}" --config "{ident_slot}" --mim --http-proxy 127.0.0.1:{pport}',
+    }
+
+    def fake_owner(port: int):
+        if int(port) == rport:
+            return peer_keeper
+        if int(port) == pport:
+            return our_aether
+        return None
+
+    monkeypatch.setattr(warp_aether, "_find_port_owner", fake_owner)
+    monkeypatch.setattr(warp_aether, "_probe_proxy_trace", lambda _p, timeout=3.0: {"ip": "104.28.243.222", "colo": "GRU"})
+    monkeypatch.setattr(warp_aether, "_proc_create_time", lambda _pid: 12345.0)
+
+    try:
+        res = warp_aether.start()
+        assert res["ok"] is True
+        assert res["msg"] == "adopted_running:mim"
+        assert res["ip"] == "104.28.243.222"
+        assert res["tier"] == "mim"
+        assert res["slot"] == 1
+        saved = warp_aether._read_state()
+        assert saved["pid"] == 43320
+        assert saved["last_error"] is None
+    finally:
+        rel_sock.close()
+        pxy_sock.close()
+
+
+def test_aether_refuses_foreign_tokencode_on_relay_or_proxy_port(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = tmp_path / "run"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(kore_common, "RUN_DIR", run_dir)
+    monkeypatch.setattr(kore_common, "KORE_DIR", tmp_path / "kore_home")
+
+    bin_name, sha_name = warp_aether._binary_names()
+    exe = tmp_path / bin_name
+    payload = b"fake-aether-foreign-check"
+    exe.write_bytes(payload)
+    (tmp_path / sha_name).write_text(f"{hashlib.sha256(payload).hexdigest()}  {bin_name}\n", encoding="utf-8")
+    monkeypatch.setattr(warp_aether, "_assets_dir", lambda: tmp_path)
+    warp_aether._stop_relay_server()
+
+    busy_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    busy_sock.bind(("127.0.0.1", 0))
+    busy_sock.listen(16)
+    busy_port = busy_sock.getsockname()[1]
+    free_other = _free_port()
+
+    foreign_owner = {
+        "pid": 7944,
+        "name": "TokenCode.exe",
+        "exe": r"C:\Users\Ryan\Downloads\TokenCode.exe",
+        "cmdline": r'"C:\Users\Ryan\Downloads\TokenCode.exe" --worker keeper',
+    }
+    monkeypatch.setattr(warp_aether, "_find_port_owner", lambda p: foreign_owner if int(p) == busy_port else None)
+
+    try:
+        # Case A: foreign process occupies relay port (41994 equivalent)
+        ok_rel, rel_msg = warp_aether._start_relay_server(busy_port, free_other)
+        assert ok_rel is False
+        assert f"port_occupied:{busy_port}" in rel_msg
+        assert "TokenCode.exe" in rel_msg
+
+        # Case B: foreign process occupies proxy port (41995 equivalent)
+        monkeypatch.setenv("KORE_AETHER_RELAY_PORT", str(free_other))
+        monkeypatch.setenv("KORE_AETHER_PROXY_PORT", str(busy_port))
+        res = warp_aether.start()
+        assert res["ok"] is False
+        assert f"port_occupied:{busy_port}" in res["msg"]
+        assert "TokenCode.exe" in res["msg"]
+    finally:
+        busy_sock.close()
+
+
+def test_find_opencode_desktop_detects_kore_electron_only_with_app_asar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import ouc_common
+
+    local_app = tmp_path / "LocalAppData"
+    prog_files = tmp_path / "ProgramFiles"
+    prog_files_x86 = tmp_path / "ProgramFilesX86"
+    for d in (local_app, prog_files, prog_files_x86):
+        d.mkdir(parents=True, exist_ok=True)
+
+    monkeypatch.setattr(kore_common, "LOCAL_APPDATA", local_app)
+    monkeypatch.setattr(ouc_common, "LOCAL_APPDATA", local_app)
+    monkeypatch.setenv("ProgramFiles", str(prog_files))
+    monkeypatch.setenv("ProgramFiles(x86)", str(prog_files_x86))
+    # Force Windows desktop discovery branch without scanning live host processes
+    monkeypatch.setattr(ouc_common, "IS_WINDOWS", True)
+    import psutil
+    monkeypatch.setattr(psutil, "process_iter", lambda *_a, **_kw: iter(()))
+
+    # 1. Backend-only Kore.exe WITHOUT resources/app.asar must NOT be mistaken for Electron Desktop
+    fake_backend = local_app / "Programs" / "Kore" / "Kore.exe"
+    fake_backend.parent.mkdir(parents=True, exist_ok=True)
+    fake_backend.write_bytes(b"MZ-python-backend")
+    assert kore_common.find_opencode_desktop() is None
+
+    # 2. Once resources/app.asar exists beside Programs/Kore/Kore.exe, it IS detected as Desktop
+    asar_file = fake_backend.parent / "resources" / "app.asar"
+    asar_file.parent.mkdir(parents=True, exist_ok=True)
+    asar_file.write_bytes(b"asar-archive")
+    found = kore_common.find_opencode_desktop()
+    assert found is not None
+    assert Path(found) == fake_backend
+
 
 

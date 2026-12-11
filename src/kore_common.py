@@ -15,7 +15,7 @@ import time
 from typing import Any
 
 APP_NAME = "Kore"
-VERSION = "1.0.18"
+VERSION = "1.0.19"
 
 DAEMON_HOST = "127.0.0.1"
 DAEMON_PORT = int(os.environ.get("KORE_DAEMON_PORT") or 41990)
@@ -194,25 +194,39 @@ def is_port_open(host: str, port: int, timeout: float = 0.35) -> bool:
         return False
 
 
+def _is_valid_desktop_candidate(p: Path) -> bool:
+    if not p.is_file():
+        return False
+    if p.name.casefold() == "kore.exe":
+        return (p.parent / "resources" / "app.asar").is_file()
+    return True
+
+
 def find_opencode_desktop(skip_shadow: bool = False) -> Path | None:
     try:
         import ouc_common
         found = ouc_common.find_opencode_desktop(skip_shadow=skip_shadow)
         if found:
             p = Path(found)
-            if p.is_file():
+            if _is_valid_desktop_candidate(p):
                 return p
     except Exception:
         pass
+    pg_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+    pg_files_x86 = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
     candidates = [
         LOCAL_APPDATA / "Programs" / "ai.opencode.desktop" / "OpenCode.exe",
         LOCAL_APPDATA / "Programs" / "OpenCode" / "OpenCode.exe",
         LOCAL_APPDATA / "OpenCode" / "OpenCode.exe",
-        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "OpenCode" / "OpenCode.exe",
-        Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "OpenCode" / "OpenCode.exe",
+        LOCAL_APPDATA / "Programs" / "Kore" / "Kore.exe",
+        LOCAL_APPDATA / "Programs" / "Kore Dev" / "Kore.exe",
+        pg_files / "OpenCode" / "OpenCode.exe",
+        pg_files / "Kore" / "Kore.exe",
+        pg_files_x86 / "OpenCode" / "OpenCode.exe",
+        pg_files_x86 / "Kore" / "Kore.exe",
     ]
     for p in candidates:
-        if p.is_file():
+        if _is_valid_desktop_candidate(p):
             return p
     return None
 
@@ -268,6 +282,9 @@ def find_opencode_cli() -> str | None:
         Path.home() / ".opencode" / "bin" / "opencode.exe",
         LOCAL_APPDATA / "Programs" / "OpenCode" / "resources" / "bin" / "opencode.exe",
         LOCAL_APPDATA / "Programs" / "OpenCode" / "resources" / "opencode-cli.exe",
+        LOCAL_APPDATA / "Programs" / "Kore" / "resources" / "bin" / "opencode.exe",
+        LOCAL_APPDATA / "Programs" / "Kore" / "resources" / "opencode-cli.exe",
+        LOCAL_APPDATA / "Programs" / "Kore Dev" / "resources" / "opencode-cli.exe",
     ):
         if p.is_file():
             return str(p)
@@ -326,10 +343,14 @@ def is_opencode_running() -> bool:
     try:
         import psutil
         wanted = _opencode_process_names()
-        for proc in psutil.process_iter(["name", "cmdline"]):
+        for proc in psutil.process_iter(["name", "exe", "cmdline"]):
             name = (proc.info.get("name") or "").casefold()
             if name in wanted:
                 return True
+            if name == "kore.exe":
+                exe = proc.info.get("exe") or ""
+                if exe and _is_valid_desktop_candidate(Path(exe)):
+                    return True
             if _is_opencode_cmdline(proc.info.get("cmdline") or []):
                 return True
     except Exception:
