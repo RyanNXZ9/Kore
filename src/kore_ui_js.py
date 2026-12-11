@@ -19,11 +19,16 @@ def build_kore_bundle_js() -> str:
     cfg = load_settings()
     wm_css = kore_brand.wordmark_css() if cfg.get("kore_wordmark", True) else ""
 
-    ui_js = (
+    raw_ui_js = (
         _KORE_NATIVE_UI_JS
         .replace("__KORE_BASE__", base_url)
         .replace("__KORE_VERSION__", VERSION)
         .replace("__KORE_WORDMARK_CSS__", json.dumps(wm_css))
+    )
+    ui_js = "\n".join(
+        line.lstrip()
+        for line in raw_ui_js.splitlines()
+        if line.strip() and not line.lstrip().startswith("//")
     )
 
     # Electron performance guide: defer non-critical work so the first paint
@@ -281,6 +286,81 @@ _KORE_NATIVE_UI_JS = r'''
     if (d2) d2.dataset.phase = phase;
   }
 
+  const limitSeenBySession = new Map();
+  const limitFiredAt = new Map();
+  const followedHandoffs = new Set();
+
+  function activeSessionId() {
+    const m = (window.location.pathname || '').match(/\/session\/(ses_[A-Za-z0-9]+)/);
+    return m ? m[1] : '';
+  }
+
+  function navigateToSession(oldSid, newSid) {
+    if (!newSid || oldSid === newSid) return false;
+    const link = Array.from(document.querySelectorAll('a[href*="/session/"]'))
+      .find(a => (a.getAttribute('href') || '').includes('/session/' + newSid));
+    if (link) {
+      try { link.click(); return true; } catch (e) {}
+    }
+    const curPath = window.location.pathname || '';
+    if (oldSid && curPath.includes('/session/' + oldSid)) {
+      const nextPath = curPath.replace('/session/' + oldSid, '/session/' + newSid);
+      try {
+        window.history.pushState(null, '', nextPath + (window.location.search || ''));
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        return true;
+      } catch (e) {}
+    }
+    return false;
+  }
+
+  function followSessionHandoff() {
+    const curSid = activeSessionId();
+    if (!curSid) return;
+    const moves = (state.network && Array.isArray(state.network.recent_handoffs))
+      ? state.network.recent_handoffs
+      : [];
+    const hit = moves.find(m => m && m.old === curSid && m.new && m.new !== curSid);
+    if (!hit) return;
+    const key = hit.old + '->' + hit.new;
+    if (followedHandoffs.has(key)) return;
+    if (navigateToSession(curSid, hit.new)) {
+      followedHandoffs.add(key);
+      toast('Novo IP ativo — conversa continuada automaticamente com todo o contexto ✓');
+    }
+  }
+
+  function watchInlineFreeLimit() {
+    const sid = activeSessionId();
+    if (!sid) return;
+    const net = state.network || {};
+    if (net.rotating || net.auto_resume === false) return;
+    const moves = Array.isArray(net.recent_handoffs) ? net.recent_handoffs : [];
+    if (moves.some(m => m && m.old === sid)) {
+      followSessionHandoff();
+      return;
+    }
+    const root = document.querySelector('main') || document.body;
+    if (!root) return;
+    const raw = (root.innerText || '');
+    const matches = raw.match(/mensagens gratuitas de hoje|serão redefinidas às|free usage limit reached|free messages for today/gi);
+    const count = matches ? matches.length : 0;
+    if (!limitSeenBySession.has(sid)) {
+      limitSeenBySession.set(sid, count);
+      return;
+    }
+    const prev = limitSeenBySession.get(sid) || 0;
+    limitSeenBySession.set(sid, count);
+    if (count <= prev) return;
+    const now = Date.now();
+    if (now - (limitFiredAt.get(sid) || 0) < 45000) return;
+    limitFiredAt.set(sid, now);
+    toast('Limite do OpenCode detectado — trocando IP e migrando contexto…');
+    api('/api/rotate', { method: 'POST', body: { reason: 'ui-inline-free-limit', session_id: sid } })
+      .then(() => { setTimeout(() => refresh(false).then(followSessionHandoff), 1800); })
+      .catch(() => {});
+  }
+
   function dismissFreeLimitModal() {
     if (state.settings && state.settings.auto_dismiss_modal === false) return;
     const dialogs = document.querySelectorAll('[role="dialog"], dialog, [data-component*="dialog"]');
@@ -469,6 +549,11 @@ _KORE_NATIVE_UI_JS = r'''
       const weErr = we.last_error ? String(we.last_error).slice(0, 120) : '';
       const weStatusLabel = we.ready ? 'ready' : (weErr ? 'erro' : 'parado');
       const weBackend = String(cfg.warp_backend || we.backend || 'auto');
+      const ae = state.warp_aether || {};
+      const aeErr = ae.last_error ? String(ae.last_error).slice(0, 120) : '';
+      const aeStatusLabel = ae.ready ? 'ready' : (aeErr ? 'erro' : 'parado');
+      const aeMode = String(cfg.aether_mode || 'auto');
+      const aeNoize = String(cfg.aether_noize || ae.noize || 'balanced');
       const mem = memoryData || { projects: [], active: { key: 'global', name: 'global', entries: [] }, max_entries: 25 };
       const memActive = mem.active || { key: 'global', name: 'global', entries: [] };
       const memEntries = Array.isArray(memActive.entries) ? memActive.entries : [];
@@ -523,8 +608,9 @@ _KORE_NATIVE_UI_JS = r'''
           <p class="kr-sub">Status: <span class="kr-mono">${esc(weStatusLabel)}</span> · Relay :${esc(we.relay_port || 41992)} · Binário: ${we.binary_ok ? 'OK ✓' : 'ausente'}${weErr ? ' · ' + esc(weErr) : ''}</p>
           <div class="kr-row">
             <span>Backend WARP</span>
-            <select class="kr-select" data-cfg="warp_backend" style="width:190px">
-              <option value="auto" ${weBackend === 'auto' ? 'selected' : ''}>auto (CLI → embutido)</option>
+            <select class="kr-select" data-cfg="warp_backend" style="width:210px">
+              <option value="auto" ${weBackend === 'auto' ? 'selected' : ''}>auto (Aether → CLI → usque)</option>
+              <option value="aether" ${weBackend === 'aether' ? 'selected' : ''}>aether (multi-hop)</option>
               <option value="cli" ${weBackend === 'cli' ? 'selected' : ''}>cli (warp-cli)</option>
               <option value="embedded" ${weBackend === 'embedded' ? 'selected' : ''}>embedded (usque)</option>
             </select>
@@ -541,17 +627,55 @@ _KORE_NATIVE_UI_JS = r'''
         </div>
         <div class="kr-card">
           <div class="kr-row">
+            <h3>Aether WARP (Multi-hop user-space)</h3>
+            <span class="kr-tag">${esc(aeStatusLabel)}${ae.tier ? ' · ' + esc(ae.tier) : ''}${ae.aether_pid ? ' · PID ' + esc(ae.aether_pid) : ''}</span>
+          </div>
+          <p class="kr-sub">Relay :${esc(ae.relay_port || 41994)} · Slot #${esc(ae.slot || 0)} · Binário: ${ae.binary_ok ? 'OK ✓' : 'ausente'}${aeErr ? ' · ' + esc(aeErr) : ''}</p>
+          <div class="kr-row">
+            <span>Escalonamento Aether</span>
+            <select class="kr-select" data-cfg="aether_mode" style="width:210px">
+              <option value="auto" ${aeMode === 'auto' ? 'selected' : ''}>auto (masque → mim → gool → tor)</option>
+              <option value="masque" ${aeMode === 'masque' ? 'selected' : ''}>masque (1 salto)</option>
+              <option value="mim" ${aeMode === 'mim' ? 'selected' : ''}>mim (MASQUE-in-MASQUE)</option>
+              <option value="gool" ${aeMode === 'gool' ? 'selected' : ''}>gool (WG sobre MASQUE)</option>
+              <option value="tor" ${aeMode === 'tor' ? 'selected' : ''}>tor (Tor dentro do WARP)</option>
+            </select>
+          </div>
+          <div class="kr-row">
+            <span>Ofuscação de handshake (--noize)</span>
+            <select class="kr-select" data-cfg="aether_noize" style="width:160px">
+              <option value="off" ${aeNoize === 'off' ? 'selected' : ''}>off</option>
+              <option value="light" ${aeNoize === 'light' ? 'selected' : ''}>light</option>
+              <option value="firewall" ${aeNoize === 'firewall' ? 'selected' : ''}>firewall</option>
+              <option value="balanced" ${aeNoize === 'balanced' ? 'selected' : ''}>balanced</option>
+              <option value="gfw" ${aeNoize === 'gfw' ? 'selected' : ''}>gfw</option>
+              <option value="aggressive" ${aeNoize === 'aggressive' ? 'selected' : ''}>aggressive</option>
+            </select>
+          </div>
+          <div class="kr-row">
+            <span>Forçar HTTP/2 sobre TCP 443 (--h2)</span>
+            <input class="kr-switch" type="checkbox" data-cfg="aether_h2" ${cfg.aether_h2 ? 'checked' : ''}>
+          </div>
+          <div class="kr-row" style="gap:8px;justify-content:flex-start">
+            <button type="button" class="kr-btn primary" id="krAeStart">Iniciar Aether</button>
+            <button type="button" class="kr-btn" id="krAeStop">Parar</button>
+            <button type="button" class="kr-btn" id="krAeRotate">Escalar / Rotacionar</button>
+          </div>
+        </div>
+        <div class="kr-card">
+          <div class="kr-row">
             <div>
-              <h3>Gateway Kore (:4199) · Failover Keyless &amp; TLS</h3>
-              <p class="kr-sub">Cascata entre 4 modelos free + 6 backends keyless, fingerprint TLS Chrome/Edge e saneamento de contexto.</p>
+              <h3>Gateway Kore (:4199) · Failover Keyless &amp; Reset In-Place</h3>
+              <p class="kr-sub">Cascata entre 4 modelos free + 6 backends keyless, sessão virtual in-place no limite e fingerprint TLS Chrome/Edge.</p>
             </div>
             <input class="kr-switch" type="checkbox" id="krGwToggle" ${gw.running ? 'checked' : ''}>
           </div>
           <div class="kr-grid-3">
             <div><span class="kr-sub">Status</span><div class="kr-mono">${gw.running ? 'ON :' + (gw.port || 4199) : 'OFF'}</div></div>
-            <div><span class="kr-sub">Req / Failovers</span><div class="kr-mono">${Number(gstats.requests || 0)} / ${Number(gstats.failovers || 0)}</div></div>
+            <div><span class="kr-sub">Req / Resets</span><div class="kr-mono">${Number(gw.requests || gstats.requests || 0)} / ${Number(gw.in_place_resets || 0)}</div></div>
             <div><span class="kr-sub">TLS Impersonate</span><div class="kr-mono">${gw.impersonate_available ? 'Ativo ✓' : 'Stdlib'}</div></div>
           </div>
+          <div class="kr-row"><span>Reset in-place no limite (sem abrir novo chat)</span><input class="kr-switch" type="checkbox" data-cfg="gateway_inplace_reset" ${cfg.gateway_inplace_reset !== false ? 'checked' : ''}></div>
           <div class="kr-row"><span>Fingerprint TLS (Chrome/Edge)</span><input class="kr-switch" type="checkbox" data-cfg="gateway_tls_impersonate" ${cfg.gateway_tls_impersonate !== false ? 'checked' : ''}></div>
           <div class="kr-row"><span>Saneamento de contexto</span><input class="kr-switch" type="checkbox" data-cfg="gateway_context_sanitize" ${cfg.gateway_context_sanitize !== false ? 'checked' : ''}></div>
           <div class="kr-row"><span>Cascata de upstreams keyless no 429/401</span><input class="kr-switch" type="checkbox" data-cfg="gateway_keyless_fallback" ${cfg.gateway_keyless_fallback !== false ? 'checked' : ''}></div>
@@ -615,6 +739,17 @@ _KORE_NATIVE_UI_JS = r'''
       body.querySelector('#krWeStart').onclick = () => runWeAction('start', 'Iniciando WARP embutido…');
       body.querySelector('#krWeStop').onclick = () => runWeAction('stop', 'Parando WARP embutido…');
       body.querySelector('#krWeRotate').onclick = () => runWeAction('rotate', 'Rotacionando identidade WARP embutida…');
+      const runAeAction = async (action, label) => {
+        toast(label);
+        try {
+          const r = await api('/api/warp-aether', { method: 'POST', body: { action } });
+          toast(r.msg || 'Aether atualizado.');
+        } catch (err) { toast(err.message); }
+        await refresh(false);
+      };
+      body.querySelector('#krAeStart').onclick = () => runAeAction('start', 'Iniciando Aether WARP…');
+      body.querySelector('#krAeStop').onclick = () => runAeAction('stop', 'Parando Aether WARP…');
+      body.querySelector('#krAeRotate').onclick = () => runAeAction('rotate', 'Escalando/rotacionando Aether WARP…');
       body.querySelectorAll('[data-provider-clear]').forEach(btn => {
         btn.onclick = async () => {
           try {
@@ -1099,10 +1234,14 @@ _KORE_NATIVE_UI_JS = r'''
   idleWork(() => syncPluginBundle(), { timeout: 1000 });
   const poll = setInterval(() => {
     if (!document.hidden) {
-      idleWork(() => { refresh(false); syncPluginBundle(); }, { timeout: 1000 });
+      idleWork(() => {
+        refresh(false).then(() => { followSessionHandoff(); });
+        syncPluginBundle();
+        watchInlineFreeLimit();
+      }, { timeout: 1000 });
       dismissFreeLimitModal();
     }
-  }, 5000);
+  }, 3500);
 
   window.__koreDispose = () => {
     clearInterval(poll);

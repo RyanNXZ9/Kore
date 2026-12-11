@@ -863,6 +863,14 @@ def _open_upstream(
         return sock
 
     try:
+        import warp_aether
+        if warp_aether.ready_for_egress():
+            return warp_aether.open_tunnel(clean_host, port)
+    except Exception as exc:
+        _record_event("repair", f"aether warp tunnel: {exc}", host=clean_host)
+        raise
+
+    try:
         import warp_embedded
         if warp_embedded.ready_for_egress():
             return warp_embedded.open_tunnel(clean_host, port)

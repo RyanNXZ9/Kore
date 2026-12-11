@@ -16,7 +16,11 @@ FROM session_message
 WHERE time_created > ?
   AND (
     data LIKE '%provider.free-limit%'
+    OR data LIKE '%FreeUsageLimitError%'
     OR data LIKE '%Free usage limit%'
+    OR data LIKE '%mensagens gratuitas%'
+    OR data LIKE '%serão redefinidas%'
+    OR data LIKE '%free messages%'
     OR (type = 'idle' AND data LIKE '%"outcome":"failed"%')
   )
 ORDER BY time_created ASC
@@ -25,17 +29,30 @@ ORDER BY time_created ASC
 
 def _is_free_limit_row(msg_type: str, raw_data: str) -> bool:
     text = str(raw_data or "")
-    if "provider.free-limit" in text or "Free usage limit" in text:
+    low = text.lower()
+    if (
+        "provider.free-limit" in text
+        or "freeusagelimiterror" in low
+        or "free usage limit" in low
+        or "mensagens gratuitas" in low
+        or "serão redefinidas" in low
+        or "free messages for today" in low
+    ):
         return True
-    if msg_type == "idle":
+    if msg_type in ("idle", "assistant"):
         try:
             payload = json.loads(text)
-            if isinstance(payload, dict) and payload.get("outcome") == "failed":
+            if isinstance(payload, dict):
                 err = payload.get("error") or {}
                 if isinstance(err, dict):
                     etype = str(err.get("type") or "").lower()
                     emsg = str(err.get("message") or "").lower()
-                    if "free-limit" in etype or "free usage limit" in emsg or "rate limit" in emsg:
+                    if (
+                        "free-limit" in etype
+                        or "free usage limit" in emsg
+                        or "mensagens gratuitas" in emsg
+                        or "rate limit" in emsg
+                    ):
                         return True
         except (ValueError, TypeError):
             pass

@@ -407,6 +407,14 @@ class KoreNetworkEngine:
                 return str(trace_via_socks(target[0], target[1], timeout=7.0).get("ip", "") or "")
             return ""
         if mode in ("warp", "clean"):
+            try:
+                import warp_aether
+                if warp_aether.ready_for_egress():
+                    vip = str(warp_aether.status().get("verified_ip") or "")
+                    if vip:
+                        return vip
+            except Exception:
+                pass
             return get_egress_v6(timeout=5.0) or (get_warp_local_v6() or "")
         return get_egress_v6(timeout=4.0)
 
@@ -486,6 +494,7 @@ class KoreNetworkEngine:
             "auto_resume": auto_resume.is_auto_resume_enabled(),
             "chat_handoff": bool(app_cfg.get("new_chat_on_limit", True)),
             "auto_tor": bool(app_cfg.get("auto_tor", True)),
+            "recent_handoffs": chat_handoff.recent_moves(max_age=900),
         }
 
     def set_mode(
@@ -575,11 +584,33 @@ class KoreNetworkEngine:
             pass
 
         def _dispatch() -> None:
-            time.sleep(1.5)
+            time.sleep(1.2)
             try:
-                targets = [session_id] if session_id else None
+                auto_resume.clear_opencode_free_limit()
+                handoff_on = bool(_load_app_settings().get("new_chat_on_limit", True)) and bool(
+                    getattr(chat_handoff, "AVAILABLE", True)
+                )
+                target_sid = session_id
+                if not target_sid:
+                    latest_info = auto_resume.get_latest_session_info()
+                    if latest_info:
+                        target_sid = str(latest_info[0] or "")
+                if handoff_on and target_sid:
+                    new_sid, h_note = chat_handoff.move_to_new_chat(target_sid)
+                    if new_sid:
+                        try:
+                            st2 = self._read_guard_state()
+                            st2.setdefault("resumed", {})[target_sid] = time.time()
+                            (st2.get("pending") or {}).pop(target_sid, None)
+                            GUARD_STATE_FILE.write_text(json.dumps(st2, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                        except Exception:
+                            pass
+                        append_log(f"post-rotate handoff ({target_sid[:12]} -> {new_sid[:12]}): ok {h_note}")
+                        return
+                    append_log(f"post-rotate handoff fallback ({target_sid[:12]}): {h_note}", level="warn")
+                targets = [target_sid] if target_sid else None
                 ok, note = auto_resume.resume_active_session(targets)
-                append_log(f"post-rotate auto-resume ({session_id or 'latest'}): ok={ok} {note}")
+                append_log(f"post-rotate auto-resume ({target_sid or 'latest'}): ok={ok} {note}")
             except Exception as exc:
                 append_log(f"post-rotate auto-resume error: {exc}", level="warn")
 
@@ -749,7 +780,56 @@ class KoreNetworkEngine:
                     result = {"ok": True, "ip": ip, "verified_by": self._verified_by, "message": self._last_message}
                     return result
 
-                # No Linux/Nix o backend embutido (usque) substitui o warp-cli
+                # 1. Aether multi-hop user-space backend (Windows & Linux)
+                try:
+                    import warp_aether
+                    if warp_aether.enabled() and (warp_aether.ready_for_egress() or warp_aether.locate_binary()[0]):
+                        proxy_listening = is_port_open("127.0.0.1", SERVICE_PROXY_PORT)
+                        init_buck = normalize_v6_64(initial_ip) if ":" in initial_ip else initial_ip
+                        last_ae_err = ""
+                        for ae_attempt in range(2):
+                            ae_res = warp_aether.rotate(force=(ae_attempt > 0))
+                            if not ae_res or not ae_res.get("ok"):
+                                last_ae_err = str((ae_res or {}).get("msg") or "rotate_failed")
+                                if getattr(warp_aether, "_RUNTIME_BLOCKED", False):
+                                    break
+                                continue
+                            bump_egress_epoch()
+                            after = trace_service_proxy(timeout=8.0) if proxy_listening else {}
+                            ip = str(after.get("ip", "") or ("" if proxy_listening else ae_res.get("ip", "")) or "")
+                            new_buck = normalize_v6_64(ip) if ":" in ip else ip
+                            if ip and (not init_buck or new_buck != init_buck):
+                                tier_lbl = f"{ae_res.get('tier', 'masque')}/slot{ae_res.get('slot', 0)}"
+                                self._record_hop(ip)
+                                self._verified_ip = ip
+                                self._verified_by = "service-proxy"
+                                self._ip_cache = ip
+                                self._ip_mode = mode
+                                self._ip_ts = time.time()
+                                self._last_error = ""
+                                self._last_rotate_ok = True
+                                self._last_message = f"Aether WARP ({tier_lbl}) rotacionado ({ip}) via :{SERVICE_PROXY_PORT}."
+                                self._trigger_limit_resume(session_id, reason)
+                                result = {
+                                    "ok": True,
+                                    "ip": ip,
+                                    "tier": ae_res.get("tier"),
+                                    "slot": ae_res.get("slot"),
+                                    "verified_by": "service-proxy",
+                                    "message": self._last_message,
+                                }
+                                return result
+                            last_ae_err = "mesmo IP/prefixo após rotação"
+                        if not getattr(warp_aether, "_RUNTIME_BLOCKED", False) and warp_aether.locate_binary()[0]:
+                            self._last_error = f"Aether WARP não confirmou novo IP via :{SERVICE_PROXY_PORT} ({last_ae_err})."
+                            self._last_rotate_ok = False
+                            self._last_message = self._last_error
+                            result = {"ok": False, "error": self._last_error, "message": self._last_message}
+                            return result
+                except Exception as exc:
+                    append_log(f"kore_network: Aether WARP rotation error: {exc}", level="warn")
+
+                # 2. No Linux/Nix (ou fallback Windows) o backend embutido (usque) substitui o warp-cli
                 # quando não há CLI ou quando o usuário escolheu explicitamente 'embedded'.
                 warp_bin = find_warp_cli()
                 try:
@@ -922,7 +1002,35 @@ class KoreNetworkEngine:
             with self._lock:
                 self._healing = False
 
+    def reconcile_warp_backends(self) -> dict[str, str]:
+        """Stop inactive embedded WARP backends so switching backends leaves no orphan process/port."""
+        stopped: list[str] = []
+        resolved = "cli"
+        try:
+            import warp_aether
+            _, resolved = warp_aether._resolve_backend()
+            if resolved != "aether":
+                st_ae = warp_aether.status()
+                if st_ae.get("aether_pid") or warp_aether._RELAY_SERVER is not None:
+                    warp_aether.stop()
+                    stopped.append("aether")
+        except Exception as exc:
+            append_log(f"reconcile_warp_backends (aether): {exc}", level="warn")
+        try:
+            import warp_embedded
+            _, emb_resolved = warp_embedded._resolve_backend()
+            if emb_resolved != "embedded":
+                st_we = warp_embedded.status()
+                if st_we.get("usque_pid") or warp_embedded._RELAY_SERVER is not None:
+                    warp_embedded.stop()
+                    stopped.append("embedded")
+        except Exception as exc:
+            append_log(f"reconcile_warp_backends (embedded): {exc}", level="warn")
+        return {"resolved": resolved, "stopped": ",".join(stopped)}
+
     def update_options(self, patch: dict[str, Any]) -> dict[str, Any]:
+        if "warp_backend" in patch:
+            self.reconcile_warp_backends()
         if "auto_resume" in patch:
             auto_resume.set_auto_resume(bool(patch["auto_resume"]))
         if "chat_handoff" in patch:

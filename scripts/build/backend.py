@@ -17,6 +17,9 @@ def check_dependencies() -> None:
 
 def build_backend(source: Path, output: Path) -> None:
     check_dependencies()
+    prepare_aether = source / "scripts/release/prepare_aether.py"
+    if prepare_aether.is_file():
+        subprocess.run([sys.executable, str(prepare_aether), "--platform", "auto"], cwd=source, check=True)
     subprocess.run([
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
         "--distpath", str(output), "--workpath", str(source / "build/pyinstaller"),

@@ -357,7 +357,7 @@ def _rescue_stuck_at_start(state: dict, warp_bin: str | None, asked: bool = Fals
             return
         stuck = _stuck_sessions()
         if not asked and stuck and now - int(state.get("last_hop", 0) or 0) < COOLDOWN_SECONDS:
-            _move_limited_chats(state, stuck, now)
+            _move_limited_chats(state, stuck, now, post_rotate=True)
             return
         if not stuck:
             if asked:
@@ -367,13 +367,10 @@ def _rescue_stuck_at_start(state: dict, warp_bin: str | None, asked: bool = Fals
             return
         if asked:
             append_log(GUARD_LOG_FILE, f"the user asked to help {len(stuck)} chat(s) stopped at the free limit — "
-                                       f"getting a new IP and sending them 'continue'")
+                                       f"getting a new IP and continuing with full context")
         else:
             append_log(GUARD_LOG_FILE, f"{len(stuck)} chat(s) were already stuck on the free limit when the guard "
-                                       f"started — getting a new IP and sending them 'continue'")
-        stuck, handled = _move_limited_chats(state, stuck, now)
-        if handled and not stuck:
-            return
+                                       f"started — getting a new IP and continuing with full context")
         pending = state.setdefault("pending", {})
         for sid in stuck:
             pending.setdefault(sid, now)
@@ -578,20 +575,29 @@ def _dispatch_auto_resume_sync(state: dict) -> None:
                         GUARD_LOG_FILE,
                         f"free quota is spent for this chat's model, but {why} — continuing with {fallback_model}",
                     )
-                    resume_active_session(sids or None, model=fallback_model)
-                    try:
-                        import model_fallback
-                        changed = model_fallback.set_session_model(sids, fallback_model)
-                        if changed:
-                            append_log(
-                                GUARD_LOG_FILE,
-                                f"saved {fallback_model} as the model for {changed} chat(s) so the next message uses it",
-                            )
-                    except Exception as exc:
-                        append_log(GUARD_LOG_FILE, f"[auto-resume] couldn't save the model switch: {exc}")
+                    left_sids = list(sids)
+                    if left_sids and _chat_move_enabled():
+                        left_sids, moved_n = _move_limited_chats(
+                            state, left_sids, int(time.time()), model_override=fallback_model, post_rotate=True
+                        )
+                        if moved_n:
+                            append_log(GUARD_LOG_FILE, f"[handoff] migrated {moved_n} chat(s) to fresh session with {fallback_model}")
+                    if left_sids or not sids:
+                        resume_active_session(left_sids or None, model=fallback_model)
+                        try:
+                            import model_fallback
+                            changed = model_fallback.set_session_model(left_sids, fallback_model)
+                            if changed:
+                                append_log(
+                                    GUARD_LOG_FILE,
+                                    f"saved {fallback_model} as the model for {changed} chat(s) so the next message uses it",
+                                )
+                        except Exception as exc:
+                            append_log(GUARD_LOG_FILE, f"[auto-resume] couldn't save the model switch: {exc}")
                     state["fallback_model"] = fallback_model
                     _count_good_ip(state, verified=True)
-                    _record_resume_dispatched(state, sids, time.time())
+                    if left_sids:
+                        _record_resume_dispatched(state, left_sids, time.time())
                     _prune(state)
                     _save_state(state)
                     return
@@ -608,10 +614,18 @@ def _dispatch_auto_resume_sync(state: dict) -> None:
                 tested = _probe_model(sids)
                 if tested:
                     append_log(GUARD_LOG_FILE, f"continuing with {tested}, the model the test just answered with")
-            ok, res_msg = resume_active_session(sids or None, model=tested)
-            dispatch_status = "request started" if ok else "request not started"
-            append_log(GUARD_LOG_FILE, f"[auto-resume] {dispatch_status}: {res_msg}")
-            _record_resume_dispatched(state, sids, time.time())
+            left_sids = list(sids)
+            if left_sids and _chat_move_enabled():
+                left_sids, moved_n = _move_limited_chats(
+                    state, left_sids, int(time.time()), model_override=tested, post_rotate=True
+                )
+                if moved_n:
+                    append_log(GUARD_LOG_FILE, f"[handoff] migrated {moved_n} chat(s) to fresh session on new IP with full context ✓")
+            if left_sids or not sids:
+                ok, res_msg = resume_active_session(left_sids or None, model=tested)
+                dispatch_status = "request started" if ok else "request not started"
+                append_log(GUARD_LOG_FILE, f"[auto-resume] {dispatch_status}: {res_msg}")
+                _record_resume_dispatched(state, left_sids, time.time())
         else:
             _count_good_ip(state, verified=False)
             now = time.time()
@@ -847,8 +861,19 @@ def _chat_move_enabled() -> bool:
     return True
 
 
-def _move_limited_chats(state: dict, sessions: list[str], now: int) -> tuple[list[str], int]:
-    """Move each limited chat to a new chat. Returns (chats that still need a new IP, how many were handled)."""
+def _move_limited_chats(
+    state: dict,
+    sessions: list[str],
+    now: int,
+    *,
+    model_override: str = "",
+    post_rotate: bool = False,
+) -> tuple[list[str], int]:
+    """Move each limited chat to a fresh session with full context.
+
+    When `post_rotate=True` (called AFTER rotating to a verified new IP), every limited
+    chat is moved to a fresh session ID so neither the old IP nor the old session ID blocks it.
+    """
     if not sessions or not _chat_move_enabled():
         return sessions, 0
     try:
@@ -866,30 +891,31 @@ def _move_limited_chats(state: dict, sessions: list[str], now: int) -> tuple[lis
         root = ch.root_chat(sid)
         if ch.already_moved(root):
             handled += 1          # its work already continues in a new chat
+            state.setdefault("resumed", {})[sid] = time.time()
             (state.get("pending") or {}).pop(sid, None)
             continue
-        came = ch.moved_from(root)
-        if (came and now - float(came.get("at", 0) or 0) < CHAT_MOVE_FRESH) or ch.answers(root) == 0:
-            # A chat opennexus opened hit the limit right away, or any chat hit it before its first answer: its
-            # own quota is untouched, so the address is used up -> new IP, not another new chat.
-            left.append(sid)
-            continue
+        if not post_rotate:
+            came = ch.moved_from(root)
+            if (came and now - float(came.get("at", 0) or 0) < CHAT_MOVE_FRESH) or ch.answers(root) == 0:
+                left.append(sid)
+                continue
         if len(moves) >= CHAT_MOVES_PER_HOUR:
             if now - int(state.get("chat_move_cap_logged", 0) or 0) > 600:
                 state["chat_move_cap_logged"] = now
                 append_log(GUARD_LOG_FILE, f"already opened {len(moves)} new chats in the last hour — "
-                                           "not opening more for now (trying a new IP instead)")
+                                           "not opening more for now (trying continue on current chat)")
             left.append(sid)
             continue
-        new, note = ch.move_to_new_chat(root)
+        new, note = ch.move_to_new_chat(root, model_override=model_override)
         if new:
             moves.append(now)
             handled += 1
+            state.setdefault("resumed", {})[sid] = time.time()
             (state.get("pending") or {}).pop(sid, None)
-            append_log(GUARD_LOG_FILE, f"chat {root[:12]}… hit the free limit (OpenCode now limits each chat) — "
-                                       f"opened a new chat {new[:12]}… that carries on with its work ✓")
+            append_log(GUARD_LOG_FILE, f"chat {root[:12]}… hit the free limit — "
+                                       f"opened fresh chat {new[:12]}… on new IP with full context ✓")
         else:
-            append_log(GUARD_LOG_FILE, f"couldn't open a new chat for {root[:12]}…: {note} — trying a new IP")
+            append_log(GUARD_LOG_FILE, f"couldn't open a new chat for {root[:12]}…: {note} — falling back to continue")
             left.append(sid)
     state["chat_moves_at"] = moves
     _save_state(state)
@@ -1368,7 +1394,50 @@ def _rotate(
             _save_state(state)
             return
 
-    # 3. WARP / Clean Endpoint mode: rotate IPv6 /64 subnet
+    # 3. WARP / Clean Endpoint mode: rotate IPv6 /64 subnet (or Aether multi-hop exit)
+    try:
+        import warp_aether
+        if warp_aether.enabled() and (warp_aether.ready_for_egress() or warp_aether.locate_binary()[0]):
+            before_ae = trace_service_proxy(timeout=6.0)
+            old_ae_ip = str(before_ae.get("ip", "") or "")
+            old_ae_buck = normalize_v6_64(old_ae_ip) if ":" in old_ae_ip else old_ae_ip
+            lead_ae_sid = (wall_sessions[0] if wall_sessions else "") or next(
+                iter((state.get("pending") or {}).keys()), "none"
+            )
+            proxy_up = is_port_open("127.0.0.1", SERVICE_PROXY_PORT) if "is_port_open" in globals() else True
+            for ae_idx in range(2):
+                ae_res = warp_aether.rotate(force=(ae_idx > 0))
+                if not ae_res or not ae_res.get("ok"):
+                    if getattr(warp_aether, "_RUNTIME_BLOCKED", False):
+                        break
+                    continue
+                bump_egress_epoch()
+                after_ae = trace_service_proxy(timeout=8.0) if proxy_up else {}
+                new_ae_ip = str(after_ae.get("ip", "") or ae_res.get("ip", "") or "")
+                new_ae_buck = normalize_v6_64(new_ae_ip) if ":" in new_ae_ip else new_ae_ip
+                if new_ae_ip and (not old_ae_buck or new_ae_buck != old_ae_buck):
+                    state["last_hop"] = now
+                    state["last_ok_hop"] = time.time()
+                    state["hops"] = int(state.get("hops", 0) or 0) + 1
+                    state["current"] = new_ae_ip
+                    state["verified_ip"] = new_ae_ip
+                    state["verified_by"] = "service-proxy"
+                    state["last_rotate_ok"] = True
+                    state["last_error"] = ""
+                    _count_new_ip(state)
+                    _save_state(state)
+                    append_log(
+                        GUARD_LOG_FILE,
+                        f"wall session={lead_ae_sid} ip={new_ae_ip} source=aether "
+                        f"tier={ae_res.get('tier')} slot={ae_res.get('slot')} "
+                        f"action=rotate attempt={ae_idx + 1} result=ok",
+                    )
+                    if resume:
+                        _dispatch_auto_resume(state)
+                    return
+    except Exception as exc:
+        append_log(GUARD_LOG_FILE, f"Aether WARP rotation error: {exc}")
+
     # No Linux/Nix o backend embutido (usque) pode substituir o warp-cli.
     try:
         import warp_embedded
@@ -2144,10 +2213,16 @@ def main() -> int:
                 continue
             if _egress_mode() == "vpn":
                 continue
-            if sessions:
-                sessions, handled = _move_limited_chats(state, sessions, now)
-                if handled and not sessions:
-                    continue   # every limited chat now continues in a new chat: no new IP needed
+            # Filter out sessions already migrated to a new chat, then ALWAYS rotate IP FIRST
+            # so the new session opens over a fresh IP + fresh TLS connection instead of the burned IP.
+            if sessions and _chat_move_enabled():
+                try:
+                    import chat_handoff as ch
+                    sessions = [s for s in sessions if s and not ch.already_moved(ch.root_chat(s))]
+                except Exception:
+                    pass
+                if not sessions and not probe_wall:
+                    continue
             if _note_wall(state, now):
                 state.pop("probe_spent", None)   # counted once; the pause / Tor switch takes it from here
                 _save_state(state)

@@ -9,7 +9,11 @@ IS_WINDOWS = sys.platform == 'win32'
 
 datas = []
 # Cada plataforma empacota apenas o par de binário/checksum que usa.
-asset_pairs = (('usque.exe', 'usque.sha256'),) if IS_WINDOWS else (('usque', 'usque-linux.sha256'),)
+asset_pairs = (
+    (('usque.exe', 'usque.sha256'), ('aether.exe', 'aether.sha256'))
+    if IS_WINDOWS
+    else (('usque', 'usque-linux.sha256'), ('aether', 'aether-linux.sha256'))
+)
 for binary_name, checksum_name in asset_pairs:
     for asset_name in (binary_name, checksum_name):
         asset_path = ROOT / 'assets' / asset_name

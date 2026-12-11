@@ -154,15 +154,25 @@ def _write_state(patch: dict[str, Any]) -> dict[str, Any]:
 
 
 def _resolve_backend() -> tuple[str, str]:
-    """Return (configured_backend, resolved_backend) where resolved is 'cli' or 'embedded'."""
+    """Return (configured_backend, resolved_backend) where resolved is 'aether', 'cli', or 'embedded'."""
     cfg = kore_common.load_settings()
     raw = str(cfg.get("warp_backend") or "auto").strip().lower()
-    if raw not in ("auto", "cli", "embedded"):
+    if raw not in ("auto", "aether", "cli", "embedded"):
         raw = "auto"
+    if raw == "aether":
+        return raw, "aether"
     if raw == "cli":
         return raw, "cli"
     if raw == "embedded":
         return raw, "embedded"
+    try:
+        import warp_aether
+        if not getattr(warp_aether, "_RUNTIME_BLOCKED", False):
+            a_bin, _ = warp_aether.locate_binary()
+            if a_bin:
+                return raw, "aether"
+    except Exception:
+        pass
     return raw, ("cli" if kore_common.find_warp_cli() else "embedded")
 
 

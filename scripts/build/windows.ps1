@@ -47,6 +47,25 @@ if (-not $expectedUsqueHash -or $actualUsqueHash -ne $expectedUsqueHash) {
 }
 Write-Output "USQUE_OK: $usqueBin ($actualUsqueHash)"
 
+# Ensure and verify bundled aether.exe presence and SHA-256 before building
+$aetherBin = Join-Path $root "assets\aether.exe"
+$aetherSha = Join-Path $root "assets\aether.sha256"
+if (-not (Test-Path $aetherBin)) {
+  Invoke-Py @((Join-Path $root "scripts\release\prepare_aether.py"), "--platform", "windows")
+}
+if (-not (Test-Path $aetherBin)) {
+  throw "Binário aether.exe ausente no caminho esperado: $aetherBin (consulte assets\README.md)."
+}
+if (-not (Test-Path $aetherSha)) {
+  throw "Arquivo de checksum ausente no caminho esperado: $aetherSha."
+}
+$expectedAetherHash = ((Get-Content $aetherSha | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith("#") } | Select-Object -First 1) -split '\s+')[0].Trim().ToLowerInvariant()
+$actualAetherHash = (Get-FileHash $aetherBin -Algorithm SHA256).Hash.ToLowerInvariant()
+if (-not $expectedAetherHash -or $actualAetherHash -ne $expectedAetherHash) {
+  throw "SHA-256 divergente para ${aetherBin}: esperado=$expectedAetherHash obtido=$actualAetherHash"
+}
+Write-Output "AETHER_OK: $aetherBin ($actualAetherHash)"
+
 # Fail fast if required build/runtime dependencies are missing
 Invoke-Py @("-c", "import sys, PyInstaller, psutil, PIL, curl_cffi; print('Python:', sys.version.split()[0], '| PyInstaller:', PyInstaller.__version__, '| curl_cffi:', getattr(curl_cffi, '__version__', 'ok'), '| Pillow:', PIL.__version__)")
 

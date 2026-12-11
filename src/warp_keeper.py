@@ -321,22 +321,33 @@ def _wireguard_loop() -> None:
 
 
 def _embedded_watch() -> None:
-    """Keep the embedded WARP backend alive when resolved backend enables it (15 s tick)."""
+    """Keep the active embedded WARP backend (Aether or usque) alive (15 s tick)."""
     import kore_common
+    import warp_aether
     import warp_embedded
 
     last_err = ""
     while True:
         try:
-            if _egress_mode() in ("warp", "clean") and warp_embedded.enabled() and not is_keeper_paused():
-                res = warp_embedded.ensure()
-                if not res.get("ok"):
-                    msg = str(res.get("msg") or "embedded ensure failed")
-                    if msg != last_err:
-                        kore_common.append_log(f"warp_embedded: {msg}", path=KEEPER_LOG_FILE, level="warn")
-                        last_err = msg
-                else:
-                    last_err = ""
+            if _egress_mode() in ("warp", "clean") and not is_keeper_paused():
+                if warp_aether.enabled():
+                    res = warp_aether.ensure()
+                    if not res.get("ok"):
+                        msg = str(res.get("msg") or "aether ensure failed")
+                        if msg != last_err:
+                            kore_common.append_log(f"warp_aether: {msg}", path=KEEPER_LOG_FILE, level="warn")
+                            last_err = msg
+                    else:
+                        last_err = ""
+                elif warp_embedded.enabled():
+                    res = warp_embedded.ensure()
+                    if not res.get("ok"):
+                        msg = str(res.get("msg") or "embedded ensure failed")
+                        if msg != last_err:
+                            kore_common.append_log(f"warp_embedded: {msg}", path=KEEPER_LOG_FILE, level="warn")
+                            last_err = msg
+                    else:
+                        last_err = ""
         except Exception as exc:
             kore_common.append_log(f"warp_embedded watch error: {exc}", path=KEEPER_LOG_FILE, level="warn")
         time.sleep(15.0)
@@ -400,9 +411,13 @@ def main() -> int:
                     if not is_killswitch_installed():
                         install_killswitch()
                 try:
+                    import warp_aether
                     import warp_embedded
-                    if warp_embedded.enabled() and not is_keeper_paused():
-                        warp_embedded.ensure()
+                    if not is_keeper_paused():
+                        if warp_aether.enabled():
+                            warp_aether.ensure()
+                        elif warp_embedded.enabled():
+                            warp_embedded.ensure()
                 except Exception as exc:
                     import kore_common
                     kore_common.append_log(f"warp_embedded tick error: {exc}", path=KEEPER_LOG_FILE, level="warn")

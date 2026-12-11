@@ -15,13 +15,15 @@ import time
 from typing import Any
 
 APP_NAME = "Kore"
-VERSION = "1.0.15"
+VERSION = "1.0.18"
 
 DAEMON_HOST = "127.0.0.1"
 DAEMON_PORT = int(os.environ.get("KORE_DAEMON_PORT") or 41990)
 PROXY_PORT = 41987
 EMBEDDED_RELAY_PORT = int(os.environ.get("KORE_EMBED_RELAY_PORT") or 41992)
 EMBEDDED_USQUE_PORT = int(os.environ.get("KORE_EMBED_USQUE_PORT") or 41993)
+AETHER_RELAY_PORT = int(os.environ.get("KORE_AETHER_RELAY_PORT") or 41994)
+AETHER_PROXY_PORT = int(os.environ.get("KORE_AETHER_PROXY_PORT") or 41995)
 
 REGISTRY_URLS: tuple[str, ...] = (
     "https://kore-plugins.vercel.app/api/plugins",
@@ -59,13 +61,18 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "start_with_windows": True,
     "kore_wordmark": True,
     "registry_url": REGISTRY_URLS[0],
-    "gateway_enabled": False,
+    "gateway_enabled": True,
     "gateway_tls_impersonate": True,
     "gateway_context_sanitize": True,
     "gateway_keyless_fallback": True,
+    "gateway_inplace_reset": True,
+    "gateway_inplace_retries": 2,
     "gateway_persona": "",
-    "warp_backend": "auto",          # auto | cli | embedded
+    "warp_backend": "auto",          # auto | aether | cli | embedded
     "warp_embedded_http2": True,
+    "aether_mode": "auto",           # auto | masque | mim | gool | tor
+    "aether_h2": False,
+    "aether_noize": "balanced",      # off | light | balanced | aggressive
     "memory_enabled": True,
     "memory_autolearn": False,
     "memory_max_entries": 25,

@@ -42,6 +42,7 @@ import opennexus_spotify
 import opennexus_themes
 import opennexus_usage
 import ouc_migrate
+import warp_aether
 import warp_embedded
 import win_job
 
@@ -207,11 +208,16 @@ class _KoreHandler(BaseHTTPRequestHandler):
                 "settings": load_settings(),
                 "asar": kore_asar.status(),
                 "warp_embedded": warp_embedded.status(),
+                "warp_aether": warp_aether.status(),
             })
         if path == "/api/warp-embedded":
             if not self._authorized(qs):
                 return self._send_json(403, {"ok": False, "error": "Token ausente ou inválido."})
             return self._send_json(200, warp_embedded.status())
+        if path == "/api/warp-aether":
+            if not self._authorized(qs):
+                return self._send_json(403, {"ok": False, "error": "Token ausente ou inválido."})
+            return self._send_json(200, warp_aether.status())
         if path == "/api/memory":
             req_key = ((qs.get("key") or [""])[0] or "").strip() or None
             return self._send_json(200, opennexus_memory.listing(active_key=req_key))
@@ -278,6 +284,20 @@ class _KoreHandler(BaseHTTPRequestHandler):
             if act == "status":
                 return self._send_json(200, {"ok": True, **warp_embedded.status()})
             return self._send_json(400, {"ok": False, "error": f"Ação desconhecida: {act}"})
+        if path == "/api/warp-aether":
+            act = str(body.get("action") or "status").strip().lower()
+            if act == "start":
+                res = warp_aether.start(tier=body.get("tier"), slot=body.get("slot"))
+                return self._send_json(200 if res.get("ok") else 400, {**res, "status": warp_aether.status()})
+            if act == "stop":
+                res = warp_aether.stop()
+                return self._send_json(200 if res.get("ok") else 400, {**res, "status": warp_aether.status()})
+            if act == "rotate":
+                res = warp_aether.rotate(reprovision=bool(body.get("reprovision", False)))
+                return self._send_json(200 if res.get("ok") else 400, {**res, "status": warp_aether.status()})
+            if act == "status":
+                return self._send_json(200, {"ok": True, **warp_aether.status()})
+            return self._send_json(400, {"ok": False, "error": f"Ação desconhecida: {act}"})
         if path == "/api/memory":
             act = str(body.get("action") or "").strip().lower()
             key = str(body.get("key") or "global").strip() or "global"
@@ -317,6 +337,10 @@ class _KoreHandler(BaseHTTPRequestHandler):
             if act == "clear_cooldowns":
                 opennexus_gateway.clear_cooldowns()
                 return self._send_json(200, opennexus_gateway.status())
+            if act == "reset_session":
+                sid = str(body.get("session_id") or "").strip()
+                ident = opennexus_gateway.reset_session(sid)
+                return self._send_json(200, {"ok": True, "identity": ident, "gateway": opennexus_gateway.status()})
             return self._send_json(200, opennexus_gateway.status())
         if path == "/api/providers":
             act = str(body.get("action") or "status").strip().lower()
@@ -336,6 +360,14 @@ class _KoreHandler(BaseHTTPRequestHandler):
             updated = save_settings(body)
             if "start_with_windows" in body:
                 set_windows_autostart(bool(updated["start_with_windows"]), daemon_launch_command())
+            if "gateway_enabled" in body:
+                try:
+                    if updated.get("gateway_enabled"):
+                        opennexus_gateway.start_for_mode()
+                    else:
+                        opennexus_gateway.stop_for_mode()
+                except Exception as exc:
+                    append_log(f"gateway toggle via settings error: {exc}", level="warn")
             _NET.update_options(body)
             return self._send_json(200, {"ok": True, "settings": updated})
         if path == "/api/themes/select":
@@ -502,6 +534,14 @@ def run_daemon() -> int:
         except KeyboardInterrupt:
             pass
     finally:
+        try:
+            opennexus_gateway.stop()
+        except Exception:
+            pass
+        try:
+            warp_aether.stop()
+        except Exception:
+            pass
         try:
             warp_embedded.stop()
         except Exception:
