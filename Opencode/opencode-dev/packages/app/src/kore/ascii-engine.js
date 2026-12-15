@@ -1292,12 +1292,32 @@ const drawAsciiScene = (() => {
       const glowUp = 1 + .35 * (fx?.energy || 0), fp = fx?.pulse || 0, rx = cl >= 0 && cr > cl ? (cl + cr) / 2 : half, ry = .92;
       const rr = (1 - fp * fp) * Math.hypot(Math.max(rx, A - rx), ry) * 1.05, band = .07, amp = .45 + .75 * fp;
       const V = st.V, C = st.C, T = st.T, G = st.G;
+      // Restrict pointer work to the small patch around each recent sample.
+      const wake = st.wake ??= new Float32Array(n);
+      if (wake.length !== n) st.wake = new Float32Array(n);
+      st.wake.fill(0);
+      for (const point of fx?.trail || []) {
+        const life = 1 - (fx.now - point.born) / 650;
+        for(let j=Math.max(0,Math.floor((point.y-48)/ch));j<Math.min(rows,(point.y+48)/ch);j++)
+          for(let i=Math.max(0,Math.floor((point.x-48)/cw));i<Math.min(cols,(point.x+48)/cw);i++){
+            const d = Math.hypot((i+.5)*cw-point.x,(j+.5)*ch-point.y);
+            const p = j*cols+i;
+            st.wake[p] = Math.max(st.wake[p], (1-d/48)*life);
+          }
+      }
       // Pass 1: ask the scene for every cell, so pass 2 can compare neighbours.
       for (let j = 0, p = 0; j < rows; j++) {
         const y = (j + .5) * ch / height;
         for (let i = 0; i < cols; i++, p++) {
           const x = (i + .5) * cw / height;
           o.v = 0; o.c = 0; o.t = 0; o.g = -1; sc.f(x, y, seconds, A, o, i, j);
+          const wave = st.wake[p];
+          if (wave > 0) {
+            const phase = seconds*24 + p*17.71;
+            sc.f(x+wave*.023*Math.sin(phase),y+wave*.017*Math.cos(phase),seconds,A,o,i,j);
+            o.v = Math.max(o.v, wave*(.48+.45*Math.sin(phase)));
+            if(wave > .25) {o.g=-1; o.t=0}
+          }
           // Finish ripple: a bright ring with a fainter echo behind it, drawn over everything except solid subjects.
           if (fp > 0 && !o.t) {
             const d = Math.hypot(x - rx, y - ry), q = Math.max(1 - Math.abs(d - rr) / band, .55 * (1 - Math.abs(d - rr * .72) / band));

@@ -341,6 +341,11 @@ class _KoreHandler(BaseHTTPRequestHandler):
                 sid = str(body.get("session_id") or "").strip()
                 ident = opennexus_gateway.reset_session(sid)
                 return self._send_json(200, {"ok": True, "identity": ident, "gateway": opennexus_gateway.status()})
+            if act == "probe_quota":
+                model = str(body.get("model") or "").strip() or None
+                force = bool(body.get("force", False))
+                res = opennexus_gateway.probe_quota(model=model, force=force)
+                return self._send_json(200, res)
             return self._send_json(200, opennexus_gateway.status())
         if path == "/api/providers":
             act = str(body.get("action") or "status").strip().lower()
@@ -496,12 +501,6 @@ def run_daemon() -> int:
             ouc_migrate.migrate_legacy_egress_from_settings()
         except Exception as exc:
             append_log(f"legacy egress migration error: {exc}", level="warn")
-        try:
-            kore_asar.check_boot_rollback()
-            kore_asar.auto_repatch_on_boot()
-            kore_asar.start_health_watcher()
-        except Exception as exc:
-            append_log(f"asar boot guard error: {exc}", level="warn")
         _NET.start()
 
         # Watchdog: o keeper (:41987) pode morrer (ex.: túnel WARP isolado cai).
@@ -536,6 +535,11 @@ def run_daemon() -> int:
     finally:
         try:
             opennexus_gateway.stop()
+        except Exception:
+            pass
+        try:
+            import kore_bridge
+            kore_bridge.stop()
         except Exception:
             pass
         try:

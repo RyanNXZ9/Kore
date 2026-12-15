@@ -262,7 +262,7 @@ def rotate_custom_proxy() -> tuple[bool, str]:
             "add another node to rotate exits."
         )
 
-    from ouc_common import get_egress_ip
+    from ouc_common import bump_egress_epoch, get_egress_ip
 
     failures: list[str] = []
     # A relay rotates its own block, so the same node is reused before the pool
@@ -274,6 +274,7 @@ def rotate_custom_proxy() -> tuple[bool, str]:
             ok, msg = _rotate_relay_spec(spec)
             if ok:
                 PROXY_INDEX_FILE.write_text(str(new_idx), encoding="utf-8")
+                bump_egress_epoch()
                 return True, msg
             failures.append(msg)
             continue
@@ -282,6 +283,7 @@ def rotate_custom_proxy() -> tuple[bool, str]:
         PROXY_INDEX_FILE.write_text(str(new_idx), encoding="utf-8")
         exit_ip = get_egress_ip(timeout=5.0)
         if exit_ip:
+            bump_egress_epoch()
             return True, (
                 f"Switched to proxy #{new_idx + 1}/{len(specs)}: "
                 f"{spec['host']}:{spec['port']} (exit {exit_ip})"

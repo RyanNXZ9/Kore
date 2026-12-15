@@ -26,7 +26,7 @@ export function resolveIdentity(channel: Channel, packaged: boolean) {
   return {
     appName: packaged ? appNames[channel] : "Kore Dev",
     appID: packaged ? appIDs[channel] : "ai.opencode.desktop.dev",
-    appUserModelID: packaged ? appIDs[channel] : LOCAL_APP_USER_MODEL_ID,
+    appUserModelID: packaged ? appIDs[channel].replace("ai.opencode.", "com.kore.") : LOCAL_APP_USER_MODEL_ID,
   }
 }
 

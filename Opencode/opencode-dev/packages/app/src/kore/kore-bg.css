@@ -223,12 +223,16 @@ html[data-kore-ascii="true"] [data-component="new-session"] {
   box-shadow: none !important;
 }
 
-/* Home screen: keep sticky headers & footer completely clean over the live scene, matching the reference layout. */
-html[data-kore-wallpaper="true"] [data-slot="home-panel"] .sticky.bg-v2-background-bg-base,
-html[data-kore-ascii="true"] [data-slot="home-panel"] .sticky.bg-v2-background-bg-base {
-  background-color: transparent !important;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+/* Rows scroll underneath both sticky layers. Keep the scene visible only in the list. */
+html:is([data-kore-wallpaper="true"], [data-kore-ascii="true"]) [data-slot="home-panel"] {
+  --kore-home-header: rgb(from var(--v2-background-bg-base) r g b / 1);
+}
+
+html:is([data-kore-wallpaper="true"], [data-kore-ascii="true"]) [data-slot="home-panel"]
+  :is([data-slot="home-search-header"], [data-slot="home-date-header"]),
+html:is([data-kore-wallpaper="true"], [data-kore-ascii="true"]) [data-slot="home-panel"]
+  .home-session-group-header::before {
+  background-color: var(--kore-home-header);
 }
 
 html[data-kore-wallpaper="true"] [data-slot="home-panel"] .sticky.top-0 input,

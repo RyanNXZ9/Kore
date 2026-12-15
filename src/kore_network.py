@@ -984,6 +984,14 @@ class KoreNetworkEngine:
                 result = {"ok": True, "ip": confirmed_ip, "verified_by": "service-proxy", "message": self._last_message}
                 return result
         finally:
+            if result.get("ok"):
+                # Quota is bound to the old exit address: clear ALL gateway model cooldowns
+                # after any confirmed egress rotation (egress.rotated -> clear_cooldowns).
+                try:
+                    import opennexus_gateway
+                    opennexus_gateway.clear_cooldowns()
+                except Exception:  # noqa: BLE001
+                    pass
             with self._rotate_cond:
                 self._last_rotate_result = result
                 self._rotating = False

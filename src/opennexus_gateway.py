@@ -9,12 +9,12 @@ keyless public fallback backends.
 from __future__ import annotations
 
 import argparse
+import gzip
 import http.client
 import json
 import os
 import re
 import secrets
-import shutil
 import socket
 import string
 import subprocess
@@ -28,8 +28,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from ouc_common import DEST_DIR, LANE_DIR, OPENCODE_DATA_DIR, append_log, ensure_dirs
+from ouc_common import DEST_DIR, EGRESS_EPOCH_FILE, LANE_DIR, OPENCODE_DATA_DIR, append_log, ensure_dirs
+import kore_bridge
 import kore_common
+import kore_wire
 import opennexus_context
 import opennexus_impersonate
 import opennexus_memory
@@ -42,9 +44,11 @@ STATE_FILE = LANE_DIR / "gateway_state.json"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 4199
 MAX_BODY_BYTES = 8 * 1024 * 1024
+DEFAULT_WAIT_EGRESS_S = 12.0
 
-# Observed in the field on the public free-model chat endpoint.
-PRIMARY_UPSTREAM_URL = "https://opencode.ai/zen/v1/chat/completions"
+# Validated public free-model inference endpoints (opencode.ai).
+PRIMARY_UPSTREAM_URL = "https://opencode.ai/inference/openai/v1/chat/completions"
+PRIMARY_RESPONSES_URL = "https://opencode.ai/inference/openai/v1/responses"
 PRIMARY_AUTH_HEADER = "Bearer public"
 
 # Cooldown key for the whole zen tier. A 401 there means the shared key/public lane is
@@ -96,6 +100,10 @@ _STATS: dict[str, Any] = {
     "last_status": 0,
 }
 _COOLDOWNS: dict[str, float] = {}
+_LAST_EGRESS_EPOCH_NS: int | None = None
+# Single-probe-per-exit guard: maps exit IP bucket -> expiry timestamp after a 429
+# so we never re-probe an exhausted exit within the window and escalate abuse penalties.
+_PROBED_EXIT_429: dict[str, float] = {}
 
 # In-place session identity map: maps the real OpenCode chat session id to a
 # virtual wire identity so a rate-limited chat can reset transparently without
@@ -149,8 +157,35 @@ def _opencode_config_path() -> Path:
 
 
 # ---------------------------------------------------------------- cooldown state
+def _read_egress_epoch_ns() -> int:
+    try:
+        return EGRESS_EPOCH_FILE.stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
+def _sync_egress_epoch() -> None:
+    """Clear all model cooldowns when an external worker (e.g. zen_guard) rotates egress."""
+    global _LAST_EGRESS_EPOCH_NS
+    cur = _read_egress_epoch_ns()
+    should_clear = False
+    with _LOCK:
+        if _LAST_EGRESS_EPOCH_NS is None:
+            _LAST_EGRESS_EPOCH_NS = cur
+            return
+        if cur and cur != _LAST_EGRESS_EPOCH_NS:
+            _LAST_EGRESS_EPOCH_NS = cur
+            should_clear = bool(_COOLDOWNS)
+    if should_clear:
+        clear_cooldowns()
+        _log("egress.rotated detected via egress_epoch; all cooldowns cleared")
+
+
 def _load_cooldowns() -> None:
+    global _LAST_EGRESS_EPOCH_NS
     now = time.time()
+    with _LOCK:
+        _LAST_EGRESS_EPOCH_NS = _read_egress_epoch_ns()
     try:
         if not STATE_FILE.is_file():
             return
@@ -195,6 +230,7 @@ def _save_cooldowns() -> None:
 
 
 def _is_in_cooldown(model_id: str) -> bool:
+    _sync_egress_epoch()
     now = time.time()
     with _LOCK:
         until = _COOLDOWNS.get(model_id, 0.0)
@@ -212,24 +248,41 @@ def _mark_cooldown(model_id: str, seconds: float) -> None:
 
 
 def _parse_cooldown_seconds(headers: dict[str, str], body_bytes: bytes, default_sec: float) -> float:
-    # Clamp local 30–300s: o retry-after do gateway free do opencode.ai pode
-    # vir absurdo (já vimos ~23h) e é ruído — o 429 não distingue quota de
-    # recusa, então segurar o primário por horas só derruba a gateway.
+    """Compute model cooldown in seconds (minimum 300s when body indicates daily limit)."""
+    is_daily = False
+    try:
+        text = body_bytes[:2048].decode("utf-8", "replace")
+        if _DAILY_LIMIT_RE.search(text):
+            is_daily = True
+    except Exception:  # noqa: BLE001
+        pass
+
     ra = headers.get("retry-after", "").strip()
     if ra:
         try:
             val = float(ra)
             if val > 0:
+                if is_daily:
+                    return min(3600.0, max(300.0, val))
                 return min(300.0, max(30.0, val))
         except ValueError:
             pass
-    try:
-        text = body_bytes[:2048].decode("utf-8", "replace")
-        if _DAILY_LIMIT_RE.search(text):
-            return 300.0
-    except Exception:  # noqa: BLE001
-        pass
+    if is_daily:
+        return max(300.0, float(default_sec))
     return min(300.0, max(30.0, float(default_sec)))
+
+
+def _min_cooldown_remaining_ms() -> int:
+    """Return shortest remaining cooldown in milliseconds across active cooldowns."""
+    now = time.time()
+    remaining: list[float] = []
+    with _LOCK:
+        for ts in _COOLDOWNS.values():
+            if ts > now:
+                remaining.append(ts - now)
+    if not remaining:
+        return 30_000
+    return max(1000, int(min(remaining) * 1000))
 
 
 # ---------------------------------------------------------------- models & egress
@@ -327,6 +380,35 @@ def _probe_egress_ip(proxy_url: str | None, timeout: float = 3.0) -> str:
         return ""
 
 
+def _egress_expected(settings: dict[str, Any]) -> bool:
+    """Return True when the active egress mode requires a tunnel (fail-closed by default)."""
+    if _UPSTREAM_OVERRIDE:
+        return False
+    if bool(settings.get("gateway_allow_direct", False)):
+        return False
+    try:
+        from proxy_chain import get_egress_config
+        cfg = get_egress_config()
+        mode = str(cfg.get("mode") or "warp").lower()
+    except Exception:  # noqa: BLE001
+        mode = "warp"
+    return mode in ("warp", "tor", "custom")
+
+
+def _wait_egress(timeout_s: float = DEFAULT_WAIT_EGRESS_S) -> str | None:
+    """Wait up to ``timeout_s`` for an active egress proxy URL to become ready."""
+    url = _active_proxy_url()
+    if url:
+        return url
+    deadline = time.monotonic() + max(0.0, float(timeout_s))
+    while time.monotonic() < deadline:
+        time.sleep(0.25)
+        url = _active_proxy_url()
+        if url:
+            return url
+    return None
+
+
 def _rotate_egress(*, force: bool = False) -> dict[str, Any]:
     """Rotate the active egress lane using existing OpenNexus network modules."""
     try:
@@ -384,11 +466,10 @@ def _rotate_egress(*, force: bool = False) -> dict[str, Any]:
     if rotated:
         with _LOCK:
             _STATS["rotations"] += 1
-            # Identidade nova pode ter quota nova: limpa o cooldown local do
-            # primário (equivalente ao clearFreeLimit() do LarpCode).
-            _COOLDOWNS.pop(PRIMARY_TIER_KEY, None)
-        _save_cooldowns()
-        _log(f"egress rotated via {mode}; primary cooldown cleared ({detail})")
+        # Quota belongs to the old exit IP: clear ALL model & tier cooldowns on rotation
+        # (equivalent to egress.rotated -> clear_cooldowns).
+        clear_cooldowns()
+        _log(f"egress rotated via {mode}; all cooldowns cleared ({detail})")
     return {"ok": True, "mode": mode, "rotated": rotated, "ip": new_ip, "detail": detail}
 
 
@@ -408,47 +489,25 @@ def _select_backends(settings: dict[str, Any]) -> list[dict[str, str]]:
 _UA_VERSION: str | None = None
 _UA_VERSION_LOCK = threading.Lock()
 
-# x-opencode-project: 40 hex estável por processo (o original deriva do path;
-# o valor exato não discrimina — só o formato).
-_PROJECT_ID = secrets.token_hex(20)
+# x-opencode-project: sha1("directory:<path>") hex, estável por processo.
+_PROJECT_ID = kore_wire.project_id()
 
 
 def _opencode_ua_version() -> str:
-    """Versão do opencode real para o User-Agent de fio (>= 1.18 exigido pelo
-    gateway free do opencode.ai). Detecta uma vez por processo; fallback 2.3.0."""
+    """Use the same bundled engine version as the desktop service (>= 1.18, fallback 2.3.0)."""
     global _UA_VERSION
     if _UA_VERSION:
         return _UA_VERSION
     with _UA_VERSION_LOCK:
         if _UA_VERSION:
             return _UA_VERSION
-        ver = os.environ.get("KORE_OPENCODE_UA_VERSION", "").strip()
-        if not ver:
-            cli = os.environ.get("KORE_OPENCODE_CLI") or shutil.which("opencode") or ""
-            if cli:
-                try:
-                    out = subprocess.run(
-                        [cli, "--version"], capture_output=True, text=True, timeout=5
-                    )
-                    m = re.search(r"(\d+\.\d+\.\d+)", out.stdout + out.stderr)
-                    if m:
-                        ver = m.group(1)
-                except Exception:  # noqa: BLE001
-                    ver = ""
-        _UA_VERSION = ver if ver else "2.3.0"
+        _UA_VERSION = kore_wire.ua_version()
         return _UA_VERSION
 
 
-_B62 = string.digits + string.ascii_uppercase + string.ascii_lowercase
-
-
 def _wire_session_id() -> str:
-    """ses_<12 hex de tempo><14 base62 aleatório> — formato do cliente opencode.
-    Tem de ser fresco a cada chat completion (o original cria sessão por run)."""
-    now_ms = int(time.time() * 1000) & 0xFFFFFFFFFFFF
-    return "ses_" + f"{now_ms:012x}" + "".join(
-        secrets.choice(_B62) for _ in range(14)
-    )
+    """Official 30-char descending SessionID (48-bit complement of (ms<<12)|counter + 14 base62)."""
+    return kore_wire.wire_session_id()
 
 
 def _extract_real_session_id(headers: Any, payload: dict[str, Any]) -> str:
@@ -542,8 +601,10 @@ def clear_sessions() -> None:
 
 def clear_cooldowns() -> None:
     """Clear all active model and tier cooldowns."""
+    global _LAST_EGRESS_EPOCH_NS
     with _LOCK:
         _COOLDOWNS.clear()
+        _LAST_EGRESS_EPOCH_NS = _read_egress_epoch_ns()
     _save_cooldowns()
 
 
@@ -578,27 +639,62 @@ def _upstream_headers(
     auth: str = PRIMARY_AUTH_HEADER,
     identity: dict[str, Any] | None = None,
 ) -> dict[str, str]:
+    if auth == PRIMARY_AUTH_HEADER:
+        # Identidade de fio do cliente opencode (via kore_wire): Accept: */*,
+        # User-Agent opencode/local/<ver>/cli, 4 headers de sessão com o mesmo sid,
+        # x-opencode-project sha1("directory:<path>"), x-opencode-client: cli.
+        sid = str((identity or {}).get("virtual_sid") or "") or _wire_session_id()
+        proj = str((identity or {}).get("virtual_project") or "") or _PROJECT_ID
+        hdrs = kore_wire.wire_headers(
+            auth=auth,
+            sid=sid,
+            project=proj,
+            include_opencode_identity=True,
+        )
+        # Preserve _UA_VERSION override if monkeypatched in tests.
+        if _UA_VERSION:
+            hdrs["User-Agent"] = f"opencode/local/{_UA_VERSION}/cli"
+        return hdrs
     hdrs = {
         "Content-Type": "application/json",
         "Accept": "text/event-stream, application/json" if stream else "application/json",
     }
-    if auth == PRIMARY_AUTH_HEADER:
-        # Identidade de fio do cliente opencode: sem ela o gateway free do
-        # opencode.ai recusa com 429 sintético (FreeUsageLimitError) em
-        # qualquer IP — não é quota. Quando o chat sofre reset in-place, a
-        # identidade virtual muda mantendo a conversa real intacta no cliente.
-        hdrs["User-Agent"] = f"opencode/local/{_opencode_ua_version()}/cli"
-        sid = str((identity or {}).get("virtual_sid") or "") or _wire_session_id()
-        proj = str((identity or {}).get("virtual_project") or "") or _PROJECT_ID
-        hdrs["x-opencode-session-id"] = sid
-        hdrs["x-opencode-session"] = sid
-        hdrs["x-session-affinity"] = sid
-        hdrs["x-session-id"] = sid
-        hdrs["x-opencode-project"] = proj
-        hdrs["x-opencode-client"] = "cli"
     if auth:
         hdrs["Authorization"] = auth
     return hdrs
+
+
+def _post_upstream(
+    url: str,
+    headers: dict[str, str],
+    body: bytes,
+    *,
+    timeout: float,
+    proxy: str | None,
+    impersonate: str,
+    stream: bool,
+    settings: dict[str, Any],
+) -> opennexus_impersonate.TransportResponse:
+    """Route through Bun bridge when running (no CONNECT), else fall back to curl_cffi/http.client."""
+    use_bridge = (not _UPSTREAM_OVERRIDE) and bool(settings.get("gateway_bridge_enabled", True))
+    if use_bridge and kore_bridge.is_running(timeout=0.25):
+        return kore_bridge.post(
+            url,
+            headers,
+            body,
+            timeout=timeout,
+            proxy=proxy,
+            stream=stream,
+        )
+    return opennexus_impersonate.post(
+        url,
+        headers,
+        body,
+        timeout=timeout,
+        proxy=proxy,
+        impersonate=impersonate,
+        stream=stream,
+    )
 
 
 def _peek_sse_frames(
@@ -686,11 +782,120 @@ def _json_to_sse_chunks(raw_body: bytes, fallback_model: str) -> list[bytes]:
     return out
 
 
+def _sse_to_json_completion(raw_bytes: bytes, fallback_model: str) -> bytes:
+    """Re-aggregate an upstream OpenAI SSE stream into a single JSON chat.completion response."""
+    cid = f"chatcmpl-{uuid.uuid4().hex[:20]}"
+    created = int(time.time())
+    model = fallback_model or "opennexus"
+    role = "assistant"
+    content_parts: list[str] = []
+    reasoning_parts: list[str] = []
+    tool_calls_map: dict[int, dict[str, Any]] = {}
+    finish_reason: str | None = None
+    usage: dict[str, Any] | None = None
+
+    text = raw_bytes.decode("utf-8", "replace")
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith(":"):
+            continue
+        if line.lower().startswith("data:"):
+            payload_str = line[5:].strip()
+        elif line.startswith("{"):
+            payload_str = line
+        else:
+            continue
+        if not payload_str or payload_str == "[DONE]":
+            continue
+        try:
+            obj = json.loads(payload_str)
+        except ValueError:
+            continue
+        if not isinstance(obj, dict):
+            continue
+        if obj.get("id"):
+            cid = str(obj["id"])
+        if obj.get("created"):
+            try:
+                created = int(obj["created"])
+            except (TypeError, ValueError):
+                pass
+        if obj.get("model"):
+            model = str(obj["model"])
+        if isinstance(obj.get("usage"), dict):
+            usage = obj["usage"]
+        choices = obj.get("choices")
+        if not isinstance(choices, list) or not choices:
+            continue
+        ch0 = choices[0] if isinstance(choices[0], dict) else {}
+        if ch0.get("finish_reason") is not None:
+            finish_reason = str(ch0["finish_reason"])
+        delta = ch0.get("delta") if isinstance(ch0.get("delta"), dict) else {}
+        if delta.get("role"):
+            role = str(delta["role"])
+        if isinstance(delta.get("content"), str):
+            content_parts.append(delta["content"])
+        if isinstance(delta.get("reasoning_content"), str):
+            reasoning_parts.append(delta["reasoning_content"])
+        tcs = delta.get("tool_calls")
+        if isinstance(tcs, list):
+            for tc in tcs:
+                if not isinstance(tc, dict):
+                    continue
+                idx = int(tc.get("index", 0) or 0)
+                slot = tool_calls_map.setdefault(
+                    idx,
+                    {
+                        "id": tc.get("id") or f"call_{uuid.uuid4().hex[:10]}",
+                        "type": tc.get("type") or "function",
+                        "function": {"name": "", "arguments": ""},
+                    },
+                )
+                if tc.get("id"):
+                    slot["id"] = str(tc["id"])
+                if tc.get("type"):
+                    slot["type"] = str(tc["type"])
+                fn = tc.get("function")
+                if isinstance(fn, dict):
+                    if isinstance(fn.get("name"), str):
+                        slot["function"]["name"] += fn["name"]
+                    if isinstance(fn.get("arguments"), str):
+                        slot["function"]["arguments"] += fn["arguments"]
+
+    message: dict[str, Any] = {
+        "role": role,
+        "content": "".join(content_parts) if content_parts else (None if tool_calls_map else ""),
+    }
+    if reasoning_parts:
+        message["reasoning_content"] = "".join(reasoning_parts)
+    if tool_calls_map:
+        message["tool_calls"] = [tool_calls_map[k] for k in sorted(tool_calls_map)]
+
+    result: dict[str, Any] = {
+        "id": cid,
+        "object": "chat.completion",
+        "created": created,
+        "model": model,
+        "choices": [
+            {
+                "index": 0,
+                "message": message,
+                "finish_reason": finish_reason or ("tool_calls" if tool_calls_map else "stop"),
+            }
+        ],
+    }
+    if usage is not None:
+        result["usage"] = usage
+    return json.dumps(result, ensure_ascii=False).encode("utf-8")
+
+
 def _build_attempt_plan(
     req_payload: dict[str, Any],
     settings: dict[str, Any],
+    *,
+    endpoint: str = "chat",
 ) -> list[dict[str, Any]]:
-    """Build ordered failover plan: requested -> free models -> degraded+rotate -> backends."""
+    """Build ordered failover plan: requested -> free models -> degraded (ceiling max_attempts) -> backends."""
     max_attempts = max(1, min(12, int(settings.get("gateway_attempts", 4) or 4)))
     requested = str(req_payload.get("model") or "").strip()
     if "/" in requested:
@@ -698,32 +903,38 @@ def _build_attempt_plan(
 
     models = _available_models()
     plan: list[dict[str, Any]] = []
-    primary_url = _UPSTREAM_OVERRIDE or PRIMARY_UPSTREAM_URL
+    default_primary = PRIMARY_RESPONSES_URL if endpoint == "responses" else PRIMARY_UPSTREAM_URL
+    primary_url = _UPSTREAM_OVERRIDE or default_primary
     primary_open = not _is_in_cooldown(PRIMARY_TIER_KEY)
+
+    # Reserve 1 slot within max_attempts for the final degraded step when max_attempts >= 2.
+    normal_ceiling = max(1, max_attempts - 1) if max_attempts >= 2 else 1
 
     if primary_open and requested and not _is_in_cooldown(requested):
         plan.append({"url": primary_url, "auth": PRIMARY_AUTH_HEADER, "model": requested,
-                     "degrade": False, "rotate": False, "tier": "primary"})
+                     "degrade": False, "rotate": False, "tier": "primary", "is_primary_model": True})
 
     if primary_open:
         for m in models:
+            if len(plan) >= normal_ceiling:
+                break
             if m == requested or _is_in_cooldown(m):
                 continue
             plan.append({"url": primary_url, "auth": PRIMARY_AUTH_HEADER, "model": m,
-                         "degrade": False, "rotate": False, "tier": "primary"})
-            if len(plan) >= max_attempts:
-                break
+                         "degrade": False, "rotate": False, "tier": "primary", "is_primary_model": (len(plan) == 0)})
 
-        # Degraded payload + fresh egress as next tier
+        # Final degraded primary step (strips images; respects max_attempts ceiling).
         fallback_m = requested or (models[0] if models else DEFAULT_FREE_MODELS[0])
-        plan.append({"url": primary_url, "auth": PRIMARY_AUTH_HEADER, "model": fallback_m,
-                     "degrade": True, "rotate": True, "tier": "primary"})
+        if len(plan) < max_attempts and (plan or not _is_in_cooldown(fallback_m)):
+            plan.append({"url": primary_url, "auth": PRIMARY_AUTH_HEADER, "model": fallback_m,
+                         "degrade": True, "rotate": False, "tier": "primary", "is_primary_model": (len(plan) == 0)})
 
-    # Neutral keyless backends as final cascade
-    for b in _select_backends(settings):
-        if not _is_in_cooldown("backend:" + b["id"]):
-            plan.append({"url": b["url"], "auth": "", "model": b["model"],
-                         "degrade": True, "rotate": False, "backend": b["id"], "tier": "backend"})
+    # Neutral keyless backends as final cascade (chat completions only, when enabled)
+    if endpoint != "responses" and bool(settings.get("gateway_keyless_fallback", True)):
+        for b in _select_backends(settings):
+            if not _is_in_cooldown("backend:" + b["id"]):
+                plan.append({"url": b["url"], "auth": "", "model": b["model"],
+                             "degrade": True, "rotate": False, "backend": b["id"], "tier": "backend"})
 
     return plan
 
@@ -737,12 +948,15 @@ def _memory_header_value(meta: dict[str, Any]) -> str:
 
 
 def _prepare_payload(raw_payload: dict[str, Any], settings: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    caps: dict[str, Any] = {}
-    if isinstance(settings.get("gateway_context_caps"), dict):
-        caps.update(settings["gateway_context_caps"])
-    if settings.get("gateway_max_tokens"):
-        caps["max_tokens"] = settings["gateway_max_tokens"]
-    out = opennexus_context.sanitize(raw_payload, caps)
+    if bool(settings.get("gateway_context_sanitize", True)):
+        caps: dict[str, Any] = {}
+        if isinstance(settings.get("gateway_context_caps"), dict):
+            caps.update(settings["gateway_context_caps"])
+        if settings.get("gateway_max_tokens"):
+            caps["max_tokens"] = settings["gateway_max_tokens"]
+        out = opennexus_context.sanitize(raw_payload, caps)
+    else:
+        out = dict(raw_payload)
     mem_enabled = bool(settings.get("memory_enabled", True))
     out, meta = opennexus_memory.consume(out, settings) if mem_enabled else (out, {})
     key, name = opennexus_memory.project_from_payload(out)
@@ -778,13 +992,16 @@ class _GatewayHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-API-Key")
         self.send_header("Access-Control-Max-Age", "86400")
 
-    def _send_json(self, code: int, data: Any) -> None:
+    def _send_json(self, code: int, data: Any, extra_headers: dict[str, str] | None = None) -> None:
         raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self._cors_headers()
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(k, v)
         self.end_headers()
         self.wfile.write(raw)
 
@@ -816,7 +1033,11 @@ class _GatewayHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
-        if path not in ("/v1/chat/completions", "/chat/completions"):
+        if path in ("/v1/chat/completions", "/chat/completions"):
+            endpoint = "chat"
+        elif path in ("/v1/responses", "/responses"):
+            endpoint = "responses"
+        else:
             return self._send_json(404, {"error": {"message": f"Not found: {path}", "type": "invalid_request_error"}})
 
         try:
@@ -828,6 +1049,8 @@ class _GatewayHandler(BaseHTTPRequestHandler):
 
         try:
             raw_in = self.rfile.read(length)
+            if "gzip" in (self.headers.get("Content-Encoding") or "").lower():
+                raw_in = gzip.decompress(raw_in)
             req_obj = json.loads(raw_in.decode("utf-8"))
             if not isinstance(req_obj, dict):
                 raise ValueError("JSON object required")
@@ -838,22 +1061,69 @@ class _GatewayHandler(BaseHTTPRequestHandler):
         settings = _load_settings()
         cooldown_default = float(settings.get("gateway_cooldown_seconds", 45) or 45)
         impersonate_prof = str(settings.get("gateway_impersonate") or "chrome124")
+        wait_egress_s = float(settings.get("gateway_wait_egress_s", DEFAULT_WAIT_EGRESS_S) or DEFAULT_WAIT_EGRESS_S)
+        allow_direct = bool(settings.get("gateway_allow_direct", False))
 
         with _LOCK:
             _STATS["requests"] += 1
             if want_stream:
                 _STATS["stream_requests"] += 1
 
-        prepared, mem_meta = _prepare_payload(req_obj, settings)
-        plan = _build_attempt_plan(prepared, settings)
+        if endpoint == "chat":
+            prepared, mem_meta = _prepare_payload(req_obj, settings)
+        else:
+            prepared = dict(req_obj)
+            mem_meta = {"key": "global", "project": "global", "captured": 0, "injected": 0}
+
+        plan = _build_attempt_plan(prepared, settings, endpoint=endpoint)
+        if not plan:
+            retry_ms = _min_cooldown_remaining_ms()
+            retry_s = max(1, int((retry_ms + 999) // 1000))
+            with _LOCK:
+                _STATS["errors"] += 1
+                _STATS["last_status"] = 429
+            return self._send_json(
+                429,
+                {
+                    "error": {
+                        "message": "All candidate models are currently in cooldown.",
+                        "type": "rate_limit_error",
+                        "retry_after_ms": retry_ms,
+                    }
+                },
+                extra_headers={"Retry-After": str(retry_s)},
+            )
+
+        # Fail-closed: when egress is expected, hold until the tunnel validates (up to wait_egress_s).
+        # Never leak through the residential IP unless gateway_allow_direct=true.
+        egress_required = _egress_expected(settings)
+        initial_proxy: str | None = None
+        if not _UPSTREAM_OVERRIDE:
+            if egress_required:
+                initial_proxy = _wait_egress(wait_egress_s)
+                if not initial_proxy:
+                    with _LOCK:
+                        _STATS["errors"] += 1
+                        _STATS["last_status"] = 503
+                    return self._send_json(
+                        503,
+                        {
+                            "error": {
+                                "message": "Egress tunnel unavailable (fail-closed).",
+                                "type": "egress_unavailable",
+                            }
+                        },
+                    )
+            else:
+                initial_proxy = _active_proxy_url()
 
         real_sid = _extract_real_session_id(self.headers, prepared)
         identity = _get_virtual_identity(real_sid)
         inplace_enabled = bool(settings.get("gateway_inplace_reset", True))
         try:
-            max_inplace = max(1, min(3, int(settings.get("gateway_inplace_retries", 2) or 2)))
+            max_inplace = max(1, min(3, int(settings.get("gateway_inplace_retries", 1) or 1)))
         except (TypeError, ValueError):
-            max_inplace = 2
+            max_inplace = 1
         inplace_attempts = 0
 
         last_status = 502
@@ -881,23 +1151,47 @@ class _GatewayHandler(BaseHTTPRequestHandler):
 
             payload_step = _apply_virtual_payload(dict(prepared), identity)
             payload_step["model"] = step["model"]
-            if step.get("degrade"):
+            if step.get("degrade") and endpoint == "chat":
                 payload_step = opennexus_context.degrade_images(payload_step)
 
+            # Forced upstream stream:true + validated body shape (system head + <env> + tools)
+            # for /chat/completions on primary opencode.ai tier.
+            # /responses respects the client's stream flag verbatim.
+            force_upstream_stream = (endpoint == "chat" and step.get("tier") == "primary")
+            upstream_stream = True if force_upstream_stream else want_stream
+            if force_upstream_stream:
+                payload_step["stream"] = True
+                if not _UPSTREAM_OVERRIDE or bool(settings.get("gateway_enforce_wire_shape", False)):
+                    payload_step = kore_wire.ensure_wire_body_shape(payload_step)
+
             body_bytes = json.dumps(payload_step, ensure_ascii=False).encode("utf-8")
-            proxy_url = None if _UPSTREAM_OVERRIDE else _active_proxy_url()
-            hdrs = _upstream_headers(want_stream, step.get("auth", ""), identity=identity)
+            if _UPSTREAM_OVERRIDE:
+                proxy_url = None
+            elif step.get("degrade") and allow_direct and not _active_proxy_url():
+                proxy_url = None
+            else:
+                proxy_url = _active_proxy_url() or (initial_proxy if attempt_num == 1 else None)
+                if not proxy_url and egress_required:
+                    proxy_url = _wait_egress(wait_egress_s)
+                    if not proxy_url and not allow_direct:
+                        last_status = 503
+                        last_body = b'{"error":{"message":"Egress tunnel unavailable (fail-closed).","type":"egress_unavailable"}}'
+                        last_ctype = "application/json; charset=utf-8"
+                        break
+
+            hdrs = _upstream_headers(upstream_stream, step.get("auth", ""), identity=identity)
             step_impersonate = _select_tls_profile(impersonate_prof, identity)
 
             try:
-                resp = opennexus_impersonate.post(
+                resp = _post_upstream(
                     step["url"],
                     hdrs,
                     body_bytes,
                     timeout=45.0,
                     proxy=proxy_url,
                     impersonate=step_impersonate,
-                    stream=want_stream,
+                    stream=upstream_stream,
+                    settings=settings,
                 )
             except Exception as exc:  # noqa: BLE001
                 _log(f"attempt {attempt_num} ({step['model']}) transport error: {exc}")
@@ -918,6 +1212,8 @@ class _GatewayHandler(BaseHTTPRequestHandler):
                 old_bucket = "" if _UPSTREAM_OVERRIDE else _ip_bucket(_probe_egress_ip(proxy_url, timeout=2.5))
                 identity = _bump_virtual_identity(real_sid)
                 rot = _rotate_egress(force=(inplace_attempts > 1))
+                if not _UPSTREAM_OVERRIDE and egress_required:
+                    _wait_egress(min(wait_egress_s, 10.0))
                 new_ip = "" if _UPSTREAM_OVERRIDE else (
                     str(rot.get("ip") or "") or _probe_egress_ip(_active_proxy_url(), timeout=3.0)
                 )
@@ -951,10 +1247,12 @@ class _GatewayHandler(BaseHTTPRequestHandler):
                 step_idx -= 1
                 return True
 
-            if code in (429, 503):
+            # 429 and selected 5xx (502/503/504/529):
+            # 429 on the primary model triggers immediate rotation (1 per request by default).
+            if code in (429, 502, 503, 504, 529):
                 err_bytes = resp.read_all()
                 last_status, last_body, last_ctype = code, err_bytes, ctype
-                if code == 429 and _try_inplace_retry("http_429"):
+                if code == 429 and step.get("is_primary_model", True) and _try_inplace_retry("http_429"):
                     continue
                 cd_sec = _parse_cooldown_seconds(resp.headers, err_bytes, cooldown_default)
                 _mark_cooldown(cd_key, cd_sec)
@@ -968,7 +1266,7 @@ class _GatewayHandler(BaseHTTPRequestHandler):
 
                 # Some upstreams answer 200, emit keepalive comments (`: ping`), and then push
                 # an error event as the first data frame. Peeking past comments keeps fallback alive.
-                if want_stream and is_sse:
+                if upstream_stream and is_sse:
                     stream_iter = resp.iter_chunks()
                     try:
                         buffered_chunks, probe = _peek_sse_frames(stream_iter)
@@ -1020,8 +1318,22 @@ class _GatewayHandler(BaseHTTPRequestHandler):
                         resp.close()
                     return
 
-                data = resp.read_all()
-                if settings.get("memory_enabled", True) and settings.get("memory_autolearn"):
+                # Client requested non-streaming JSON. If we forced upstream SSE, re-aggregate it.
+                if is_sse and stream_iter is not None:
+                    try:
+                        all_parts = list(buffered_chunks)
+                        for chunk in stream_iter:
+                            if chunk:
+                                all_parts.append(chunk)
+                    finally:
+                        resp.close()
+                    data = _sse_to_json_completion(b"".join(all_parts), step["model"])
+                    out_ctype = "application/json; charset=utf-8"
+                else:
+                    data = resp.read_all()
+                    out_ctype = ctype or "application/json; charset=utf-8"
+
+                if endpoint == "chat" and settings.get("memory_enabled", True) and settings.get("memory_autolearn"):
                     extra_cap = opennexus_memory.capture_autolearn(
                         data,
                         str(mem_meta.get("key") or "global"),
@@ -1032,7 +1344,7 @@ class _GatewayHandler(BaseHTTPRequestHandler):
                         mem_meta["captured"] = int(mem_meta.get("captured") or 0) + extra_cap
                 self.send_response(code)
                 self._cors_headers()
-                self.send_header("Content-Type", ctype or "application/json; charset=utf-8")
+                self.send_header("Content-Type", out_ctype)
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Kore-Memory", _memory_header_value(mem_meta))
@@ -1047,10 +1359,10 @@ class _GatewayHandler(BaseHTTPRequestHandler):
             err_bytes = resp.read_all()
             last_status, last_body, last_ctype = code, err_bytes, ctype
 
-            # 402/403 and a 400 carrying a quota hint are the same class of limit as 429:
-            # try an in-place reset first, otherwise cool the target down and keep walking.
-            if code in (402, 403) or (code == 400 and _QUOTA_HINT_RE.search(_body_text(err_bytes))):
-                if _try_inplace_retry(f"http_{code}"):
+            # 402/403 and 400/500 carrying a quota hint are the same class of limit as 429:
+            # try an in-place reset first on primary, otherwise cool the target down and keep walking.
+            if code in (402, 403) or (code in (400, 500) and _QUOTA_HINT_RE.search(_body_text(err_bytes))):
+                if step.get("is_primary_model", True) and _try_inplace_retry(f"http_{code}"):
                     continue
                 cd_sec = _parse_cooldown_seconds(resp.headers, err_bytes, cooldown_default)
                 _mark_cooldown(cd_key, cd_sec)
@@ -1226,6 +1538,7 @@ def _local_base_alive(base_url: str, timeout: float = 0.4) -> bool:
 
 def status() -> dict[str, Any]:
     """Return live gateway status, counters, active cooldowns, and base URL."""
+    _sync_egress_epoch()
     now = time.time()
     with _LOCK:
         running = _SERVER is not None
@@ -1243,6 +1556,8 @@ def status() -> dict[str, Any]:
         "base_url": f"http://{host}:{port}/v1",
         "uptime_seconds": uptime,
         "impersonate_available": opennexus_impersonate.is_available(),
+        "bridge": kore_bridge.status(),
+        "wire_assets": kore_wire.assets_status(),
         "requests": stats_copy["requests"],
         "failovers": stats_copy["failovers"],
         "rotations": stats_copy["rotations"],
@@ -1259,23 +1574,68 @@ def status() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- provider registration
-def provider_config(port: int | None = None) -> dict[str, Any]:
-    """Build the opencode.json provider block pointing OpenCode at this gateway."""
+def provider_config(port: int | None = None, *, v2: bool = True) -> dict[str, Any]:
+    """Build the opencode.json provider block pointing ``opencode`` and ``opennexus`` at this gateway."""
     p = port if port is not None else _running_port()
+    base_url = f"http://{DEFAULT_HOST}:{p}/v1"
     models_map = {m: {"name": m} for m in _available_models()}
+    if v2:
+        return {
+            "providers": {
+                "opencode": {
+                    "settings": {
+                        "baseURL": base_url,
+                        "apiKey": "public",
+                    },
+                },
+                "opennexus": {
+                    "package": "@ai-sdk/openai-compatible",
+                    "name": "OpenNexus Local Gateway",
+                    "settings": {
+                        "baseURL": base_url,
+                        "apiKey": "opennexus-local",
+                    },
+                    "models": models_map,
+                },
+            }
+        }
     return {
         "provider": {
+            "opencode": {
+                "options": {
+                    "baseURL": base_url,
+                    "apiKey": "public",
+                },
+            },
             "opennexus": {
                 "npm": "@ai-sdk/openai-compatible",
                 "name": "OpenNexus Local Gateway",
                 "options": {
-                    "baseURL": f"http://{DEFAULT_HOST}:{p}/v1",
+                    "baseURL": base_url,
                     "apiKey": "opennexus-local",
                 },
                 "models": models_map,
-            }
+            },
         }
     }
+
+
+def _extract_provider_base_url(entry: Any) -> str:
+    if not isinstance(entry, dict):
+        return ""
+    for sub_key in ("settings", "options"):
+        sub = entry.get(sub_key)
+        if isinstance(sub, dict) and sub.get("baseURL"):
+            return str(sub["baseURL"]).strip()
+    return ""
+
+
+def _is_local_gateway_url(url: str) -> bool:
+    try:
+        parsed = urllib.parse.urlparse(url)
+        return (parsed.hostname or "").lower() in ("127.0.0.1", "localhost", "::1")
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _strip_comments(text: str) -> str:
@@ -1322,7 +1682,7 @@ def _strip_jsonc(text: str) -> str:
 
 
 def register_provider(path: str | Path | None = None, port: int | None = None) -> dict[str, Any]:
-    """Merge provider.opennexus into opencode.json atomically with a named backup."""
+    """Point provider ``opencode`` (and ``opennexus``) at http://127.0.0.1:<port>/v1 in opencode.json."""
     target = Path(path) if path else _opencode_config_path()
     try:
         before = target.read_bytes() if target.is_file() else b""
@@ -1331,20 +1691,37 @@ def register_provider(path: str | Path | None = None, port: int | None = None) -
             parsed = json.loads(_strip_jsonc(before.decode("utf-8-sig")))
             if isinstance(parsed, dict):
                 data = parsed
-        prov = data.get("provider")
+
+        # Detect OpenCode 2.x ("providers" + "settings") vs legacy v1 ("provider" + "options").
+        use_v2 = ("providers" in data) or ("provider" not in data)
+        root_key = "providers" if use_v2 else "provider"
+        sub_key = "settings" if use_v2 else "options"
+
+        prov = data.get(root_key)
         if not isinstance(prov, dict):
             prov = {}
-            data["provider"] = prov
-        block = provider_config(port)["provider"]["opennexus"]
-        base_url = str(block.get("options", {}).get("baseURL") or "")
-        existing = prov.get("opennexus")
-        if isinstance(existing, dict):
-            old_url = str((existing.get("options") or {}).get("baseURL") or "").strip()
+            data[root_key] = prov
+
+        gen = provider_config(port, v2=use_v2)[root_key]
+        nx_block = gen["opennexus"]
+        base_url = str(nx_block[sub_key]["baseURL"])
+
+        for check_key in ("opencode", "opennexus"):
+            old_url = _extract_provider_base_url(prov.get(check_key))
             if old_url and old_url != base_url and _local_base_alive(old_url):
                 _log(f"register_provider: live gateway already registered at {old_url}; keeping it")
                 return {"ok": True, "registered": True, "changed": False, "kept": True,
                         "path": str(target), "baseURL": old_url}
-        prov["opennexus"] = block
+
+        existing_oc = prov.get("opencode")
+        oc_entry = dict(existing_oc) if isinstance(existing_oc, dict) else {}
+        oc_sub = dict(oc_entry.get(sub_key)) if isinstance(oc_entry.get(sub_key), dict) else {}
+        oc_sub["baseURL"] = base_url
+        oc_sub.setdefault("apiKey", "public")
+        oc_entry[sub_key] = oc_sub
+        prov["opencode"] = oc_entry
+        prov["opennexus"] = nx_block
+
         after_bytes = (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
         # Re-registering the same block on every boot must not rewrite the file
@@ -1361,8 +1738,8 @@ def register_provider(path: str | Path | None = None, port: int | None = None) -
                     before=before,
                     after=after_bytes,
                     kind="opencode-config",
-                    reason="Registrar provider.opennexus do modo complexo no opencode.json",
-                    changes=[f"provider.opennexus -> http://{DEFAULT_HOST}:{port or _running_port()}/v1"],
+                    reason=f"Registrar {root_key}.opencode e {root_key}.opennexus apontando para o gateway local",
+                    changes=[f"{root_key}.opencode / {root_key}.opennexus -> {base_url}"],
                     revert=["Abra Configurações > Backups e clique em Reverter em opencode.json (gateway)."],
                     mode="complex",
                 )
@@ -1382,7 +1759,7 @@ def register_provider(path: str | Path | None = None, port: int | None = None) -
         finally:
             if tmp is not None:
                 tmp.unlink(missing_ok=True)
-        _log(f"registered provider.opennexus in {target}")
+        _log(f"registered {root_key}.opencode and {root_key}.opennexus in {target}")
         return {"ok": True, "registered": True, "changed": True, "path": str(target), "baseURL": base_url}
     except Exception as exc:  # noqa: BLE001
         _log(f"register_provider failed: {exc}")
@@ -1390,7 +1767,7 @@ def register_provider(path: str | Path | None = None, port: int | None = None) -
 
 
 def unregister_provider(path: str | Path | None = None, port: int | None = None) -> dict[str, Any]:
-    """Remove provider.opennexus from opencode.json atomically with a named backup."""
+    """Remove local gateway routing from ``opencode`` and ``opennexus`` in opencode.json."""
     target = Path(path) if path else _opencode_config_path()
     if not target.is_file():
         return {"ok": True, "registered": False, "changed": False, "path": str(target)}
@@ -1399,19 +1776,49 @@ def unregister_provider(path: str | Path | None = None, port: int | None = None)
         parsed = json.loads(_strip_jsonc(before.decode("utf-8-sig")))
         if not isinstance(parsed, dict):
             return {"ok": True, "registered": False, "changed": False, "path": str(target)}
-        prov = parsed.get("provider")
-        if not isinstance(prov, dict) or "opennexus" not in prov:
-            return {"ok": True, "registered": False, "changed": False, "path": str(target)}
+
         own_url = f"http://{DEFAULT_HOST}:{port if port is not None else _running_port()}/v1"
-        existing = prov.get("opennexus")
-        if isinstance(existing, dict):
-            old_url = str((existing.get("options") or {}).get("baseURL") or "").strip()
-            if old_url and old_url != own_url and _local_base_alive(old_url):
-                _log(f"unregister_provider: {old_url} belongs to another live gateway; keeping it")
-                return {"ok": True, "registered": True, "changed": False, "kept": True, "path": str(target)}
-        del prov["opennexus"]
-        if not prov:
-            parsed.pop("provider", None)
+        modified = False
+
+        for root_key, sub_key in (("providers", "settings"), ("provider", "options")):
+            prov = parsed.get(root_key)
+            if not isinstance(prov, dict):
+                continue
+            for check_key in ("opencode", "opennexus"):
+                old_url = _extract_provider_base_url(prov.get(check_key))
+                if old_url and old_url != own_url and _local_base_alive(old_url):
+                    _log(f"unregister_provider: {old_url} belongs to another live gateway; keeping it")
+                    return {"ok": True, "registered": True, "changed": False, "kept": True, "path": str(target)}
+
+            if "opennexus" in prov:
+                del prov["opennexus"]
+                modified = True
+
+            oc_entry = prov.get("opencode")
+            if isinstance(oc_entry, dict):
+                oc_url = _extract_provider_base_url(oc_entry)
+                if oc_url == own_url or _is_local_gateway_url(oc_url):
+                    oc_copy = dict(oc_entry)
+                    sub = dict(oc_copy.get(sub_key)) if isinstance(oc_copy.get(sub_key), dict) else {}
+                    sub.pop("baseURL", None)
+                    if sub.get("apiKey") == "public":
+                        sub.pop("apiKey", None)
+                    if sub:
+                        oc_copy[sub_key] = sub
+                    else:
+                        oc_copy.pop(sub_key, None)
+                    if oc_copy:
+                        prov["opencode"] = oc_copy
+                    else:
+                        del prov["opencode"]
+                    modified = True
+
+            if not prov:
+                parsed.pop(root_key, None)
+
+        if not modified:
+            return {"ok": True, "registered": False, "changed": False, "path": str(target)}
+
         after_bytes = (json.dumps(parsed, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
         try:
@@ -1422,8 +1829,8 @@ def unregister_provider(path: str | Path | None = None, port: int | None = None)
                 before=before,
                 after=after_bytes,
                 kind="opencode-config",
-                reason="Remover provider.opennexus ao sair do modo complexo",
-                changes=["Removido provider.opennexus"],
+                reason="Remover roteamento local do gateway em opencode.json",
+                changes=["Removido override local de opencode / opennexus"],
                 revert=["Abra Configurações > Backups e clique em Reverter em opencode.json (gateway)."],
                 mode="complex",
             )
@@ -1442,7 +1849,7 @@ def unregister_provider(path: str | Path | None = None, port: int | None = None)
         finally:
             if tmp is not None:
                 tmp.unlink(missing_ok=True)
-        _log(f"unregistered provider.opennexus from {target}")
+        _log(f"unregistered gateway providers from {target}")
         return {"ok": True, "registered": False, "changed": True, "path": str(target)}
     except Exception as exc:  # noqa: BLE001
         _log(f"unregister_provider failed: {exc}")
@@ -1461,7 +1868,15 @@ def env_overrides(port: int | None = None) -> dict[str, str]:
 
 
 def start_for_mode() -> dict[str, Any]:
-    """Start gateway, wait up to 1s for /health, and register provider (with rollback on error)."""
+    """Start Bun bridge (best-effort), start gateway, wait for /health, and register provider."""
+    settings = _load_settings()
+    if bool(settings.get("gateway_bridge_enabled", True)):
+        br = kore_bridge.start()
+        if not br.get("ok") or not br.get("running"):
+            _log(f"Bun bridge not started (falling back to curl_cffi): {br.get('error') or 'unavailable'}")
+        else:
+            _log(f"Bun bridge ready on {br.get('url')} ({br.get('command')})")
+
     st = serve(background=True)
     if not st.get("ok") or not st.get("running"):
         return {"ok": False, "error": st.get("error") or "Falha ao iniciar o gateway local."}
@@ -1488,36 +1903,185 @@ def start_for_mode() -> dict[str, Any]:
 
 
 def stop_for_mode() -> dict[str, Any]:
-    """Stop gateway, unregister provider (with backup), and clean up port state."""
+    """Stop gateway, stop Bun bridge, unregister provider (with backup), and clean up port state."""
     port = _running_port()
     stop()
+    try:
+        kore_bridge.stop()
+    except Exception:  # noqa: BLE001
+        pass
     unreg = unregister_provider(port=port)
     return {**status(), "unregistered": bool(unreg.get("ok")), "config_error": unreg.get("error", "")}
 
 
+def probe_quota(
+    model: str | None = None,
+    *,
+    proxy_url: str | None = None,
+    force: bool = False,
+) -> dict[str, Any]:
+    """Single-shot quota probe via the Bun bridge using the validated wire recipe.
+
+    - Without the Bun bridge, returns ``inconclusive=True`` (never falls back to
+      ``curl_cffi``, which produces synthetic 429s by TLS fingerprint).
+    - Without complete frozen wire assets (298+ real tools + system head + <env>),
+      returns ``inconclusive=True`` unless ``force=True``.
+    - Never re-probes an exit bucket that already returned 429 within its window
+      (prevents abuse-penalty escalation).
+    """
+    t0 = time.monotonic()
+    target_model = (model or DEFAULT_FREE_MODELS[0]).strip()
+
+    if not kore_bridge.is_running(timeout=0.4):
+        return {
+            "ok": False,
+            "inconclusive": True,
+            "reason": "bun_bridge_unavailable",
+            "status": 0,
+            "engine": "none",
+            "elapsed_ms": int((time.monotonic() - t0) * 1000),
+        }
+
+    assets = kore_wire.assets_status()
+    if not assets.get("complete") and not force:
+        return {
+            "ok": False,
+            "inconclusive": True,
+            "reason": "wire_assets_incomplete",
+            "assets": assets,
+            "status": 0,
+            "engine": "bun-bridge",
+            "elapsed_ms": int((time.monotonic() - t0) * 1000),
+        }
+
+    effective_proxy = proxy_url if proxy_url is not None else _active_proxy_url()
+    exit_ip = _probe_egress_ip(effective_proxy, timeout=3.0) if effective_proxy else ""
+    exit_bucket = _ip_bucket(exit_ip)
+
+    now = time.time()
+    if exit_bucket and not force:
+        with _LOCK:
+            until = _PROBED_EXIT_429.get(exit_bucket, 0.0)
+            if until > now:
+                return {
+                    "ok": False,
+                    "skipped": True,
+                    "reason": "exit_already_429",
+                    "exit_bucket": exit_bucket,
+                    "retry_after_s": round(until - now, 1),
+                    "status": 429,
+                    "engine": "bun-bridge",
+                    "elapsed_ms": int((time.monotonic() - t0) * 1000),
+                }
+
+    payload_bytes = json.dumps(kore_wire.build_probe_payload(target_model), ensure_ascii=False).encode("utf-8")
+    hdrs = kore_wire.wire_headers(auth="public")
+    try:
+        resp = kore_bridge.post(
+            _UPSTREAM_OVERRIDE or PRIMARY_UPSTREAM_URL,
+            hdrs,
+            payload_bytes,
+            timeout=20.0,
+            proxy=effective_proxy,
+            stream=True,
+        )
+        try:
+            if 200 <= resp.status < 300:
+                stream_iter = resp.iter_chunks()
+                _chunks, preview_bytes = _peek_sse_frames(stream_iter, max_chunks=4, max_bytes=2048)
+            else:
+                preview_bytes = resp.read_all()[:512]
+        finally:
+            resp.close()
+
+        ms = int((time.monotonic() - t0) * 1000)
+        ctype = resp.headers.get("content-type", "")
+        ra_raw = resp.headers.get("retry-after", "").strip()
+
+        if resp.status == 429:
+            cd = _parse_cooldown_seconds(resp.headers, preview_bytes, 300.0)
+            if exit_bucket:
+                with _LOCK:
+                    _PROBED_EXIT_429[exit_bucket] = time.time() + cd
+            return {
+                "ok": False,
+                "inconclusive": False,
+                "status": 429,
+                "reason": "quota_429",
+                "exit_bucket": exit_bucket,
+                "retry_after": ra_raw,
+                "cooldown_s": round(cd, 1),
+                "content_type": ctype,
+                "engine": resp.engine,
+                "elapsed_ms": ms,
+                "preview": preview_bytes[:200].decode("utf-8", "replace"),
+            }
+
+        if resp.status == 403 and "text/html" in ctype.lower():
+            return {
+                "ok": False,
+                "inconclusive": False,
+                "status": 403,
+                "reason": "cloudflare_403_html",
+                "exit_bucket": exit_bucket,
+                "content_type": ctype,
+                "engine": resp.engine,
+                "elapsed_ms": ms,
+                "preview": preview_bytes[:200].decode("utf-8", "replace"),
+            }
+
+        return {
+            "ok": 200 <= resp.status < 300,
+            "inconclusive": False,
+            "status": resp.status,
+            "exit_bucket": exit_bucket,
+            "content_type": ctype,
+            "engine": resp.engine,
+            "elapsed_ms": ms,
+            "preview": preview_bytes[:200].decode("utf-8", "replace"),
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "ok": False,
+            "inconclusive": True,
+            "reason": "bridge_transport_error",
+            "status": 0,
+            "engine": "bun-bridge",
+            "elapsed_ms": int((time.monotonic() - t0) * 1000),
+            "error": str(exc),
+        }
+
+
 def self_test() -> dict[str, Any]:
-    """Probe the primary public upstream endpoint and report HTTP status and content-type."""
+    """Probe the primary public upstream endpoint (via Bun bridge when available, always stream:true)."""
+    if kore_bridge.is_running(timeout=0.3) and kore_wire.assets_status().get("complete"):
+        return probe_quota()
+
     payload = json.dumps({
         "model": DEFAULT_FREE_MODELS[0],
         "messages": [{"role": "user", "content": "Reply with OK"}],
         "max_tokens": 16,
-        "stream": False,
+        "stream": True,
     }).encode("utf-8")
     settings = _load_settings()
     impersonate_prof = str(settings.get("gateway_impersonate") or "chrome124")
     proxy_url = _active_proxy_url()
     t0 = time.monotonic()
     try:
-        resp = opennexus_impersonate.post(
-            PRIMARY_UPSTREAM_URL,
-            _upstream_headers(False, PRIMARY_AUTH_HEADER),
+        resp = _post_upstream(
+            _UPSTREAM_OVERRIDE or PRIMARY_UPSTREAM_URL,
+            _upstream_headers(True, PRIMARY_AUTH_HEADER),
             payload,
             timeout=15.0,
             proxy=proxy_url,
             impersonate=impersonate_prof,
-            stream=False,
+            stream=True,
+            settings=settings,
         )
-        body = resp.read_all()
+        try:
+            body = resp.read_all()
+        finally:
+            resp.close()
         ms = int((time.monotonic() - t0) * 1000)
         return {
             "ok": 200 <= resp.status < 300,
@@ -1548,6 +2112,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--register", nargs="?", const="", default=None, metavar="PATH",
                         help="Register provider.opennexus in opencode.json (optional PATH) and exit")
     parser.add_argument("--self-test", action="store_true", help="Probe primary upstream and exit")
+    parser.add_argument("--probe-quota", action="store_true", help="Run validated Bun-bridge quota probe and exit")
     args = parser.parse_args(argv)
 
     if args.print_config:
@@ -1555,6 +2120,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.register is not None:
         res = register_provider(path=(args.register or None), port=args.port)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0 if res.get("ok") else 1
+    if args.probe_quota:
+        res = probe_quota()
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0 if res.get("ok") else 1
     if args.self_test:

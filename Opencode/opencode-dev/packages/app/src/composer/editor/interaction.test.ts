@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test"
-import { shouldHandlePasteAsAttachment } from "./interaction"
+import { createRoot } from "solid-js"
+import { createStore } from "solid-js/store"
+import type { ComposerPersistedState } from "../types"
+import { createComposerEditor, shouldHandlePasteAsAttachment } from "./interaction"
 
 test("handles clipboard files, and native images only when the clipboard has no text", () => {
   expect(shouldHandlePasteAsAttachment(clipboard(), false)).toBe(false)
@@ -23,3 +26,32 @@ test("pastes rich text as text even when the clipboard also carries a rendered i
 function clipboard(types: string[] = [], items: Array<{ kind: string }> = []) {
   return { types, items }
 }
+
+test("dictation sends once in a blank chat and leaves existing drafts for review", () => {
+  createRoot((dispose) => {
+    const store = createStore<ComposerPersistedState>({
+      prompt: [{ type: "text", content: "", start: 0, end: 0 }],
+      cursor: 0,
+      context: { items: [] },
+    })
+    const sent: string[] = []
+    const editor = createComposerEditor({
+      store,
+      commands: () => [],
+      context: () => [],
+      searchContextFiles: () => [],
+      view: {
+        submit: {
+          stopping: () => false,
+          onStop: () => {},
+          onSubmit: () => sent.push(store[0].prompt.map((p) => ("content" in p ? p.content : "")).join("")),
+        },
+      },
+    })
+    editor.dictate("Olá")
+    editor.dictate("mundo")
+    expect(sent).toEqual(["Olá"])
+    expect(store[0].prompt[0]).toMatchObject({ content: "Olá mundo " })
+    dispose()
+  })
+})

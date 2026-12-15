@@ -14,9 +14,9 @@ import { verifyPreviewBinding } from "./script/preview-binding"
 const { FileMatcher } = createRequire(import.meta.resolve("electron-builder"))("app-builder-lib/out/fileMatcher")
 
 const channels = [
-  { channel: "dev", appId: "ai.opencode.desktop.dev", feed: "dev" },
-  { channel: "beta", appId: "ai.opencode.desktop.beta", feed: "beta" },
-  { channel: "prod", appId: "ai.opencode.desktop", feed: "latest" },
+  { channel: "dev", appId: "com.kore.desktop.dev", feed: "dev" },
+  { channel: "beta", appId: "com.kore.desktop.beta", feed: "beta" },
+  { channel: "prod", appId: "com.kore.desktop", feed: "latest" },
 ] as const
 
 function load(channel: string, target?: string): Configuration {
@@ -141,9 +141,11 @@ test("shared packaging defaults", async () => {
   const include = path.join(import.meta.dirname, "resources/windows/installer.nsh")
   expect(config.nsis?.include).toBe(include)
   expect(await Bun.file(include).exists()).toBe(true)
-  expect(config.files).toContain("!resources/opencode-cli*")
+  expect(config.files).toContain("!resources/kore-cli*")
   expect(config.extraResources).toEqual([
-    { from: "resources/", to: "", filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version"] },
+    { from: "resources/", to: "", filter: ["kore-cli", "kore-cli.exe", "kore-cli.version", "icons/icon.ico", "icons/icon.png"] },
+    { from: "resources/kore", to: "kore", filter: ["Kore.exe", "default-jb.md"] },
+    { from: "resources/marketplace", to: "marketplace", filter: ["catalog.json", "skills.zip"] },
   ])
 })
 

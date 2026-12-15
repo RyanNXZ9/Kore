@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Kore Dynamic Island</title>
+<style>
+  :root {
+    --island-bg: rgba(6, 8, 13, 0.96);
+    --island-card: rgba(255, 255, 255, 0.055);
+    --island-border: rgba(255, 255, 255, 0.12);
+    --accent: #82efd5;
+    --spotify: #1db954;
+    --text: #f3f6ff;
+    --muted: #8f9bb8;
+    --danger: #ff7b89;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+  html, body {
+    width: 100%; height: 100%; background: rgba(0, 0, 0, 0) !important; overflow: hidden;
+    user-select: none; color: var(--text);
+  }
+  .stage {
+    width: 100%; height: 100%;
+    display: flex; justify-content: center; align-items: flex-start;
+    padding: 0;
+    background: transparent;
+  }
+  .island {
+    position: relative;
+    background: #080b11;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+    overflow: hidden;
+  }
+  .island::before {
+    content: "";
+    position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+    background: linear-gradient(120deg, rgba(130, 239, 213, 0.38), rgba(165, 180, 252, 0.14), rgba(255, 255, 255, 0.06));
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none;
+  }
+  .island.compact {
+    width: 226px; height: 36px; border-radius: 999px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 7px 0 8px; cursor: pointer;
+  }
+  .island.compact:hover {
+    border-color: rgba(130, 239, 213, 0.42);
+  }
+  .island.expanded {
+    width: 452px; border-radius: 24px; padding: 13px 15px 14px;
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .kore-logo {
+    position: relative;
+    width: 22px; height: 22px; border-radius: 6px; overflow: hidden;
+    background: rgba(130, 239, 213, 0.14);
+    border: 1px solid rgba(130, 239, 213, 0.35);
+    display: inline-flex; align-items: center; justify-content: center;
+    flex-shrink: 0; font-size: 11px; font-weight: 800; color: var(--accent);
+    transition: border-radius 0.25s ease, border-color 0.25s ease;
+  }
+  .kore-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .kore-logo.vinyl {
+    border-radius: 50%;
+    border: 1.5px solid rgba(29, 185, 84, 0.7);
+    background: radial-gradient(circle at 50% 50%, #0d1117 18%, #1db954 38%, #0a1410 75%, #16241d 100%);
+    box-shadow: 0 0 10px rgba(29, 185, 84, 0.32);
+    animation: spinDisc 6s linear infinite;
+  }
+  .kore-logo.vinyl::after {
+    content: "";
+    position: absolute;
+    width: 5px; height: 5px; border-radius: 50%;
+    background: #06080d;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    pointer-events: none;
+  }
+  @keyframes spinDisc {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  .media-disc {
+    position: relative;
+    width: 34px; height: 34px; border-radius: 50%; overflow: hidden;
+    flex-shrink: 0;
+    border: 1.5px solid rgba(29, 185, 84, 0.65);
+    background: radial-gradient(circle at 50% 50%, #0d1117 16%, #1db954 38%, #0a1410 75%, #16241d 100%);
+    animation: spinDisc 7s linear infinite;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .media-disc img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .media-disc::after {
+    content: "";
+    position: absolute;
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #06080d;
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    pointer-events: none;
+  }
+  .kore-logo.busy { animation: pulseLogo 1.1s infinite ease-in-out; }
+  @keyframes pulseLogo {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(130, 239, 213, 0.4); }
+    50% { box-shadow: 0 0 12px 2px rgba(130, 239, 213, 0.7); }
+  }
+  .eq {
+    display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; flex-shrink: 0;
+  }
+  .eq i {
+    width: 2.5px; border-radius: 2px; background: var(--spotify);
+    animation: eqBar 0.85s infinite ease-in-out;
+  }
+  .eq i:nth-child(1) { height: 5px; animation-delay: 0s; }
+  .eq i:nth-child(2) { height: 11px; animation-delay: 0.2s; }
+  .eq i:nth-child(3) { height: 7px; animation-delay: 0.4s; }
+  @keyframes eqBar {
+    0%, 100% { transform: scaleY(0.45); }
+    50% { transform: scaleY(1); }
+  }
+  .compact-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+  .compact-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+  .compact-text {
+    font-size: 11.5px; font-weight: 600; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .compact-sub { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+  .chip {
+    border: none; background: rgba(255, 255, 255, 0.085); color: var(--text);
+    border-radius: 999px; height: 23px; padding: 0 10px; font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: background 0.15s ease; white-space: nowrap;
+  }
+  .chip:hover { background: rgba(130, 239, 213, 0.2); color: var(--accent); }
+  .chip.primary { background: var(--accent); color: #071117; }
+  .chip.primary:hover { filter: brightness(1.07); color: #071117; }
+  .chip:disabled { opacity: 0.45; cursor: default; }
+
+  .exp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .exp-title { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; }
+  .status-pill {
+    font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+    background: rgba(130, 239, 213, 0.14); color: var(--accent);
+  }
+  .media-bar {
+    display: none; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 11px; border-radius: 15px;
+    background: linear-gradient(135deg, rgba(29, 185, 84, 0.14), rgba(255, 255, 255, 0.04));
+    border: 1px solid rgba(29, 185, 84, 0.28);
+  }
+  .media-bar.show { display: flex; }
+  .media-info { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+  .media-text { min-width: 0; }
+  .media-text b {
+    display: block; font-size: 12px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .media-text small {
+    display: block; font-size: 10.5px; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .media-ctrls { display: flex; gap: 4px; flex-shrink: 0; }
+  .media-btn {
+    width: 26px; height: 26px; border-radius: 50%; border: none;
+    background: rgba(255, 255, 255, 0.09); color: var(--text);
+    font-size: 11px; cursor: pointer; display: grid; place-items: center;
+  }
+  .media-btn:hover { background: rgba(29, 185, 84, 0.28); color: #fff; }
+
+  .quick-bar {
+    display: flex; gap: 5px; flex-wrap: wrap;
+  }
+  .quick-chip {
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.045);
+    color: var(--muted); border-radius: 999px;
+    padding: 4px 9px; font-size: 10.5px; font-weight: 600; cursor: pointer;
+  }
+  .quick-chip:hover { color: var(--accent); border-color: rgba(130, 239, 213, 0.35); background: rgba(130, 239, 213, 0.1); }
+
+  .preview {
+    position: relative; border-radius: 15px; overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.1); background: #020306;
+    display: none;
+  }
+  .preview.show { display: block; }
+  .preview img { width: 100%; height: 128px; object-fit: cover; display: block; }
+  .preview-bar {
+    position: absolute; inset: auto 8px 8px 8px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: rgba(5, 7, 12, 0.78); backdrop-filter: blur(10px);
+    padding: 3px 8px; border-radius: 999px; font-size: 10px; color: var(--muted);
+  }
+  .ask-form {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--island-card); border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 16px; padding: 4px 5px 4px 12px;
+  }
+  .ask-form:focus-within { border-color: rgba(130, 239, 213, 0.5); }
+  .ask-form input {
+    flex: 1; background: transparent; border: none; color: var(--text);
+    font-size: 12.5px; outline: none; padding: 5px 0;
+  }
+  .ask-form input::placeholder { color: var(--muted); }
+  .foot {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; color: var(--muted); padding: 0 2px;
+  }
+  .foot label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .foot input[type="checkbox"] { accent-color: var(--accent); }
+  .answer-wrap {
+    display: none;
+    background: var(--island-card);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 15px;
+    overflow: hidden;
+  }
+  .answer-wrap.show { display: block; }
+  .answer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 10px 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    font-size: 10.5px; color: var(--muted);
+  }
+  .answer {
+    padding: 9px 12px 10px; font-size: 12px; line-height: 1.5;
+    max-height: 150px; overflow-y: auto; white-space: pre-wrap; user-select: text;
+  }
+  .answer.error { color: var(--danger); }
+  .copy-ans {
+    height: 20px; padding: 0 8px; font-size: 10px;
+  }
+  .hidden { display: none !important; }
+    .expanded .busy {filter:drop-shadow(0 0 7px #76eccd66)}
+    @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div id="island" class="island compact">
+    <div id="compactView" class="compact-row">
+      <div class="compact-left">
+        <span id="cLogo" class="kore-logo"><img src="/logo.png" alt="K" onerror="this.parentElement.textContent='K'" /></span>
+        <span id="cEq" class="eq hidden"><i></i><i></i><i></i></span>
+        <span id="cLabel" class="compact-text">Kore</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:5px;">
+        <span id="cClock" class="compact-sub"></span>
+        <button id="btnQuick" class="chip" type="button">Ver tela</button>
+      </div>
+    </div>
+
+    <div id="expandedView" class="hidden" style="display:flex;flex-direction:column;gap:9px;width:100%;">
+      <div class="exp-head">
+        <div class="exp-title">
+          <span id="eLogo" class="kore-logo"><img src="/logo.png" alt="K" onerror="this.parentElement.textContent='K'" /></span>
+          <span>Kore</span>
+          <span id="badge" class="status-pill">Modelo ativo</span>
+        </div>
+        <div style="display:flex;gap:5px;">
+          <button id="btnSnap" class="chip" type="button">Print</button>
+          <button id="btnClose" class="chip" type="button" title="Recolher (Esc)">—</button>
+        </div>
+      </div>
+
+      <div id="mediaBar" class="media-bar">
+        <div class="media-info">
+          <span id="mediaDisc" class="media-disc"><img id="mediaArt" alt="" class="hidden" /></span>
+          <div class="media-text">
+            <b id="mediaTitle">Música</b>
+            <small id="mediaSub">Spotify</small>
+          </div>
+        </div>
+        <div class="media-ctrls">
+          <button id="mPrev" class="media-btn" type="button" title="Anterior">⏮</button>
+          <button id="mPlay" class="media-btn" type="button" title="Play / Pause">⏯</button>
+          <button id="mNext" class="media-btn" type="button" title="Próxima">⏭</button>
+        </div>
+      </div>
+
+      <div class="quick-bar">
+        <button id="qSummarize" class="quick-chip" type="button">Resumir tela</button>
+        <button id="qExplain" class="quick-chip" type="button">Explicar erro</button>
+        <button id="qTranslate" class="quick-chip" type="button">Traduzir</button>
+        <button id="qNote" class="quick-chip" type="button">+ Nota no Dot</button>
+      </div>
+
+      <div id="preview" class="preview">
+        <img id="previewImg" alt="Tela capturada" />
+        <div class="preview-bar">
+          <span id="previewMeta">Tela capturada</span>
+          <button id="btnClear" class="chip" type="button" style="height:18px;padding:0 7px;font-size:10px;">Limpar</button>
+        </div>
+      </div>
+
+      <form id="askForm" class="ask-form">
+        <input id="prompt" type="text" placeholder="Pergunte qualquer coisa ou tire uma print..." autocomplete="off" />
+        <button id="btnSend" class="chip primary" type="submit" style="height:28px;padding:0 13px;">Enviar</button>
+      </form>
+
+      <div class="foot">
+        <label><input id="chkAuto" type="checkbox" /> Ler tela automaticamente</label>
+        <button id="btnChat" class="chip" type="button" style="height:22px;">Abrir no Kore</button>
+      </div>
+
+      <div id="answerWrap" class="answer-wrap">
+        <div class="answer-head">
+          <span>Resposta</span>
+          <button id="btnCopy" class="chip copy-ans" type="button">Copiar</button>
+        </div>
+        <div id="answer" class="answer"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const token = new URLSearchParams(location.search).get("token") || ""
+  const island = document.getElementById("island")
+  const compactView = document.getElementById("compactView")
+  const expandedView = document.getElementById("expandedView")
+  const cLabel = document.getElementById("cLabel")
+  const cClock = document.getElementById("cClock")
+  const cEq = document.getElementById("cEq")
+  const cLogo = document.getElementById("cLogo")
+  const eLogo = document.getElementById("eLogo")
+  const badge = document.getElementById("badge")
+  const mediaBar = document.getElementById("mediaBar")
+  const mediaArt = document.getElementById("mediaArt")
+  const mediaTitle = document.getElementById("mediaTitle")
+  const mediaSub = document.getElementById("mediaSub")
+  const preview = document.getElementById("preview")
+  const previewImg = document.getElementById("previewImg")
+  const previewMeta = document.getElementById("previewMeta")
+  const promptEl = document.getElementById("prompt")
+  const chkAuto = document.getElementById("chkAuto")
+  const answerWrap = document.getElementById("answerWrap")
+  const answerEl = document.getElementById("answer")
+  const btnSend = document.getElementById("btnSend")
+  const btnSnap = document.getElementById("btnSnap")
+  const btnCopy = document.getElementById("btnCopy")
+
+  let expanded = false
+  let shot = null
+  let busy = false
+  let nowMedia = null
+
+  async function api(path, body) {
+    const res = await fetch(path, {
+      method: body !== undefined ? "POST" : "GET",
+      headers: {
+        "X-Island-Token": token,
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+    return res.json()
+  }
+
+  function resize() {
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => {
+        const measured = expanded ? Math.ceil(island.getBoundingClientRect().height) : 36
+        void api("/resize", {
+          expanded,
+          hasImage: !!shot,
+          hasAnswer: answerWrap.classList.contains("show"),
+          hasMedia: !!nowMedia,
+          height: measured,
+        }).finally(resolve)
+      })
+    })
+  }
+
+  function setBusy(state, text) {
+    busy = state
+    cLogo.classList.toggle("busy", state)
+    eLogo.classList.toggle("busy", state)
+    badge.textContent = text || (state ? "Pensando..." : "Modelo ativo")
+    document.querySelectorAll("#qSummarize,#qExplain,#qNote,#qTranslate,#btnChat").forEach(b=>b.disabled=state)
+    btnSend.disabled = state
+    btnSnap.disabled = state
+  }
+
+  async function setExpanded(next) {
+    expanded = next
+    island.classList.toggle("compact", !next)
+    island.classList.toggle("expanded", next)
+    compactView.classList.toggle("hidden", next)
+    expandedView.classList.toggle("hidden", !next)
+    await resize()
+    if (next) setTimeout(() => promptEl.focus(), 60)
+  }
+
+  function showAnswer(text, isErr = false) {
+    answerEl.textContent = text
+    answerWrap.classList.add("show")
+    answerEl.classList.toggle("error", isErr)
+    void resize()
+  }
+
+  function setCompactDisc(media) {
+    let img = cLogo.querySelector("img")
+    if (media) {
+      cLogo.classList.add("vinyl")
+      cLogo.title = media.artist ? `${media.title} — ${media.artist}` : media.title
+      if (media.thumbnail) {
+        if (!img) {
+          cLogo.textContent = ""
+          img = document.createElement("img")
+          cLogo.appendChild(img)
+        }
+        if (img.src !== media.thumbnail) img.src = media.thumbnail
+        img.classList.remove("hidden")
+      } else if (img) {
+        img.classList.add("hidden")
+      }
+    } else {
+      cLogo.classList.remove("vinyl")
+      cLogo.title = "Kore"
+      if (!img) {
+        cLogo.textContent = ""
+        img = document.createElement("img")
+        img.alt = "K"
+        img.onerror=()=>{if(img.parentElement)img.parentElement.textContent="K"}
+        cLogo.appendChild(img)
+      }
+      if (!img.src.endsWith("/logo.png")) img.src = "/logo.png"
+      img.classList.remove("hidden")
+    }
+  }
+
+  function renderMedia(m) {
+    const had = !!nowMedia
+    nowMedia = m && m.title ? m : null
+    if (nowMedia) {
+      mediaBar.classList.add("show")
+      mediaTitle.textContent = nowMedia.title
+      mediaSub.textContent = nowMedia.artist ? `${nowMedia.source} · ${nowMedia.artist}` : nowMedia.source
+      if (nowMedia.thumbnail) {
+        if (mediaArt.src !== nowMedia.thumbnail) mediaArt.src = nowMedia.thumbnail
+        mediaArt.classList.remove("hidden")
+      } else {
+        mediaArt.classList.add("hidden")
+      }
+      setCompactDisc(nowMedia)
+      cEq.classList.remove("hidden")
+      cLabel.textContent = "Kore"
+      cClock.textContent = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+    } else {
+      mediaBar.classList.remove("show")
+      mediaArt.classList.add("hidden")
+      setCompactDisc(null)
+      cEq.classList.add("hidden")
+      cLabel.textContent = "Kore"
+      cClock.textContent = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+    }
+    if (had !== !!nowMedia) void resize()
+  }
+
+  async function snap() {
+    setBusy(true, "Capturando...")
+    try {
+      const res = await api("/capture", {})
+      if (!res.ok || !res.dataUrl) throw new Error(res.error || "Falha ao capturar tela")
+      shot = res
+      previewImg.src = res.dataUrl
+      previewMeta.textContent = `${res.width}×${res.height} · ${new Date(res.timestamp).toLocaleTimeString()}`
+      preview.classList.add("show")
+      await resize()
+      return res
+    } catch (e) {
+      showAnswer(String(e.message || e), true)
+      return null
+    } finally {
+      setBusy(false, "Pronto")
+    }
+  }
+
+  async function ask(promptText, forceScreen = false) {
+    if (busy || !promptText.trim()) return
+    let img = shot
+    if(forceScreen || (chkAuto.checked&&!img)){
+      img=await snap()
+      if(!img)return
+    }
+    let finalLabel="Tentar novamente"
+    setBusy(true, img ? "Analisando tela..." : "Respondendo...")
+    try {
+      const res = await api("/ask", { prompt: promptText.trim(), imageDataUrl: img?.dataUrl || "" })
+      if (!res.ok) throw new Error(res.error || "Sem resposta do modelo ativo.")
+      showAnswer(res.answer || "(sem resposta)", false)
+      finalLabel = res.model ? res.model.slice(0, 22) : "Respondido"
+    } catch (err) {
+      showAnswer(String(err.message || err), true)
+    } finally {
+      setBusy(false,finalLabel)
+    }
+  }
+
+  compactView.addEventListener("click", (e) => {
+    if (e.target.id === "btnQuick") return
+    void setExpanded(true)
+  })
+  document.getElementById("btnQuick").addEventListener("click", async (e) => {
+    e.stopPropagation()
+    await setExpanded(true)
+    await snap()
+  })
+  btnSnap.addEventListener("click", () => void snap())
+  document.getElementById("btnClose").addEventListener("click", () => void setExpanded(false))
+  document.getElementById("btnClear").addEventListener("click", () => {
+    shot = null
+    preview.classList.remove("show")
+    previewImg.src = ""
+    void resize()
+  })
+  document.getElementById("btnChat").addEventListener("click", async () => {
+    const prompt = promptEl.value.trim() || "Analise esta tela e me diga o que está acontecendo."
+    let img = shot
+    if(!img&&chkAuto.checked){img=await snap();if(!img)return}
+    await api("/send-to-chat", { prompt, imageDataUrl: img?.dataUrl || "" })
+    await setExpanded(false)
+  })
+  btnCopy.addEventListener("click", async () => {
+    if (!answerEl.textContent) return
+    await navigator.clipboard.writeText(answerEl.textContent)
+    btnCopy.textContent = "Copiado"
+    setTimeout(() => (btnCopy.textContent = "Copiar"), 1400)
+  })
+
+  // Controles de mídia (Spotify / PC)
+  for (const [id, action] of [["mPrev", "prev"], ["mPlay", "toggle"], ["mNext", "next"]]) {
+    document.getElementById(id).addEventListener("click", async () => {
+      const res = await api("/media", { action })
+      renderMedia(res.media)
+    })
+  }
+
+  // Ações rápidas 1-clique
+  document.getElementById("qSummarize").addEventListener("click", () => {
+    promptEl.value = "Resuma o que está na minha tela em tópicos curtos."
+    void ask(promptEl.value, true)
+  })
+  document.getElementById("qExplain").addEventListener("click", () => {
+    promptEl.value = "Explique o erro ou código que está na minha tela e como resolver."
+    void ask(promptEl.value, true)
+  })
+  document.getElementById("qTranslate").addEventListener("click", async () => {
+    const clip = await api("/clipboard")
+    if (clip.text && clip.text.trim()) {
+      promptEl.value = `Traduza para português natural:\n${clip.text.trim()}`
+      void ask(promptEl.value, false)
+    } else {
+      promptEl.value = "Traduza o texto principal visível na minha tela para português."
+      void ask(promptEl.value, true)
+    }
+  })
+  document.getElementById("qNote").addEventListener("click", async () => {
+    const res = await api("/quick-note", { text: promptEl.value.trim() })
+    if (res.ok) {
+      promptEl.value = ""
+      showAnswer(`Nota salva no Dot: "${res.saved}"`, false)
+    } else {
+      showAnswer(res.error || "Digite ou copie algo para salvar no Dot.", true)
+    }
+  })
+
+  document.getElementById("askForm").addEventListener("submit", (e) => {
+    e.preventDefault()
+    void ask(promptEl.value, false)
+  })
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && expanded) void setExpanded(false)
+  })
+
+  let polling=false
+  async function poll() {
+    if(polling)return
+    polling=true
+    try {
+      const st = await api("/status")
+      renderMedia(st.media)
+      if (!expanded && st.activeTask) {
+        cLabel.textContent = `${st.activeTask.title.slice(0, 14)} ${st.activeTask.progress}%`
+        cLogo.classList.add("busy")
+      } else if (!busy) {
+        cLogo.classList.remove("busy")
+      }
+    } catch {}finally{polling=false}
+  }
+
+  void poll()
+  setInterval(poll, 3000)
+})()
+</script>
+</body>
+</html>

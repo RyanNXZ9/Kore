@@ -1,0 +1,19 @@
+.kh-workspace{width:min(100% - 48px,1008px);margin:22px auto 0;flex:none;position:relative;z-index:1}
+.kh-scene{position:relative;isolation:isolate;display:flex;align-items:center;justify-content:space-between;overflow:hidden;padding:10px 26px;background:var(--v2-background-bg-base);border:1px solid var(--v2-border-border-base);border-radius:14px;color:var(--v2-text-text-base)}
+.kh-scene:before{content:"";position:absolute;inset:0;background:radial-gradient(circle,currentColor 1px,transparent 1.3px) 0 0/10px 10px;mask-image:linear-gradient(90deg,transparent 22%,black);opacity:.15;z-index:-1}
+.kh-scene span{font:600 10px monospace;letter-spacing:.12em;color:var(--v2-icon-icon-accent)}
+.kh-scene h1{font-size:clamp(21px,2vw,30px);letter-spacing:-.045em;font-weight:620;margin:4px 0}
+.kh-scene p,.kh-open strong{font-size:12px;color:var(--v2-text-text-muted)}
+.kh-scene svg{width:32%;max-height:110px;color:var(--v2-icon-icon-accent);filter:drop-shadow(0 0 12px color-mix(in srgb,currentColor 32%,transparent))}
+.kh-open{display:flex;gap:8px;align-items:center;padding:12px 0;overflow:auto;scrollbar-width:thin;white-space:nowrap}
+.kh-open strong{margin-right:8px}
+.kh-open button{display:flex;gap:9px;align-items:center;padding:7px 12px;max-width:220px;flex:none;border-radius:7px;background:var(--v2-background-bg-layer-01);border:1px solid var(--v2-border-border-base);font-size:13px;cursor:pointer}
+.kh-open button span{overflow:hidden;text-overflow:ellipsis}
+.kh-open button small{color:var(--v2-icon-icon-accent);font:11px monospace}
+.kh-open button:hover{border-color:var(--v2-icon-icon-accent)}
+[data-slot=home-panel]:has(.kh-workspace){background:color-mix(in srgb,var(--v2-background-bg-base) 86%,transparent)!important;backdrop-filter:blur(14px)}
+[data-slot=home-projects-viewport] [data-slot=home-row-label]{font-weight:510;letter-spacing:-.01em}
+@media(prefers-reduced-motion:no-preference){.kh-spark{animation:kh-pulse 2.8s ease-in-out alternate infinite}}
+@keyframes kh-pulse{to{opacity:.24}}
+@media(max-height:710px),(max-width:700px){.kh-scene{display:none}.kh-workspace{margin-top:0}}
+

@@ -15,6 +15,7 @@ import {
 import { Schema } from "effect"
 import { Composer } from "@/composer/composer"
 import { ComposerDropzone } from "@/composer/dropzone"
+import { DotWelcome } from "@/kore/dot"
 import { KoreComposerMascots, KoreHomeUsageCard } from "@/kore/prism-widgets"
 import type { ComposerModel } from "@/composer/model"
 import {
@@ -55,6 +56,7 @@ export const WorkspaceOnboardingSchema = Persistence.struct({
 })
 
 export function NewSessionView(props: {
+  personal?: boolean
   composer: ComposerModel
   project: PromptProjectController
   workspace: NewSessionWorkspaceController
@@ -101,8 +103,9 @@ export function NewSessionView(props: {
           active={props.composer.state.drag === "active"}
           input={props.composer.model.selection.current()?.capabilities.input}
         />
-        <div class="absolute inset-x-0 top-[15%] flex justify-center px-6">
+        <div class={props.personal?"absolute inset-0 flex justify-center px-6 overflow-y-auto py-7":"absolute inset-x-0 top-[15%] flex justify-center px-6"}>
           <div class={NEW_SESSION_CONTENT_WIDTH}>
+            <Show when={!props.personal} fallback={<DotWelcome/>}>
             <NewSessionWordmark
               ref={setLogo}
               state={wordmark}
@@ -111,13 +114,14 @@ export function NewSessionView(props: {
               sound={settings.sounds.interfaceEnabled}
             />
             <KoreHomeUsageCard />
+            </Show>
             <div class="mt-7 flex flex-col gap-3">
               <div data-slot="new-session-composer" class="flex flex-col gap-1">
                 <div class="relative z-10">
-                  <KoreComposerMascots />
+                  <Show when={!props.personal}><KoreComposerMascots /></Show>
                   <Composer model={props.composer} />
                 </div>
-                <Show when={props.project.selected()}>
+                <Show when={!props.personal && props.project.selected()}>
                   {(project) => (
                     <NewSessionLocation
                       project={project()}
@@ -130,7 +134,7 @@ export function NewSessionView(props: {
                   )}
                 </Show>
               </div>
-              <Show when={props.project.empty()}>
+              <Show when={!props.personal && props.project.empty()}>
                 <PromptProjectAddButton controller={props.project} />
               </Show>
             </div>
@@ -158,7 +162,7 @@ export function NewSessionView(props: {
             />
           )}
         </Show>
-        <NewSessionTips selection={props.composer.model.selection} onDone={props.composer.restoreFocus} />
+        <Show when={!props.personal}><NewSessionTips selection={props.composer.model.selection} onDone={props.composer.restoreFocus} /></Show>
       </div>
     </div>
   )

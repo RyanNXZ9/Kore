@@ -1,0 +1,17 @@
+{
+  "id": "kore-media-downloader",
+  "name": "Kore Media Downloader",
+  "version": "1.0.0",
+  "author": "RyanNXZ9",
+  "description": "Baixe vídeos em MP4 (até 1080p / sem marca d'água) e áudios em MP3 do YouTube e TikTok direto dentro do Kore.",
+  "category": "utilities",
+  "entry_js": "index.js",
+  "entry_css": "style.css",
+  "permissions": [
+    "ui.inject",
+    "ui.network",
+    "storage.read"
+  ],
+  "repo": "https://github.com/RyanNXZ9/kore-media-downloader",
+  "branch": "main"
+}

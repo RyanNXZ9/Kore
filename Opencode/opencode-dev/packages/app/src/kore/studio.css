@@ -1,0 +1,615 @@
+.kstudio-open {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 7px;
+  position: relative;
+  -webkit-app-region: no-drag;
+  color: var(--v2-text-text-base);
+  font-size: 11px;
+  cursor: pointer;
+}
+.kstudio-open:hover {
+  background: var(--v2-background-bg-layer-01);
+  color: var(--v2-icon-icon-accent);
+}
+.kstudio-open i {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--v2-icon-icon-accent);
+}
+dialog.kstudio {
+  --a: var(--v2-icon-icon-accent, #84baff);
+  --bg: var(--v2-background-bg-base, #161820);
+  --layer: var(--v2-background-bg-layer-01, #222534);
+  --fg: var(--v2-text-text-base, #f4f6ff);
+  --line: var(--v2-border-border-base, #414456);
+  --muted: var(--v2-text-text-muted, #a4aec0);
+  --tint: color-mix(in srgb, var(--a) 13%, var(--bg));
+  --ks-return: #e49861;
+  position: fixed;
+  inset: auto 10px 10px;
+  width: calc(100vw - 20px);
+  height: calc(100dvh - 84px);
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow: hidden;
+  padding: 0;
+  -webkit-app-region: no-drag;
+}
+.kstudio[open] {
+  display: flex;
+  flex-direction: column;
+}
+.kstudio::backdrop {
+  background: #0003;
+}
+.kstudio * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.kstudio :is(button, input, select, textarea, .ks-file) {
+  font: inherit;
+  color: inherit;
+  background: var(--layer);
+  border-radius: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+}
+.kstudio :is(input, select, textarea):focus-visible {
+  outline: 1px solid var(--a);
+}
+.kstudio option {
+  background: var(--bg);
+  color: var(--fg);
+}
+.kstudio :is(button, summary, select, .ks-file) {
+  cursor: pointer;
+}
+.kstudio :is(button, .ks-file) {
+  white-space: nowrap;
+  flex: none;
+  font-weight: 500;
+}
+.kstudio button:hover,
+.kstudio .ks-file:hover {
+  border-color: var(--a);
+}
+.kstudio button[aria-pressed="true"] {
+  color: var(--a);
+  background: var(--tint);
+  border-color: color-mix(in srgb, var(--a) 45%, var(--bg));
+}
+.kstudio button.primary {
+  background: var(--a);
+  color: var(--v2-background-bg-deep, var(--bg));
+  border-color: transparent;
+  font-weight: 650;
+}
+.kstudio button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.kstudio .ks-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  overflow: auto;
+}
+.kstudio header,
+.kstudio .ks-bar,
+.kstudio .ks-pins {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.kstudio header b {
+  letter-spacing: -0.04em;
+  font-size: 17px;
+  white-space: nowrap;
+  margin-right: 16px;
+}
+.kstudio nav button,
+.kstudio .ks-pins button {
+  background: none;
+  border-color: transparent;
+}
+.kstudio header nav {
+  flex: 0 1 auto;
+}
+.kstudio .ks-space {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kstudio header span {
+  text-align: right;
+  color: var(--muted);
+}
+.kstudio .ks-warn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-height: 80px;
+  overflow: auto;
+  color: var(--ks-return);
+}
+.kstudio .ks-pins {
+  padding-block: 4px;
+}
+.kstudio .ks-pins button {
+  font-size: 12px;
+  padding: 4px 10px;
+}
+.kstudio .ks-bar select {
+  max-width: 35vw;
+}
+.kstudio small,
+.kstudio p,
+.kstudio label {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.kstudio h3 {
+  font-size: 16px;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+}
+.kstudio .ks-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  align-content: start;
+  overflow: auto;
+  gap: 12px;
+  padding: 20px;
+}
+.kstudio article,
+.kstudio .ks-cover section {
+  background: var(--layer);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.kstudio article .ks-row {
+  margin-top: auto;
+  padding-top: 6px;
+  flex-wrap: wrap;
+}
+.kstudio .ks-form,
+.kstudio aside,
+.kstudio .ks-history {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+}
+.kstudio .ks-form,
+.kstudio .ks-history {
+  width: min(880px, 100%);
+  margin: 0 auto;
+}
+.kstudio :is(.ks-form, aside) > * {
+  flex: none;
+}
+.kstudio :is(.ks-form, aside) :is(input:not([type="checkbox"]), select, textarea) {
+  display: block;
+  width: 100%;
+  color: var(--fg);
+  margin-top: 4px;
+}
+.kstudio hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.kstudio summary {
+  padding: 10px 0;
+  font-weight: 600;
+}
+.kstudio details > * {
+  margin-bottom: 9px;
+  display: block;
+}
+.kstudio .ks-cover {
+  position: absolute;
+  inset: 0;
+  background: #0009;
+  display: grid;
+  place-items: center;
+  z-index: 5;
+}
+.kstudio .ks-cover section {
+  width: min(840px, 92%);
+  max-height: 82%;
+  background: var(--bg);
+}
+.kstudio pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  padding: 15px;
+  background: var(--layer);
+  user-select: text;
+  border-radius: 9px;
+}
+.kstudio .ks-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(254px, 23vw, 340px);
+  flex: 1;
+  min-height: 0;
+}
+.kstudio aside {
+  border-left: 1px solid var(--line);
+  gap: 9px;
+  padding: 15px;
+}
+.kstudio .ks-viewport {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.kstudio .ks-area {
+  overflow: auto;
+  flex: 1;
+  background:
+    radial-gradient(color-mix(in srgb, var(--fg) 15%, transparent) 0.8px, transparent 1px) 0 0/20px 20px,
+    radial-gradient(ellipse at center, color-mix(in srgb, var(--a) 5%, var(--bg)), var(--bg));
+}
+.kstudio .ks-world {
+  position: relative;
+  transform-origin: 0 0;
+  color: var(--a);
+}
+.kstudio .ks-node {
+  position: absolute;
+  width: 198px;
+  height: 100px;
+  cursor: grab;
+  touch-action: none;
+  box-shadow: 0 5px 20px #0001;
+  background: color-mix(in srgb, var(--layer) 68%, var(--bg));
+  color: var(--fg);
+  text-align: left;
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+.kstudio .ks-node > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kstudio .ks-node strong {
+  margin: 5px 0;
+  font-size: 15px;
+}
+.kstudio .ks-node span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.kstudio [data-running="true"] {
+  outline: 2px solid var(--a);
+  box-shadow: 0 0 28px color-mix(in srgb, var(--a) 35%, transparent);
+}
+.kstudio .ks-tower {
+  position: relative;
+  min-width: 470px;
+  max-width: 620px;
+  margin: auto;
+}
+.kstudio button.ks-floor {
+  position: absolute;
+  left: 28%;
+  width: 164px;
+  height: 86px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  overflow: visible;
+}
+.kstudio .ks-floor div {
+  width: 164px;
+  height: 164px;
+  transform-style: preserve-3d;
+  position: absolute;
+  top: -32px;
+  border: 1px solid var(--a);
+  background: repeating-linear-gradient(90deg, transparent 0 20px, #ffffff15 20px 21px), var(--tint);
+}
+.kstudio .ks-floor i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 36px;
+  transform-origin: bottom;
+  transform: rotateX(90deg);
+  background: repeating-linear-gradient(90deg, transparent 0 12px, var(--line) 12px 14px), var(--bg);
+  border: 1px solid var(--a);
+}
+.kstudio .ks-floor i:nth-child(2) {
+  transform: translateY(-164px) rotateX(90deg);
+}
+.kstudio .ks-floor i:nth-child(3) {
+  transform: translate(-82px, -82px) rotateZ(90deg) rotateX(90deg);
+}
+.kstudio .ks-floor i:nth-child(4) {
+  transform: translate(82px, -82px) rotateZ(90deg) rotateX(90deg);
+}
+.kstudio .ks-floor[aria-pressed="true"] div,
+.kstudio .ks-floor:hover div {
+  background: var(--a);
+}
+.kstudio .ks-floor span {
+  position: absolute;
+  left: 218px;
+  top: 32px;
+  text-align: left;
+}
+.kstudio .ks-floor small {
+  display: block;
+}
+@media (max-width: 780px) {
+  .kstudio .ks-work {
+    grid-template-columns: 1fr;
+    grid-template-rows: 55% 45%;
+  }
+  .kstudio aside {
+    border-top: 1px solid var(--line);
+  }
+  .kstudio header b,
+  .kstudio header .ks-space {
+    display: none;
+  }
+  .kstudio .ks-row {
+    gap: 4px;
+  }
+  .kstudio .ks-bar {
+    padding: 6px;
+  }
+}
+
+.kstudio header {
+  background: var(--layer);
+  padding: 9px 20px;
+}
+.kstudio header b {
+  color: var(--a);
+  margin-right: 24px;
+}
+.kstudio header nav button,
+.kstudio header nav button[aria-pressed="true"] {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  padding: 10px 13px;
+}
+.kstudio header nav button[aria-pressed="true"] {
+  color: var(--fg);
+  box-shadow: inset 0 -2px var(--a);
+}
+.kstudio .ks-help {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  margin-left: auto;
+}
+.ks-help img {
+  width: 22px;
+}
+.kstudio > .ks-bar {
+  padding: 12px 22px;
+  gap: 14px;
+}
+.kstudio > .ks-bar button:not(.primary),
+.kstudio article button:not(.primary) {
+  background: none;
+  border-color: transparent;
+  color: var(--muted);
+}
+.kstudio > .ks-bar button:hover,
+.kstudio article button:hover {
+  color: var(--a);
+}
+.kstudio .ks-grid {
+  width: min(100%, 1160px);
+  margin: 0 auto;
+  gap: 18px;
+  padding: 32px 24px;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+}
+.kstudio article {
+  padding: 22px;
+  gap: 10px;
+  border-color: color-mix(in srgb, var(--line) 54%, transparent);
+  background: linear-gradient(140deg, color-mix(in srgb, var(--a) 5%, var(--layer)), var(--layer));
+}
+.kstudio article > small:first-child {
+  color: var(--a);
+  font-weight: 500;
+}
+.kstudio article h3 {
+  font-size: 19px;
+  line-height: 1.25;
+}
+.kstudio article p {
+  font-size: 13px;
+  line-height: 1.6;
+}
+.kstudio article .ks-more {
+  align-self: start;
+  color: var(--a);
+  padding: 4px 0;
+}
+.kstudio article .ks-row {
+  justify-content: flex-end;
+}
+.kstudio .ks-bottom {
+  grid-column: 1/-1;
+  text-align: center;
+}
+.kstudio .ks-viewport {
+  position: relative;
+}
+.kstudio .ks-viewport > .ks-bar {
+  position: absolute;
+  bottom: 15px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 26px #0002;
+  border-radius: 15px;
+  padding: 6px;
+  max-width: 96%;
+  gap: 4px;
+}
+.kstudio .ks-viewport > .ks-bar button:not([aria-pressed="true"]) {
+  border-color: transparent;
+  background: none;
+}
+.kstudio .ks-area {
+  display: flex;
+  padding-bottom: 78px;
+}
+.ks-sheet {
+  margin: auto;
+  flex: none;
+}
+.kstudio .ks-tower {
+  flex: 1;
+}
+.kstudio .ks-node {
+  border-color: color-mix(in srgb, var(--line) 65%, transparent);
+  border-left: 3px solid var(--a);
+}
+.kstudio .ks-node small {
+  color: var(--a);
+}
+.kstudio aside {
+  padding: 24px;
+  gap: 16px;
+  background: color-mix(in srgb, var(--layer) 50%, var(--bg));
+}
+.kstudio aside textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+.kstudio aside details summary {
+  font-weight: 500;
+}
+.kstudio .ks-guide {
+  position: absolute;
+  bottom: 22px;
+  right: 22px;
+  width: min(425px, 94%);
+  max-height: 88%;
+  overflow: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 21px;
+  background: var(--bg);
+  border: 1px solid var(--a);
+  box-shadow: 0 14px 50px #0005;
+  border-radius: 19px;
+  z-index: 4;
+}
+.ks-guide img {
+  width: 52px;
+  flex: none;
+}
+.ks-guide small {
+  color: var(--a);
+}
+.ks-guide p {
+  margin: 9px 0 16px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ks-guide img {
+    animation: ks-wave 3s ease-in-out infinite;
+  }
+  @keyframes ks-wave {
+    50% {
+      transform: translateY(-5px) rotate(-6deg);
+    }
+  }
+}
+@media (max-width: 780px) {
+  .kstudio .ks-viewport > .ks-bar {
+    bottom: 4px;
+  }
+  .kstudio .ks-help {
+    font-size: 0;
+  }
+  .kstudio .ks-grid {
+    padding: 14px;
+  }
+}
+
+@media (min-width: 950px) {
+  .kstudio:has(.ks-work) .ks-guide {
+    bottom: auto;
+    top: 135px;
+    right: calc(clamp(254px, 23vw, 340px) + 22px);
+  }
+}
+
+@media (max-width: 780px) {
+  .kstudio .ks-work {
+    grid-template-rows: minmax(0, 72%) minmax(0, 28%);
+  }
+  .kstudio .ks-area {
+    padding-bottom: 60px;
+  }
+  .kstudio .ks-viewport > .ks-bar {
+    padding: 3px;
+    gap: 2px;
+  }
+  .kstudio .ks-viewport > .ks-bar button {
+    padding: 6px;
+  }
+}
+
+
+dialog.kstudio {
+  --line: color-mix(in srgb, var(--fg) 12%, transparent);
+  --layer: color-mix(in srgb, var(--bg) 96%, var(--fg));
+  border-radius: 12px;
+}
+dialog.kstudio header.ks-row { padding:0 16px; gap:16px; min-height:52px; background:var(--bg); }
+dialog.kstudio header b { font-size:15px; font-weight:600; margin:0; color:var(--fg); white-space:nowrap; }
+dialog.kstudio header nav.ks-row { gap:0; padding:0; align-self:stretch; overflow:auto; flex-wrap:nowrap; }
+dialog.kstudio header nav.ks-row button {
+  background:transparent; border:0; border-radius:0; color:var(--muted);
+  font-size:13px; font-weight:500; padding:0 13px; height:100%; min-height:40px;
+}
+dialog.kstudio header nav.ks-row button:is(:hover,[aria-pressed=true]) { color:var(--fg); background:color-mix(in srgb,var(--fg) 3%,transparent); }
+dialog.kstudio header nav.ks-row button[aria-pressed=true] { box-shadow:inset 0 -2px var(--a); }
+dialog.kstudio > .ks-bar { padding:8px 16px; gap:8px; background:var(--layer); }
+dialog.kstudio .ks-viewport { background-color:color-mix(in srgb,var(--bg) 85%,#080b10); }
+dialog.kstudio button.ks-node { border:1px solid var(--line); border-radius:10px; background:var(--layer); box-shadow:0 3px 9px #0002; padding:11px 14px; }
+dialog.kstudio button.ks-node:is(:hover,[aria-pressed=true],.active) { border-color:var(--a); box-shadow:0 0 0 2px var(--tint); }
+dialog.kstudio .ks-node strong { font-size:14px; font-weight:600; margin:3px 0; }
+dialog.kstudio .ks-node span { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; font-size:12px; line-height:16px; }
+dialog.kstudio aside { background:var(--bg); padding:18px; }
+dialog.kstudio aside summary { padding:10px 0; font-weight:500; }

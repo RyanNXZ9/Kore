@@ -15,7 +15,6 @@ import { DesktopCli } from "./desktop-cli"
 import { getKeepServiceRunning } from "./keep-running"
 import { SidecarCredentials } from "./sidecar-credentials"
 import { takeSidecarProbe } from "./sidecar-probe"
-import { ensureKoreExtraProviders } from "../kore-bridge"
 
 export * as BackgroundService from "./background-service"
 
@@ -82,7 +81,6 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
   const runFork = Effect.runForkWith(yield* Effect.context<FileSystem.FileSystem | Path.Path>())
   const setup = yield* prepare(mode)
 
-  ensureKoreExtraProviders()
 
   const run = (version = setup.version) =>
     setup.client.Service.ensure({
@@ -164,7 +162,7 @@ function serviceFile(path: Path.Path, reuse: boolean) {
   return process.env.OPENCODE_DESKTOP_SERVER_CHANNEL === "local"
     ? path.join(
         process.env.XDG_STATE_HOME ?? path.join(app.getPath("home"), ".local", "state"),
-        "opencode",
+        "kore",
         "service-local.json",
       )
     : undefined

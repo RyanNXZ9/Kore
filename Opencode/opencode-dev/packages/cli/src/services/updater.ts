@@ -257,7 +257,10 @@ const make = Effect.gen(function* () {
     if (installedWinget) return "winget"
     if (!installedPackage || installedOwner) return
 
-    const parts = executable.toLowerCase().split(path.sep).map((part) => part.replace(/^\./, ""))
+    const parts = executable
+      .toLowerCase()
+      .split(path.sep)
+      .map((part) => part.replace(/^\./, ""))
     const checks: Array<{ method: Method; command: string[] }> = [
       { method: "npm", command: [npm, "list", "-g", "--depth=0", ...npmPrefixArgs, installedPackage] },
       { method: "pnpm", command: ["pnpm", "list", "-g", "--depth=0", installedPackage] },
@@ -708,6 +711,22 @@ const make = Effect.gen(function* () {
 })
 
 export const layer = Layer.effect(Service, make)
+
+// The standalone binary and the embedded sidecar are distributed by Kore.
+const message = "Atualize ou remova a CLI pela instalação do Kore."
+export const koreLayer = Layer.succeed(
+  Service,
+  Service.of({
+    run: () => Effect.succeed(undefined),
+    check: () => Effect.succeed({ type: "unavailable" as const, message }),
+    apply: () => Effect.fail(new Error(message)),
+    method: () => Effect.succeed(undefined),
+    managed: () => Effect.succeed(undefined),
+    latest: () => Effect.fail(new Error(message)),
+    upgrade: () => Effect.fail(new Error(message)),
+    removal: () => undefined,
+  }),
+)
 
 export * as Updater from "./updater"
 export { action, type Action, type Policy } from "./updater-action"

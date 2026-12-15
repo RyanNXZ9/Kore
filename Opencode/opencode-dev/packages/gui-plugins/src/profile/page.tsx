@@ -1,7 +1,8 @@
 import { usePlugin } from "@opencode/plugin/gui"
 import { Button } from "@opencode/ui/button"
 import { Switch } from "@opencode/ui/switch"
-import { createMemo, createSignal, For, onMount, Show } from "solid-js"
+import badgeSheet from "../../../app/src/kore/insignias/kore-badges.svg?url"
+import { onCleanup, createMemo, createSignal, For, onMount, Show } from "solid-js"
 import definition, { PROFILE } from "./index"
 import "./profile.css"
 
@@ -88,7 +89,7 @@ interface KoreProfileBridge {
   discordPresence?: (opts: { enabled: boolean; details?: string; state?: string }) => Promise<DiscordSnapshot>
   discordDisconnect?: () => Promise<DiscordSnapshot>
   siteProfileStatus?: () => Promise<KoreSiteProfileSnapshot>
-  siteProfileLogin?: () => Promise<KoreSiteProfileSnapshot>
+  siteProfileLogin?: (force?:boolean) => Promise<KoreSiteProfileSnapshot>
   siteProfileLink?: (input: string) => Promise<KoreSiteProfileSnapshot>
   siteProfileLogout?: () => Promise<KoreSiteProfileSnapshot>
   siteProfileOpen?: (profileId?: string) => Promise<{ ok: boolean; url: string }>
@@ -212,7 +213,7 @@ export default function Page() {
     }
   }
 
-  const loginSite = async () => {
+  const loginSite = async (force=false) => {
     const bridge = getProfileBridge()
     if (!bridge?.siteProfileLogin) {
       setSiteNote("Login integrado disponível apenas no aplicativo desktop Kore.")
@@ -221,7 +222,8 @@ export default function Page() {
     setSiteBusy(true)
     setSiteNote("Abrindo login do site Kore…")
     try {
-      const snap = await bridge.siteProfileLogin()
+      let snap = await bridge.siteProfileLogin(force)
+      if(snap.authenticated && bridge.siteProfileStatus) snap=await bridge.siteProfileStatus()
       if (snap.cancelled && !snap.loggedIn) {
         setSiteNote("Login cancelado.")
         return
@@ -372,6 +374,10 @@ export default function Page() {
     const bridge = getProfileBridge()
     if (bridge?.siteProfileStatus) {
       void refreshSiteProfile()
+      const refresh=()=>{if(!document.hidden&&!siteBusy())void refreshSiteProfile()}
+      const interval=setInterval(refresh,90000)
+      window.addEventListener("focus",refresh)
+      onCleanup(()=>{clearInterval(interval);window.removeEventListener("focus",refresh)})
     }
     if (bridge?.discordStatus) {
       void bridge
@@ -506,11 +512,11 @@ export default function Page() {
                     src={data().profile.avatar}
                     alt={`Avatar de ${data().profile.name}`}
                   />
-                  <span class="kore-profile-status-dot" data-online="true" />
+                  <span class="kore-profile-status-dot" data-online={site().authenticated} />
                 </div>
 
                 <div class="kore-profile-meta">
-                  <span class="kore-site-overline">CRIADOR NA KORE</span>
+                  <span class="kore-site-overline">PERFIL KORE</span>
                   <div class="kore-profile-name-row">
                     <h2
                       class="kore-profile-name"
@@ -533,6 +539,7 @@ export default function Page() {
                 </div>
 
                 <div class="kore-profile-actions">
+                  <Button size="small" variant="outline" disabled={siteBusy()} onClick={()=>void loginSite(true)}>Atualizar Discord</Button>
                   <Button
                     size="small"
                     variant="contrast"
@@ -593,7 +600,7 @@ export default function Page() {
                         <span>tokens</span>
                       </div>
                       <span class="kore-profile-card-sub">
-                        {usage().syncedAt
+                        {usage().source==="device"?"Uso deste PC · progresso local":usage().syncedAt
                           ? `Sincronizado em ${formatDatePt(usage().syncedAt)}`
                           : "Conecte o sincronizador no site para atualizar seu histórico de uso."}
                       </span>
@@ -636,10 +643,10 @@ export default function Page() {
                 <div class="kore-profile-card-head">
                   <div>
                     <h3 class="kore-profile-card-title">
-                      Badges ({earnedBadges().length} de {data().badges!.catalog.length})
+                      Conquistas ({earnedBadges().length} de {data().badges!.catalog.length})
                     </h3>
                     <span class="kore-profile-card-sub">
-                      Conquistas sincronizadas com seu perfil em kore-plugins.vercel.app.
+                      Conquistas do perfil e progresso neste dispositivo.
                     </span>
                   </div>
                   <Button
@@ -661,7 +668,7 @@ export default function Page() {
                         title={badge.description}
                       >
                         <span class="kore-site-badge-rank">
-                          {badge.level ? String(badge.level).padStart(2, "0") : "K"}
+                          <img alt="" width="32" height="32" src={badgeSheet+"#"+encodeURIComponent(badge.metric==="tokens"?"level-"+badge.level:badge.id)}/>
                         </span>
                         <div class="kore-site-badge-info">
                           <strong>{badge.name}</strong>

@@ -240,6 +240,7 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
       aria-label={props.language.t("sidebar.project.recentSessions")}
     >
       <div
+        data-slot="home-search-header"
         class="sticky top-0 z-30 shrink-0 bg-v2-background-bg-base pb-1 pt-6 md:pb-3 md:pt-12"
         onWheel={props.onWheel}
       >
@@ -691,8 +692,9 @@ function HomeSessionGroupHeader(props: {
   return (
     <div
       ref={element}
+      data-slot="home-date-header"
       class={`
-        pointer-events-none sticky top-[68px] flex h-7 min-w-0 items-center justify-between
+        sticky top-[68px] flex h-7 min-w-0 items-center justify-between
         bg-v2-background-bg-base ps-1.5 md:ps-3 md:top-[108px]
       `}
       classList={{ "home-session-group-header z-[5]": !!props.elevated, "z-10": !props.elevated }}

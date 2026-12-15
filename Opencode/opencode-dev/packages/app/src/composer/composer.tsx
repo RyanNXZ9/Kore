@@ -223,6 +223,8 @@ function ComposerModelControl(props: {
             <Button
               ref={trigger}
               data-action="composer-model"
+              data-kore-model={props.model.current()?.id}
+              data-kore-provider={props.model.current()?.provider.id}
               data-control-type="dialog"
               variant="ghost-muted"
               size="normal"
@@ -256,6 +258,8 @@ function ComposerModelControl(props: {
                 class="min-w-0 max-w-[60cqw] justify-start ![font-weight:440]"
                 classList={{ "animate-in fade-in": shouldAnimate() }}
                 data-action="composer-model"
+              data-kore-model={props.model.current()?.id}
+              data-kore-provider={props.model.current()?.provider.id}
                 data-control-type="drawer"
               >
                 {content()}

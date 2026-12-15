@@ -1,0 +1,1007 @@
+[
+  {
+    "name": "Docker",
+    "command": [
+      "docker",
+      "mcp",
+      "gateway",
+      "run"
+    ],
+    "category": "Nuvem",
+    "source": "Docker Desktop · MCP Toolkit"
+  },
+  {
+    "name": "GitHub",
+    "url": "https://api.githubcopilot.com/mcp/",
+    "category": "Código",
+    "source": "api.githubcopilot.com"
+  },
+  {
+    "name": "Neon",
+    "url": "https://mcp.neon.tech/mcp",
+    "category": "Dados",
+    "source": "mcp.neon.tech"
+  },
+  {
+    "name": "Vercel",
+    "url": "https://mcp.vercel.com",
+    "category": "Nuvem",
+    "source": "mcp.vercel.com"
+  },
+  {
+    "name": "Cloudflare Docs",
+    "url": "https://docs.mcp.cloudflare.com/mcp",
+    "category": "Nuvem",
+    "source": "docs.mcp.cloudflare.com"
+  },
+  {
+    "name": "Intercom",
+    "url": "https://mcp.intercom.com/mcp",
+    "category": "Atendimento",
+    "source": "mcp.intercom.com"
+  },
+  {
+    "name": "Context7",
+    "url": "https://mcp.context7.com/mcp",
+    "category": "Pesquisa",
+    "source": "mcp.context7.com"
+  },
+  {
+    "name": "DeepWiki",
+    "url": "https://mcp.deepwiki.com/mcp",
+    "category": "Pesquisa",
+    "source": "mcp.deepwiki.com"
+  },
+  {
+    "name": "Asana",
+    "url": "https://mcp.asana.com/v2/mcp",
+    "category": "Produtividade",
+    "source": "mcp.asana.com"
+  },
+  {
+    "name": "HubSpot",
+    "url": "https://mcp.hubspot.com/",
+    "category": "Vendas",
+    "source": "mcp.hubspot.com"
+  },
+  {
+    "name": "Slack",
+    "url": "https://mcp.slack.com/mcp",
+    "category": "Comunicação",
+    "source": "mcp.slack.com"
+  },
+  {
+    "name": "Shopify Dev",
+    "category": "Comércio",
+    "source": "shopify.dev",
+    "command": [
+      "npx",
+      "-y",
+      "@shopify/dev-mcp@1.19.7"
+    ]
+  },
+  {
+    "name": "GitLab",
+    "url": "https://gitlab.com/api/v4/mcp",
+    "category": "Código",
+    "source": "com.gitlab/mcp"
+  },
+  {
+    "name": "Atlassian",
+    "url": "https://mcp.atlassian.com/v2/mcp",
+    "category": "Código",
+    "source": "com.atlassian/atlassian-mcp-server"
+  },
+  {
+    "name": "Linear",
+    "url": "https://mcp.linear.app/mcp",
+    "category": "Código",
+    "source": "app.linear/linear"
+  },
+  {
+    "name": "Sentry",
+    "url": "https://mcp.sentry.dev/mcp",
+    "category": "Código",
+    "source": "io.github.getsentry/sentry-mcp"
+  },
+  {
+    "name": "Buildkite",
+    "url": "https://mcp.buildkite.com/mcp",
+    "category": "Código",
+    "source": "io.github.buildkite/buildkite-mcp-server"
+  },
+  {
+    "name": "Coderabbit",
+    "url": "https://mcp.coderabbit.ai/",
+    "category": "Código",
+    "source": "io.github.coderabbitai/coderabbit"
+  },
+  {
+    "name": "Mintlify",
+    "url": "https://mcp.mintlify.com",
+    "category": "Código",
+    "source": "com.mintlify/adminmcp"
+  },
+  {
+    "name": "Supabase",
+    "url": "https://mcp.supabase.com/mcp",
+    "category": "Dados",
+    "source": "com.supabase/mcp"
+  },
+  {
+    "name": "Airtable",
+    "url": "https://mcp.airtable.com/mcp",
+    "category": "Dados",
+    "source": "com.airtable/mcp"
+  },
+  {
+    "name": "Motherduck",
+    "url": "https://api.motherduck.com/mcp",
+    "category": "Dados",
+    "source": "io.github.motherduckdb/motherduck"
+  },
+  {
+    "name": "Fly.io",
+    "url": "https://mcp.fly.io",
+    "category": "Nuvem",
+    "source": "io.fly/fly-mcp"
+  },
+  {
+    "name": "Railway",
+    "url": "https://mcp.railway.com/",
+    "category": "Nuvem",
+    "source": "com.railway/mcp"
+  },
+  {
+    "name": "DigitalOcean",
+    "url": "https://mcp.digitalocean.com/mcp",
+    "category": "Nuvem",
+    "source": "com.digitalocean/mcp"
+  },
+  {
+    "name": "Figma",
+    "url": "https://mcp.figma.com/mcp",
+    "category": "Design",
+    "source": "com.figma.mcp/mcp"
+  },
+  {
+    "name": "Canva",
+    "url": "https://mcp.canva.com/mcp",
+    "category": "Design",
+    "source": "com.canva.mcp/mcp"
+  },
+  {
+    "name": "Webflow",
+    "url": "https://mcp.webflow.com/mcp",
+    "category": "Design",
+    "source": "com.webflow/mcp"
+  },
+  {
+    "name": "Miro",
+    "url": "https://mcp.miro.com/",
+    "category": "Design",
+    "source": "io.github.miroapp/mcp-server"
+  },
+  {
+    "name": "Abyssale",
+    "url": "https://mcp.abyssale.com/mcp",
+    "category": "Design",
+    "source": "com.abyssale/mcp"
+  },
+  {
+    "name": "Stripe",
+    "url": "https://mcp.stripe.com",
+    "category": "Pagamentos",
+    "source": "com.stripe/mcp"
+  },
+  {
+    "name": "Paddle",
+    "url": "https://mcp.paddle.com/mcp",
+    "category": "Pagamentos",
+    "source": "com.paddle/mcp"
+  },
+  {
+    "name": "Notion",
+    "url": "https://mcp.notion.com/mcp",
+    "category": "Produtividade",
+    "source": "com.notion/mcp"
+  },
+  {
+    "name": "Craft",
+    "url": "https://mcp.craft.do/my/mcp",
+    "category": "Produtividade",
+    "source": "do.craft.mcp/server"
+  },
+  {
+    "name": "Evernote",
+    "url": "https://mcp.evernote.com/mcp",
+    "category": "Produtividade",
+    "source": "com.evernote/mcp"
+  },
+  {
+    "name": "Basecamp",
+    "url": "https://mcp.basecamp.com/mcp",
+    "category": "Produtividade",
+    "source": "com.basecamp/mcp"
+  },
+  {
+    "name": "Akiflow",
+    "url": "https://mcp.akiflow.com/mcp",
+    "category": "Produtividade",
+    "source": "com.akiflow/akiflow"
+  },
+  {
+    "name": "Resend",
+    "url": "https://mcp.resend.com/mcp",
+    "category": "Comunicação",
+    "source": "com.resend/mcp"
+  },
+  {
+    "name": "Ahasend",
+    "url": "https://mcp.ahasend.com/mcp",
+    "category": "Comunicação",
+    "source": "com.ahasend/mcp"
+  },
+  {
+    "name": "360dialog",
+    "url": "https://mcp.360dialog.com/mcp",
+    "category": "Comunicação",
+    "source": "com.360dialog/mcp"
+  },
+  {
+    "name": "Close",
+    "url": "https://mcp.close.com/mcp",
+    "category": "Vendas",
+    "source": "com.close/close-mcp"
+  },
+  {
+    "name": "Apollo",
+    "url": "https://mcp.apollo.io/mcp",
+    "category": "Vendas",
+    "source": "io.github.apolloio/apollo-mcp"
+  },
+  {
+    "name": "Lemlist",
+    "url": "https://app.lemlist.com/mcp",
+    "category": "Vendas",
+    "source": "io.github.l3mpire/lemlist"
+  },
+  {
+    "name": "Hugging Face",
+    "url": "https://huggingface.co/mcp",
+    "category": "Inteligência artificial",
+    "source": "co.huggingface/hf-mcp-server"
+  },
+  {
+    "name": "Elevenlabs",
+    "url": "https://api.us.elevenlabs.io/v1/mcp",
+    "category": "Inteligência artificial",
+    "source": "io.elevenlabs/mcp"
+  },
+  {
+    "name": "Langfuse",
+    "url": "https://langfuse.com/api/mcp",
+    "category": "Inteligência artificial",
+    "source": "com.langfuse/docs"
+  },
+  {
+    "name": "Exa",
+    "url": "https://mcp.exa.ai/mcp",
+    "category": "Pesquisa",
+    "source": "ai.exa/exa"
+  },
+  {
+    "name": "Openalex",
+    "url": "https://mcp.openalex.org/mcp",
+    "category": "Pesquisa",
+    "source": "org.openalex/openalex"
+  },
+  {
+    "name": "Microsoft Learn",
+    "url": "https://learn.microsoft.com/api/mcp",
+    "category": "Pesquisa",
+    "source": "com.microsoft/microsoft-learn-mcp"
+  },
+  {
+    "name": "Ahrefs",
+    "url": "https://api.ahrefs.com/mcp/mcp",
+    "category": "Marketing",
+    "source": "com.ahrefs/mcp"
+  },
+  {
+    "name": "Buffer",
+    "url": "https://mcp.buffer.com/mcp",
+    "category": "Marketing",
+    "source": "com.buffer/mcp"
+  },
+  {
+    "name": "Adbutler",
+    "url": "https://mcp.adbutler.com/mcp",
+    "category": "Marketing",
+    "source": "com.adbutler/mcp-server"
+  },
+  {
+    "name": "Adspirer",
+    "url": "https://mcp.adspirer.com/mcp",
+    "category": "Marketing",
+    "source": "com.adspirer/ads"
+  },
+  {
+    "name": "Adgpt",
+    "url": "https://mcp.adgpt.com/mcp",
+    "category": "Marketing",
+    "source": "com.adgpt/adgpt"
+  },
+  {
+    "name": "Adcritter",
+    "url": "https://mcp.adcritter.com/mcp/agent",
+    "category": "Marketing",
+    "source": "com.adcritter/mcp-agent"
+  },
+  {
+    "name": "Adslibraryapi",
+    "url": "https://api.adslibraryapi.com/mcp",
+    "category": "Marketing",
+    "source": "com.adslibraryapi/meta-google-tiktok-ads-library-mcp"
+  },
+  {
+    "name": "Actuallyasked",
+    "url": "https://mcp.actuallyasked.com/mcp",
+    "category": "Marketing",
+    "source": "com.actuallyasked/mcp"
+  },
+  {
+    "name": "Adflipr",
+    "url": "https://mcp.adflipr.com/mcp",
+    "category": "Marketing",
+    "source": "com.adflipr/mcp"
+  },
+  {
+    "name": "Aftership",
+    "url": "https://mcp.aftership.com/tracking/public",
+    "category": "Comércio",
+    "source": "com.aftership.mcp/tracking-public"
+  },
+  {
+    "name": "Make",
+    "url": "https://mcp.make.com/v2",
+    "category": "Automação",
+    "source": "com.make/mcp-server"
+  },
+  {
+    "name": "IFTTT",
+    "url": "https://ifttt.com/mcp",
+    "category": "Automação",
+    "source": "com.ifttt/mcp"
+  },
+  {
+    "name": "Activepieces",
+    "url": "https://cloud.activepieces.com/mcp/platform",
+    "category": "Automação",
+    "source": "io.github.activepieces/activepieces"
+  },
+  {
+    "name": "PostHog",
+    "url": "https://mcp.posthog.com/mcp",
+    "category": "Observabilidade",
+    "source": "com.posthog/mcp"
+  },
+  {
+    "name": "Amplitude",
+    "url": "https://mcp.eu.amplitude.com/mcp",
+    "category": "Observabilidade",
+    "source": "com.amplitude/mcp-server"
+  },
+  {
+    "name": "Guru",
+    "url": "https://mcp.api.getguru.com/mcp",
+    "category": "Conteúdo",
+    "source": "com.getguru/mcp-server"
+  },
+  {
+    "name": "Agilitycms",
+    "url": "https://mcp.agilitycms.com/api/mcp",
+    "category": "Conteúdo",
+    "source": "com.agilitycms/mcp-server"
+  },
+  {
+    "name": "Ohmybug",
+    "url": "https://mcp.ohmybug.ai/mcp",
+    "category": "Código",
+    "source": "ai.ohmybug/bughunter"
+  },
+  {
+    "name": "Loopxxi",
+    "url": "https://mcp.loopxxi.com/mcp",
+    "category": "Código",
+    "source": "com.loopxxi/loop-mcp"
+  },
+  {
+    "name": "Fullstacked",
+    "url": "https://mcp.fullstacked.cloud/mcp",
+    "category": "Código",
+    "source": "cloud.fullstacked/mcp"
+  },
+  {
+    "name": "Juudd",
+    "url": "https://mcp.juudd.com/mcp",
+    "category": "Dados",
+    "source": "com.juudd/juudd"
+  },
+  {
+    "name": "Nlqdb",
+    "url": "https://mcp.nlqdb.com/mcp",
+    "category": "Dados",
+    "source": "com.nlqdb/nlqdb"
+  },
+  {
+    "name": "Statey",
+    "url": "https://mcp.statey.ai/mcp",
+    "category": "Dados",
+    "source": "ai.statey/statey"
+  },
+  {
+    "name": "Semavex",
+    "url": "https://mcp.semavex.ai/mcp",
+    "category": "Dados",
+    "source": "ai.semavex/vexon"
+  },
+  {
+    "name": "Blitz",
+    "url": "https://mcp.blitz.cloud/mcp",
+    "category": "Dados",
+    "source": "cloud.blitz/mcp"
+  },
+  {
+    "name": "Mengi",
+    "url": "https://mcp.mengi.cloud/mcp",
+    "category": "Dados",
+    "source": "cloud.mengi/mengi-cloud"
+  },
+  {
+    "name": "Mroffice",
+    "url": "https://mcp.mroffice.ai/mcp",
+    "category": "Dados",
+    "source": "ai.mroffice/office"
+  },
+  {
+    "name": "Skiffly",
+    "url": "https://mcp.skiffly.dev/mcp",
+    "category": "Nuvem",
+    "source": "dev.skiffly/mcp"
+  },
+  {
+    "name": "Computesage",
+    "url": "https://mcp.computesage.com/mcp",
+    "category": "Nuvem",
+    "source": "com.computesage/stackbench"
+  },
+  {
+    "name": "Calderinference",
+    "url": "https://mcp.calderinference.com/mcp",
+    "category": "Nuvem",
+    "source": "com.calderinference/workspace"
+  },
+  {
+    "name": "Draw",
+    "url": "https://mcp.draw.io/mcp",
+    "category": "Design",
+    "source": "io.draw/mcp"
+  },
+  {
+    "name": "Jeda",
+    "url": "https://mcp.jeda.ai/mcp",
+    "category": "Design",
+    "source": "ai.jeda/jeda-ai"
+  },
+  {
+    "name": "Drawdy",
+    "url": "https://mcp.drawdy.io/mcp",
+    "category": "Design",
+    "source": "io.drawdy/mcp"
+  },
+  {
+    "name": "Lucid",
+    "url": "https://mcp.lucid.app/mcp",
+    "category": "Design",
+    "source": "app.lucid.mcp/lucid"
+  },
+  {
+    "name": "Diagramzu",
+    "url": "https://mcp.diagramzu.ai/mcp",
+    "category": "Design",
+    "source": "ai.diagramzu/mcp"
+  },
+  {
+    "name": "Artifactry",
+    "url": "https://mcp.artifactry.ai/mcp",
+    "category": "Design",
+    "source": "ai.artifactry/artifactry"
+  },
+  {
+    "name": "Cloudairy",
+    "url": "https://mcp.cloudairy.com/mcp",
+    "category": "Design",
+    "source": "com.cloudairy/cloudairy"
+  },
+  {
+    "name": "Ekwo",
+    "url": "https://mcp.ekwo.ai/mcp",
+    "category": "Pagamentos",
+    "source": "ai.ekwo/mcp"
+  },
+  {
+    "name": "Trak",
+    "url": "https://mcp.trak.co/mcp",
+    "category": "Pagamentos",
+    "source": "co.trak/trak"
+  },
+  {
+    "name": "Auto",
+    "url": "https://mcp.auto.dev/mcp",
+    "category": "Pagamentos",
+    "source": "dev.auto/mcp"
+  },
+  {
+    "name": "Melso",
+    "url": "https://mcp.melso.ai/mcp",
+    "category": "Pagamentos",
+    "source": "ai.melso/mcp"
+  },
+  {
+    "name": "Refix",
+    "url": "https://mcp.refix.ai/mcp",
+    "category": "Pagamentos",
+    "source": "ai.refix/refix"
+  },
+  {
+    "name": "Reven",
+    "url": "https://mcp.reven.co/mcp",
+    "category": "Pagamentos",
+    "source": "co.reven/mcp"
+  },
+  {
+    "name": "Avaza",
+    "url": "https://mcp.avaza.com/mcp",
+    "category": "Pagamentos",
+    "source": "com.avaza/avaza-mcp"
+  },
+  {
+    "name": "Nuet",
+    "url": "https://mcp.nuet.ai/mcp",
+    "category": "Produtividade",
+    "source": "ai.nuet/nuet"
+  },
+  {
+    "name": "Rawa",
+    "url": "https://mcp.rawa.ai/mcp",
+    "category": "Produtividade",
+    "source": "ai.rawa/rawa"
+  },
+  {
+    "name": "Fryd",
+    "url": "https://mcp.fryd.app/mcp",
+    "category": "Produtividade",
+    "source": "app.fryd/mcp-server"
+  },
+  {
+    "name": "Send4",
+    "url": "https://mcp.send4.ai/mcp",
+    "category": "Produtividade",
+    "source": "ai.send4/mcp"
+  },
+  {
+    "name": "Anjal",
+    "url": "https://mcp.anjal.app/mcp",
+    "category": "Produtividade",
+    "source": "app.anjal/anjal"
+  },
+  {
+    "name": "Contio",
+    "url": "https://mcp.contio.ai/mcp",
+    "category": "Produtividade",
+    "source": "ai.contio/meetingos"
+  },
+  {
+    "name": "Geztio",
+    "url": "https://mcp.geztio.co/mcp",
+    "category": "Produtividade",
+    "source": "co.geztio/platform"
+  },
+  {
+    "name": "Ken",
+    "url": "https://mcp.ken.so/mcp",
+    "category": "Comunicação",
+    "source": "so.ken/kenso"
+  },
+  {
+    "name": "Zuuz",
+    "url": "https://mcp.zuuz.ai/mcp",
+    "category": "Comunicação",
+    "source": "ai.zuuz/zuuz"
+  },
+  {
+    "name": "Artil",
+    "url": "https://mcp.artil.ai/mcp",
+    "category": "Comunicação",
+    "source": "ai.artil/artil"
+  },
+  {
+    "name": "Fiber",
+    "url": "https://mcp.fiber.ai/mcp",
+    "category": "Comunicação",
+    "source": "ai.fiber/mcp"
+  },
+  {
+    "name": "Impul",
+    "url": "https://mcp.impul.co/mcp",
+    "category": "Comunicação",
+    "source": "com.impulse-interactive/impulse"
+  },
+  {
+    "name": "Ranla",
+    "url": "https://mcp.ranla.ai/mcp",
+    "category": "Comunicação",
+    "source": "ai.ranla/ranla"
+  },
+  {
+    "name": "Skrap",
+    "url": "https://mcp.skrap.ai/mcp",
+    "category": "Comunicação",
+    "source": "ai.skrap/skrap"
+  },
+  {
+    "name": "Onfire",
+    "url": "https://mcp.onfire.ai/v1/mcp",
+    "category": "Vendas",
+    "source": "ai.onfire/mcp"
+  },
+  {
+    "name": "Saber",
+    "url": "https://mcp.saber.app/mcp",
+    "category": "Vendas",
+    "source": "app.saber.mcp/saber"
+  },
+  {
+    "name": "Hysuite",
+    "url": "https://mcp.hysuite.net/mcp",
+    "category": "Vendas",
+    "source": "net.hysuite/hysuite"
+  },
+  {
+    "name": "Salesql",
+    "url": "https://mcp.salesql.com/mcp",
+    "category": "Vendas",
+    "source": "com.salesql/salesql"
+  },
+  {
+    "name": "Getrailhq",
+    "url": "https://mcp.getrailhq.com/mcp",
+    "category": "Vendas",
+    "source": "com.getrailhq/demorail"
+  },
+  {
+    "name": "Vantagestr",
+    "url": "https://mcp.vantagestr.co/mcp",
+    "category": "Vendas",
+    "source": "co.vantagestr/vantage"
+  },
+  {
+    "name": "Contentcamel",
+    "url": "https://mcp.contentcamel.io/mcp",
+    "category": "Vendas",
+    "source": "io.contentcamel/content-camel"
+  },
+  {
+    "name": "Plain",
+    "url": "https://mcp.plain.com/mcp",
+    "category": "Atendimento",
+    "source": "com.plain/mcp"
+  },
+  {
+    "name": "Rippit",
+    "url": "https://mcp.rippit.com/mcp",
+    "category": "Atendimento",
+    "source": "com.rippit/mcp"
+  },
+  {
+    "name": "Asknumbat",
+    "url": "https://mcp.asknumbat.com/mcp",
+    "category": "Atendimento",
+    "source": "com.asknumbat/numbat"
+  },
+  {
+    "name": "Supportress",
+    "url": "https://mcp.supportress.app/mcp",
+    "category": "Atendimento",
+    "source": "app.supportress/supportress"
+  },
+  {
+    "name": "Dispatchtickets",
+    "url": "https://mcp.dispatchtickets.com/mcp",
+    "category": "Atendimento",
+    "source": "com.dispatchtickets/dispatch-tickets"
+  },
+  {
+    "name": "Cnaps",
+    "url": "https://mcp.cnaps.ai/mcp",
+    "category": "Inteligência artificial",
+    "source": "ai.cnaps/studio"
+  },
+  {
+    "name": "Pilot5",
+    "url": "https://mcp.pilot5.ai/mcp",
+    "category": "Inteligência artificial",
+    "source": "ai.pilot5/pilot5"
+  },
+  {
+    "name": "Aitopia",
+    "url": "https://mcp.aitopia.ai/mcp",
+    "category": "Inteligência artificial",
+    "source": "ai.aitopia/aitopia"
+  },
+  {
+    "name": "Kubeez",
+    "url": "https://mcp.kubeez.com/mcp",
+    "category": "Inteligência artificial",
+    "source": "com.kubeez/kubeez"
+  },
+  {
+    "name": "Oceantoken",
+    "url": "https://mcp.oceantoken.ai/mcp",
+    "category": "Inteligência artificial",
+    "source": "ai.oceantoken/mcp"
+  },
+  {
+    "name": "Aimodelcalendar",
+    "url": "https://mcp.aimodelcalendar.com/mcp",
+    "category": "Inteligência artificial",
+    "source": "com.aimodelcalendar/mcp"
+  },
+  {
+    "name": "Brandoventurestudio",
+    "url": "https://mcp.brandoventurestudio.com/mcp",
+    "category": "Inteligência artificial",
+    "source": "com.brandoventurestudio/dev-tools"
+  },
+  {
+    "name": "Sim",
+    "url": "https://mcp.sim.ai/mcp",
+    "category": "Pesquisa",
+    "source": "ai.sim/sim"
+  },
+  {
+    "name": "Ante",
+    "url": "https://mcp.ante.io/mcp",
+    "category": "Pesquisa",
+    "source": "io.ante/ante"
+  },
+  {
+    "name": "Sneka",
+    "url": "https://mcp.sneka.ai/mcp",
+    "category": "Pesquisa",
+    "source": "ai.sneka/sneka"
+  },
+  {
+    "name": "Blopus",
+    "url": "https://mcp.blopus.ai/mcp/",
+    "category": "Pesquisa",
+    "source": "ai.blopus/search"
+  },
+  {
+    "name": "Denser",
+    "url": "https://mcp.denser.ai/mcp",
+    "category": "Pesquisa",
+    "source": "ai.denser/denser"
+  },
+  {
+    "name": "Wondel",
+    "url": "https://mcp.wondel.ai/mcp",
+    "category": "Pesquisa",
+    "source": "ai.wondel/mcp"
+  },
+  {
+    "name": "Owlmem",
+    "url": "https://mcp.owlmem.com/mcp",
+    "category": "Pesquisa",
+    "source": "com.owlmem/owlmem"
+  },
+  {
+    "name": "Waj",
+    "url": "https://mcp.waj.ai/mcp",
+    "category": "Marketing",
+    "source": "ai.waj/waj"
+  },
+  {
+    "name": "Abm",
+    "url": "https://mcp.abm.dev/mcp",
+    "category": "Marketing",
+    "source": "io.github.abm-dev-git/abm-mcp"
+  },
+  {
+    "name": "Nas",
+    "url": "https://mcp.nas.com/mcp",
+    "category": "Marketing",
+    "source": "com.nas/mcp"
+  },
+  {
+    "name": "Saifs",
+    "url": "https://mcp.saifs.ai/mcp",
+    "category": "Marketing",
+    "source": "ai.saifs/media-generator-images-videos"
+  },
+  {
+    "name": "Toffu",
+    "url": "https://mcp.toffu.ai/mcp",
+    "category": "Marketing",
+    "source": "ai.toffu/toffu"
+  },
+  {
+    "name": "Clarid",
+    "url": "https://mcp.clarid.ai/mcp",
+    "category": "Marketing",
+    "source": "ai.clarid/compliance"
+  },
+  {
+    "name": "Scout7",
+    "url": "https://mcp.scout7.ai/mcp",
+    "category": "Marketing",
+    "source": "ai.scout7/scout7"
+  },
+  {
+    "name": "Gemboss",
+    "url": "https://mcp.gemboss.ai/mcp",
+    "category": "Comércio",
+    "source": "ai.gemboss/gemboss"
+  },
+  {
+    "name": "Mashop",
+    "url": "https://mcp.mashop.app/mcp",
+    "category": "Comércio",
+    "source": "app.mashop/mcp"
+  },
+  {
+    "name": "Hemrock",
+    "url": "https://mcp.hemrock.com/mcp",
+    "category": "Comércio",
+    "source": "io.github.tdavidson/mcp-hemrock"
+  },
+  {
+    "name": "Kapruka",
+    "url": "https://mcp.kapruka.com/mcp",
+    "category": "Comércio",
+    "source": "com.kapruka/kapruka-mcp"
+  },
+  {
+    "name": "Marginmkr",
+    "url": "https://mcp.marginmkr.com/mcp",
+    "category": "Comércio",
+    "source": "com.marginmkr/mcp"
+  },
+  {
+    "name": "Productbyte",
+    "url": "https://mcp.productbyte.com/mcp",
+    "category": "Comércio",
+    "source": "com.productbyte/productbyte"
+  },
+  {
+    "name": "Shopdataapi",
+    "url": "https://mcp.shopdataapi.com/v1/mcp",
+    "category": "Comércio",
+    "source": "com.shopdataapi/amazon-product-walmart-shopify-mcp"
+  },
+  {
+    "name": "Typenode",
+    "url": "https://mcp.typenode.ai/mcp",
+    "category": "Automação",
+    "source": "ai.typenode/mcp"
+  },
+  {
+    "name": "Elasticflow",
+    "url": "https://mcp.elasticflow.app/mcp",
+    "category": "Automação",
+    "source": "app.elasticflow/mcp"
+  },
+  {
+    "name": "Axiom",
+    "url": "https://mcp.axiom.co/mcp",
+    "category": "Observabilidade",
+    "source": "co.axiom/mcp"
+  },
+  {
+    "name": "Codaurl",
+    "url": "https://mcp.codaurl.com/mcp",
+    "category": "Observabilidade",
+    "source": "com.codaurl/mcp"
+  },
+  {
+    "name": "Crontap",
+    "url": "https://mcp.crontap.com/mcp",
+    "category": "Observabilidade",
+    "source": "com.crontap/mcp"
+  },
+  {
+    "name": "Downbad",
+    "url": "https://mcp.downbad.app/mcp",
+    "category": "Observabilidade",
+    "source": "app.downbad/mcp"
+  },
+  {
+    "name": "Innguma",
+    "url": "https://mcp.innguma.com/mcp",
+    "category": "Observabilidade",
+    "source": "com.innguma/mcp"
+  },
+  {
+    "name": "Kurokit",
+    "url": "https://mcp.kurokit.com/mcp",
+    "category": "Observabilidade",
+    "source": "com.kurokit/mcp"
+  },
+  {
+    "name": "Kymaapi",
+    "url": "https://mcp.kymaapi.com/mcp",
+    "category": "Observabilidade",
+    "source": "com.kymaapi/kyma"
+  },
+  {
+    "name": "Overtcms",
+    "url": "https://mcp.overtcms.com/mcp",
+    "category": "Conteúdo",
+    "source": "com.overtcms/mcp"
+  },
+  {
+    "name": "Pollo AI",
+    "url": "https://mcp.pollo.ai/mcp",
+    "category": "Design",
+    "source": "mcp.pollo.ai"
+  },
+  {
+    "name": "TopView",
+    "url": "https://mcp.topview.ai/mcp",
+    "category": "Marketing",
+    "source": "mcp.topview.ai"
+  },
+  {
+    "name": "Higgsfield",
+    "url": "https://mcp.higgsfield.ai/mcp",
+    "category": "Design",
+    "source": "mcp.higgsfield.ai"
+  },
+  {
+    "name": "Ideogram",
+    "url": "https://mcp.ideogram.ai/mcp",
+    "category": "Design",
+    "source": "mcp.ideogram.ai"
+  },
+  {
+    "name": "Leonardo AI",
+    "url": "https://mcp.leonardo.ai/v2/mcp",
+    "category": "Design",
+    "source": "mcp.leonardo.ai"
+  },
+  {
+    "name": "Gamma",
+    "url": "https://mcp.gamma.app/mcp",
+    "category": "Design",
+    "source": "mcp.gamma.app"
+  },
+  {
+    "name": "Beautiful.ai",
+    "url": "https://agent-mcp-696419881849.us-central1.run.app/mcp",
+    "category": "Design",
+    "source": "agent-mcp-696419881849.us-central1.run.app"
+  },
+  {
+    "name": "Semrush",
+    "url": "https://mcp.semrush.com/v2/mcp",
+    "category": "Marketing",
+    "source": "mcp.semrush.com"
+  },
+  {
+    "name": "Similarweb",
+    "url": "https://mcp.similarweb.com/",
+    "category": "Marketing",
+    "source": "mcp.similarweb.com"
+  }
+]

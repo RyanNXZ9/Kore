@@ -169,7 +169,18 @@
   }
 }
 
+#browser-panel {
+  isolation: isolate;
+  min-height: 0;
+  background: var(--v2-background-bg-base, Canvas);
+  background-color: color-mix(in srgb, var(--v2-background-bg-base, Canvas) 96%, Canvas);
+  color: var(--v2-text-text-base, CanvasText);
+}
+
 [data-component="browser-preview"] {
+  background: var(--v2-background-bg-base, Canvas);
+  align-items: stretch;
+  justify-items: stretch;
   /* Prevent the scaled page from contributing to its own Fit measurement. */
   contain: size;
   display: grid;

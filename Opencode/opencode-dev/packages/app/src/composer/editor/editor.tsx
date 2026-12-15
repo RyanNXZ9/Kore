@@ -1,3 +1,4 @@
+import { VoiceLaunch } from "@/kore/voice-launch"
 import {
   createEffect,
   createMemo,
@@ -619,6 +620,12 @@ export function ComposerEditor(props: ComposerEditorProps) {
                     <Keybind keys={props.exitShellKeybind ?? ["ESC"]} variant="neutral" />
                   </span>
                 </Button>
+              </Show>
+              <Show when={mode() !== "shell" && !view.draftOnly && !props.disabled}>
+                <VoiceLaunch dictate={(text) => {
+                  if (!editor?.isConnected || !editor.getClientRects().length || props.disabled || mode() === "shell") return
+                  props.controller.dictate(text)
+                }} />
               </Show>
               <ComposerEditorSubmitButton
                 mode={mode()}

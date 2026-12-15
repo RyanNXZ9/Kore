@@ -1,0 +1,1121 @@
+<!doctype html>
+<html lang="pt-BR">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Kore · Rede de notas</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: dark;
+      --accent: #71e9bb;
+      --ink: #e8f0f4;
+      --muted: #94a2b4;
+      --line: #26303b;
+      --panel: #11171f;
+    }
+    body {
+      margin: 0;
+      background: #0c1016;
+      color: var(--ink);
+      font:
+        14px/1.5 system-ui,
+        sans-serif;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+    button,
+    input,
+    textarea,
+    select {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: 0;
+      min-width: 0;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button {
+      border-radius: 9px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      font-weight: 550;
+    }
+    button:hover {
+      background: #ffffff10;
+    }
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    header,
+    .row,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header {
+      border-bottom: 1px solid var(--line);
+      padding: 16px 24px;
+      background: #10151c;
+      gap: 18px;
+    }
+    strong {
+      font-size: 20px;
+      letter-spacing: -0.8px;
+    }
+    .brand {
+      gap: 8px;
+    }
+    .brand svg {
+      color: var(--accent);
+    }
+    h1 {
+      font-size: 15px;
+      font-weight: 550;
+      border-left: 1px solid #38404b;
+      padding-left: 18px;
+      margin: 0;
+    }
+    #status {
+      margin-left: auto;
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 400;
+    }
+    #status:disabled {
+      opacity: 1;
+    }
+    #status[data-error] {
+      color: #fda491;
+    }
+    .primary {
+      background: var(--accent);
+      color: #0c3025;
+      padding: 9px 15px;
+    }
+    .primary:hover {
+      background: #99f6d6;
+    }
+    main {
+      display: flex;
+      min-height: 0;
+      flex: 1;
+      position: relative;
+    }
+    #map {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse at 48% 45%, #14242c88, transparent 70%),
+        radial-gradient(#26323f 1px, transparent 1px) center/24px 24px;
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    #counts,
+    footer {
+      position: absolute;
+      left: 22px;
+      color: var(--muted);
+      font-size: 12px;
+      pointer-events: none;
+    }
+    #counts {
+      top: 20px;
+      letter-spacing: 0.25px;
+    }
+    footer {
+      bottom: 24px;
+      gap: 8px;
+    }
+    #tools {
+      position: absolute;
+      bottom: 16px;
+      right: 20px;
+      padding: 4px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--panel);
+      gap: 0;
+    }
+    #tools button {
+      width: 35px;
+      height: 33px;
+      font-size: 18px;
+    }
+    #tools output {
+      font-size: 12px;
+      width: 52px;
+      text-align: center;
+      color: #b1becc;
+    }
+    #tools #fit {
+      margin-left: 4px;
+      border-left: 1px solid var(--line);
+      border-radius: 0 7px 7px 0;
+    }
+    #empty {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      text-align: center;
+      pointer-events: none;
+      padding: 18px;
+    }
+    #empty button {
+      pointer-events: auto;
+    }
+    #empty svg {
+      width: 260px;
+      max-width: 72vw;
+      filter: drop-shadow(0 0 14px #6ae2c244);
+    }
+    h2 {
+      margin: 10px 0 4px;
+      font-size: 24px;
+      letter-spacing: -0.75px;
+      font-weight: 600;
+    }
+    p {
+      color: var(--muted);
+      margin: 0 0 24px;
+    }
+    aside {
+      width: clamp(294px, 29%, 410px);
+      background: var(--panel);
+      border-left: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding: 20px 22px;
+      overflow: auto;
+    }
+    label,
+    .caption {
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      font-weight: 650;
+    }
+    .spread {
+      justify-content: space-between;
+    }
+    #title {
+      font-size: 22px;
+      font-weight: 620;
+      letter-spacing: -0.6px;
+      padding: 6px 0;
+      width: 100%;
+    }
+    #title:focus,
+    textarea:focus {
+      outline: none;
+    }
+    #body {
+      flex: 1;
+      min-height: 132px;
+      resize: none;
+      line-height: 1.7;
+      padding: 0 4px 0 0;
+    }
+    #colors {
+      gap: 11px;
+      padding: 4px 3px;
+    }
+    #colors button {
+      background: var(--c);
+      border-radius: 50%;
+      padding: 0;
+      width: 15px;
+      height: 15px;
+    }
+    #colors button[aria-pressed="true"] {
+      outline: 1px solid var(--c);
+      outline-offset: 3px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--line);
+      width: 100%;
+      margin: 0;
+    }
+    #links {
+      max-height: 24vh;
+      overflow: auto;
+      flex-shrink: 0;
+    }
+    #links button:first-child {
+      min-width: 0;
+      display: block;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      text-align: left;
+      font-weight: 450;
+      flex: 1;
+      padding-left: 4px;
+    }
+    #links button:first-child:before {
+      content: "";
+      display: inline-block;
+      background: var(--c);
+      width: 8px;
+      height: 8px;
+      margin-right: 10px;
+      border-radius: 50%;
+    }
+    #links button:last-child,
+    #close {
+      font-size: 19px;
+      padding: 1px 7px;
+      color: var(--muted);
+    }
+    #connect {
+      width: 100%;
+      background: #19212c;
+      border: 1px solid #303c4b;
+      border-radius: 9px;
+      padding: 10px;
+    }
+    #remove {
+      color: #ffa59d;
+      font-size: 13px;
+      align-self: flex-start;
+      padding-left: 4px;
+    }
+    #child {
+      color: var(--accent);
+      font-size: 13px;
+      padding: 5px;
+    }
+    dialog {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      padding: 24px;
+      max-width: min(400px, 90vw);
+    }
+    dialog::backdrop {
+      background: #0009;
+    }
+    dialog form {
+      justify-content: flex-end;
+    }
+    #confirm {
+      background: #ffaca0;
+      color: #301718;
+    }
+    #project {
+      padding: 7px 12px;
+      border-radius: 8px;
+      background: #19222d;
+      border: 1px solid #304050;
+      max-width: 26vw;
+      text-overflow: ellipsis;
+    }
+    #memory {
+      position: absolute;
+      right: 18px;
+      top: 14px;
+      border: 1px solid #304343;
+      border-radius: 20px;
+      background: #101c21;
+      color: var(--accent);
+      font-size: 12px;
+    }
+    #memory:before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 9px currentColor;
+    }
+    #memory[aria-pressed="false"] {
+      color: var(--muted);
+    }
+    #source {
+      color: var(--muted);
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      aside:not([hidden]) {
+        animation: reveal 0.2s ease-out;
+      }
+      @keyframes reveal {
+        from {
+          opacity: 0;
+          transform: translateX(12px);
+        }
+      }
+    }
+    @media (max-width: 850px) {
+      footer,
+      h1 {
+        display: none;
+      }
+      header {
+        padding: 12px;
+        gap: 6px;
+      }
+      #status {
+        padding: 4px;
+        max-width: 38vw;
+      }
+      #tools {
+        right: 12px;
+      }
+    }
+    @media (max-width: 610px) {
+      main {
+        flex-direction: column;
+      }
+      aside {
+        width: 100%;
+        height: 52%;
+        border-left: none;
+        border-top: 1px solid var(--line);
+        padding: 12px 18px;
+        gap: 8px;
+      }
+      #body {
+        min-height: 68px;
+      }
+      #tools {
+        bottom: 8px;
+      }
+      #counts {
+        left: 12px;
+        top: 10px;
+      }
+      #empty svg {
+        width: 170px;
+      }
+      #add {
+        padding: 8px;
+        font-size: 13px;
+      }
+    }
+  </style>
+  <header>
+    <div class="row brand">
+      <svg width="27" height="29" viewBox="0 0 28 30" aria-hidden="true">
+        <path fill="currentColor" d="M2 2h6v26H2zM10 13 20 2h7L15 15l12 13h-8l-9-11z" /></svg
+      ><strong>Kore</strong>
+    </div>
+    <h1>Rede de notas</h1>
+    <select id="project" aria-label="Rede do projeto" hidden></select>
+    <button id="status" role="status" disabled>Abrindo…</button>
+    <button class="primary" id="add" disabled>＋ Nova nota</button>
+  </header>
+  <main>
+    <div id="map">
+      <canvas aria-label="Mapa de notas. Arraste para mover e use a roda para ampliar."></canvas>
+      <div id="counts"></div>
+      <button id="memory" hidden></button>
+      <section id="empty" hidden>
+        <svg viewBox="0 0 280 152" aria-hidden="true">
+          <g fill="none" stroke="#324455">
+            <ellipse cx="140" cy="76" rx="122" ry="45" transform="rotate(-16 140 76)" stroke-dasharray="3 5" />
+            <circle cx="140" cy="76" r="70" stroke-dasharray="2 7" />
+            <path
+              stroke="#579887"
+              d="M34 103 94 25 140 76 221 42 204 126 140 76 77 110 34 103M77 110 94 25M221 42 249 86 204 126"
+            />
+          </g>
+          <g fill="#6ceac0">
+            <circle cx="34" cy="103" r="4" />
+            <circle cx="221" cy="42" r="7" />
+            <circle cx="140" cy="76" r="24" opacity=".1" />
+            <circle cx="140" cy="76" r="11" />
+          </g>
+          <g fill="#9797fb">
+            <circle cx="94" cy="25" r="6" />
+            <circle cx="249" cy="86" r="4" />
+          </g>
+          <circle fill="#70befd" cx="77" cy="110" r="7" />
+          <circle fill="#f6b776" cx="204" cy="126" r="6" />
+        </svg>
+        <h2>Uma ideia puxa outra.</h2>
+        <p>Crie uma nota e conecte as próximas no mapa.</p>
+        <button class="primary" id="start">Criar primeira nota</button>
+      </section>
+      <footer>Arraste para mover　·　Duplo clique para criar</footer>
+      <div id="tools" class="row">
+        <button id="minus" aria-label="Diminuir">−</button><output id="scale"></output
+        ><button id="plus" aria-label="Ampliar">+</button>
+        <button id="fit" title="Enquadrar rede" aria-label="Enquadrar rede">
+          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5" />
+          </svg>
+        </button>
+      </div>
+    </div>
+    <aside hidden>
+      <div class="row spread">
+        <label for="title">Nota</label><button id="close" aria-label="Fechar nota">×</button>
+      </div>
+      <input id="title" maxlength="160" placeholder="Sem título" autocomplete="off" />
+      <div id="source" hidden></div>
+      <div id="colors" class="row"></div>
+      <textarea id="body" maxlength="100000" placeholder="Escreva aqui…" aria-label="Conteúdo"></textarea>
+      <hr />
+      <div class="row spread"><label for="connect">Conexões</label><button id="child">＋ Nota ligada</button></div>
+      <select id="connect" aria-label="Conectar a outra nota"></select>
+      <div id="links"></div>
+      <hr />
+      <button id="remove">Excluir nota</button>
+    </aside>
+  </main>
+  <dialog>
+    <h2>Excluir esta nota?</h2>
+    <p>As conexões dela também serão removidas.</p>
+    <form method="dialog" class="row">
+      <button value="cancel">Cancelar</button><button id="confirm" value="delete">Excluir</button>
+    </form>
+  </dialog>
+  <script>
+    "use strict"
+    const $ = (selector) => document.querySelector(selector)
+    const canvas = $("canvas"),
+      ctx = canvas.getContext("2d")
+    const palette = ["#70e7bc", "#8cbfff", "#b49aff", "#ffbc7e", "#ff90ad"]
+    let graph,
+      selected,
+      tag,
+      gesture,
+      hovered,
+      dirty = false,
+      saving = false,
+      timer
+    const camera = { x: 0, y: 0, z: 1 }
+    const statusButton = $("#status")
+    const nameOf = (n) => n.title.trim() || "Sem título"
+    const center = () => ({ x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 })
+    const motion = new Map()
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)")
+    let cameraTarget,
+      frame,
+      lastTime = 0,
+      lastFocus,
+      pulse = 0
+    function moveTo(target) {
+      cameraTarget = { ...camera, ...target }
+      draw()
+    }
+    function animate() {
+      const now = performance.now()
+      const step = Math.min(2, Math.max(0.2, (now - lastTime) / 16.67))
+      lastTime = now
+      const focus = hovered || selected
+      if (lastFocus !== focus) {
+        lastFocus = focus
+        pulse = focus && !reduced.matches ? now + 900 : 0
+      }
+      let moving = pulse > now
+      if (cameraTarget) {
+        const t = reduced.matches ? 1 : 1 - Math.pow(0.78, step)
+        for (const k of ["x", "y", "z"]) camera[k] += (cameraTarget[k] - camera[k]) * t
+        if (
+          Math.abs(cameraTarget.z - camera.z) < 0.001 &&
+          Math.hypot(cameraTarget.x - camera.x, cameraTarget.y - camera.y) < 0.2
+        ) {
+          Object.assign(camera, cameraTarget)
+          cameraTarget = null
+        } else moving = true
+      }
+      // The springs only move the rendered points. Save coordinates exclusively on deliberate drags.
+      for (const n of graph.notes) {
+        let m = motion.get(n.id)
+        if (!m) {
+          m = { x: camera.x + (n.x - camera.x) * 0.72, y: camera.y + (n.y - camera.y) * 0.72, vx: 0, vy: 0 }
+          motion.set(n.id, m)
+        }
+        if (gesture?.n === n && !gesture.moved) continue
+        if (reduced.matches || gesture?.n === n) {
+          Object.assign(m, { x: n.x, y: n.y, vx: 0, vy: 0 })
+          continue
+        }
+        for (const axis of ["x", "y"]) {
+          const v = "v" + axis
+          m[v] = (m[v] + (n[axis] - m[axis]) * 0.102 * step) * Math.pow(0.68, step)
+          m[axis] += m[v] * step
+          if (Math.abs(m[v]) + Math.abs(n[axis] - m[axis]) > 0.045) moving = true
+          else {
+            m[v] = 0
+            m[axis] = n[axis]
+          }
+        }
+      }
+      if (moving && !frame)
+        frame = requestAnimationFrame(() => {
+          frame = 0
+          draw()
+        })
+    }
+    const point = (node) => {
+      const n = motion.get(node.id) || node
+      return screenPoint(n)
+    }
+    const screenPoint = (n) => ({
+      x: (n.x - camera.x) * camera.z + center().x,
+      y: (n.y - camera.y) * camera.z + center().y,
+    })
+    function world(x, y) {
+      return { x: camera.x + (x - center().x) / camera.z, y: camera.y + (y - center().y) / camera.z }
+    }
+    function button(text, fn, label) {
+      const b = document.createElement("button")
+      b.textContent = text
+      b.onclick = fn
+      if (label) b.setAttribute("aria-label", label)
+      return b
+    }
+    function status(text, failed = false) {
+      statusButton.textContent = text
+      statusButton.disabled = !failed
+      statusButton.toggleAttribute("data-error", failed)
+    }
+    const project = $("#project"),
+      memory = $("#memory")
+    let endpoint, baseline
+    function controls() {
+      project.disabled = dirty || saving || !graph
+      memory.hidden = !graph || endpoint === "data"
+      if (memory.hidden) return
+      memory.textContent = graph.paused ? "Memória pausada" : "Memória ativa"
+      memory.setAttribute("aria-pressed", String(!graph.paused))
+      memory.title = "kore-rede · " + (graph.paused ? "Retomar" : "Pausar") + " gravação e recuperação de contexto"
+    }
+    memory.onclick = () => {
+      graph.paused = !graph.paused
+      change()
+    }
+    project.onchange = () => {
+      if (dirty || saving) return
+      endpoint = project.value
+      select(null)
+      graph = undefined
+      $("#add").disabled = true
+      load()
+    }
+    async function load() {
+      status("Abrindo…")
+      try {
+        if (!endpoint) {
+          const response = await fetch("projects", { signal: AbortSignal.timeout(8000) })
+          const { active, projects } = await response.json()
+          project.replaceChildren(new Option("Rede geral", "data"))
+          for (const entry of projects) {
+            const duplicate = projects.some((p) => p.key !== entry.key && p.name === entry.name)
+            const option = new Option(duplicate ? entry.directory : entry.name, "data/" + entry.key)
+            option.title = entry.directory
+            project.add(option)
+          }
+          project.hidden = !projects.length
+          endpoint = active && projects.some((p) => p.key === active) ? "data/" + active : "data"
+          project.value = endpoint
+        }
+        project.disabled = true
+        const r = await fetch(endpoint, { signal: AbortSignal.timeout(8000) })
+        if (!r.ok) throw Error()
+        graph = await r.json()
+        baseline = structuredClone(graph)
+        controls()
+        motion.clear()
+        cameraTarget = null
+        hovered = null
+        gesture = null
+        tag = r.headers.get("etag")
+        status("Salvo localmente")
+        $("#add").disabled = false
+        window.dispatchEvent(new Event("kore-loaded"))
+        fit()
+      } catch {
+        project.disabled = dirty || saving
+        status("Erro de leitura · Tentar de novo", true)
+      }
+    }
+    function change() {
+      dirty = true
+      controls()
+      status("Salvando…")
+      clearTimeout(timer)
+      timer = setTimeout(save, 220)
+      draw()
+    }
+    // The background skill only appends. Rebase those additions without replacing a local edit.
+    async function refresh(merge = false) {
+      if (!graph || (document.hidden && !merge) || (!merge && (dirty || saving || gesture))) return
+      const before = tag,
+        url = endpoint
+      const res = await fetch(url, { headers: { "If-None-Match": before }, signal: AbortSignal.timeout(8000) })
+      if (!res.ok) return
+      const fresh = await res.json()
+      if (!graph || endpoint !== url || tag !== before || gesture || (!merge && (dirty || saving))) return
+      if (merge) {
+        const existing = {
+          ...fresh,
+          notes: fresh.notes.slice(0, baseline.notes.length),
+          edges: fresh.edges.slice(0, baseline.edges.length),
+        }
+        const canonical = (value) =>
+          JSON.stringify(value, [
+            "paused",
+            "autoMap",
+            "notes",
+            "edges",
+            "id",
+            "title",
+            "body",
+            "color",
+            "x",
+            "y",
+            "source",
+            "date",
+            "session",
+            "group",
+          ])
+        if (canonical(existing) !== canonical(baseline)) return
+        const additions = fresh.notes.slice(baseline.notes.length)
+        if (!additions.length || additions.some((n) => !n.source)) return
+        graph.notes.push(...additions)
+        const ids = new Set(graph.notes.map((n) => n.id))
+        graph.edges.push(...fresh.edges.slice(baseline.edges.length).filter(([a, b]) => ids.has(a) && ids.has(b)))
+        if (selected) connections()
+      } else {
+        if ($("dialog").open || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return
+        graph = structuredClone(fresh)
+        select(graph.notes.find((n) => n.id === selected?.id))
+      }
+      baseline = fresh
+      window.dispatchEvent(new Event("kore-refreshed"))
+      tag = res.headers.get("etag")
+      controls()
+      draw()
+      return true
+    }
+    setInterval(() => refresh().catch(() => {}), 3500)
+    async function save() {
+      if (saving || !dirty) return
+      saving = true
+      dirty = false
+      try {
+        const sent = structuredClone(graph)
+        const r = await fetch(endpoint, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "If-Match": tag },
+          body: JSON.stringify(sent),
+          signal: AbortSignal.timeout(8000),
+        })
+        if (r.status === 412 && (await refresh(true))) {
+          saving = false
+          dirty = true
+          return save()
+        }
+        if (!r.ok)
+          throw Error(
+            r.status === 412
+              ? "Outra janela salvou alterações. Reabra a rede."
+              : r.status === 413
+                ? "Rede acima de 8 MB"
+                : "Falha ao salvar · Tentar de novo",
+          )
+        tag = r.headers.get("etag")
+        baseline = sent
+        saving = false
+        controls()
+        if (dirty) return save()
+        status("Salvo localmente")
+      } catch (e) {
+        saving = false
+        dirty = true
+        status(e.name === "Error" ? e.message : "Falha ao salvar · Tentar de novo", true)
+      }
+    }
+    statusButton.onclick = () => (graph ? save() : load())
+    window.onbeforeunload = (e) => {
+      if (dirty || saving) {
+        e.preventDefault()
+        e.returnValue = true
+      }
+    }
+    function linked(id) {
+      return new Set(graph.edges.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : [])))
+    }
+    function draw() {
+      if (!graph) return
+      animate()
+      const w = canvas.clientWidth,
+        h = canvas.clientHeight,
+        d = devicePixelRatio
+      if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) {
+        canvas.width = Math.round(w * d)
+        canvas.height = Math.round(h * d)
+      }
+      ctx.setTransform(d, 0, 0, d, 0, 0)
+      ctx.clearRect(0, 0, w, h)
+      const { notes, edges } = graph
+      $("#empty").hidden = notes.length !== 0
+      $("#counts").textContent =
+        notes.length +
+        " nota" +
+        (notes.length === 1 ? "" : "s") +
+        "　/　" +
+        edges.length +
+        (edges.length === 1 ? " conexão" : " conexões")
+      $("#scale").textContent = Math.round(camera.z * 100) + "%"
+      const focus = hovered || selected
+      const near = linked(focus?.id)
+      const nodes = new Map(notes.map((n) => [n.id, { ...point(n), n, count: 0 }]))
+      for (const [a, b] of edges) {
+        const u = nodes.get(a),
+          v = nodes.get(b)
+        u.count++
+        v.count++
+        const active = focus === u.n || focus === v.n
+        const bridge = u.n.source && v.n.source
+        const bend = bridge ? (u.n.source.group === "goals" ? -0.11 : 0.12) : 0.045
+        const cx = (u.x + v.x) / 2 - (v.y - u.y) * bend
+        const cy = (u.y + v.y) / 2 + (v.x - u.x) * bend
+        if (
+          Math.max(u.x, v.x, cx) < 0 ||
+          Math.min(u.x, v.x, cx) > w ||
+          Math.max(u.y, v.y, cy) < 0 ||
+          Math.min(u.y, v.y, cy) > h
+        )
+          continue
+        ctx.globalAlpha = active ? 0.9 : focus ? 0.2 : bridge ? 0.32 : 0.55
+        if (!active && notes.length > 400) ctx.strokeStyle = palette[v.n.color]
+        else {
+          const line = ctx.createLinearGradient(u.x, u.y, v.x, v.y)
+          line.addColorStop(0, palette[u.n.color])
+          line.addColorStop(1, palette[v.n.color])
+          ctx.strokeStyle = line
+        }
+        ctx.lineWidth = active ? 1.8 : 1.25
+        ctx.beginPath()
+        ctx.moveTo(u.x, u.y)
+        ctx.quadraticCurveTo(cx, cy, v.x, v.y)
+        ctx.stroke()
+        if (active && pulse > lastTime && !reduced.matches) {
+          const t = 1 - (pulse - lastTime) / 900
+          const f = focus === u.n ? t : 1 - t
+          ctx.globalAlpha = Math.sin(t * Math.PI)
+          ctx.fillStyle = "#edfff9"
+          ctx.beginPath()
+          const g = 1 - f
+          ctx.arc(
+            g * g * u.x + 2 * g * f * cx + f * f * v.x,
+            g * g * u.y + 2 * g * f * cy + f * f * v.y,
+            2.6,
+            0,
+            Math.PI * 2,
+          )
+          ctx.fill()
+        }
+      }
+      for (const { x, y, n, count } of nodes.values()) {
+        if (x < -120 || x > w + 120 || y < -70 || y > h + 70) continue
+        const active = selected === n || hovered === n
+        ctx.globalAlpha = focus && !active && !near.has(n.id) ? 0.72 : 1
+        const r = Math.min(22, 9 + Math.sqrt(count) * 2.2) * Math.min(1.5, Math.sqrt(camera.z))
+        const color = palette[n.color]
+        ctx.beginPath()
+        const halo = active && pulse > lastTime ? 6 * Math.sin(((pulse - lastTime) * Math.PI) / 900) : 0
+        ctx.arc(x, y, r + 6 + halo, 0, Math.PI * 2)
+        ctx.fillStyle = color + "20"
+        ctx.fill()
+        if (active) {
+          ctx.strokeStyle = color
+          ctx.lineWidth = 1.5
+          ctx.stroke()
+        }
+        ctx.beginPath()
+        ctx.arc(x, y, r, 0, Math.PI * 2)
+        ctx.shadowBlur = active ? 23 : notes.length > 400 ? 0 : 12
+        ctx.shadowColor = color
+        ctx.fillStyle = color
+        ctx.fill()
+        ctx.shadowBlur = 0
+        if (!active && !near.has(n.id) && (camera.z < 0.42 || (camera.z < 0.75 && n.source))) continue
+        const title = Array.from(nameOf(n))
+        const limit = active ? 38 : 23
+        const label = title.length > limit ? title.slice(0, limit - 1).join("") + "…" : title.join("")
+        ctx.textAlign = "center"
+        ctx.font = (active ? "600 " : "500 ") + "13px system-ui"
+        ctx.lineJoin = "round"
+        ctx.strokeStyle = "#0d131b"
+        ctx.lineWidth = 5
+        ctx.strokeText(label, x, y + r + 23)
+        ctx.fillStyle = active ? "#ffffff" : "#d7e2ed"
+        ctx.fillText(label, x, y + r + 23)
+      }
+      ctx.globalAlpha = 1
+    }
+    function select(n, reveal = false) {
+      selected = n
+      hovered = null
+      $("aside").hidden = !n
+      if (n) {
+        $("#title").value = n.title
+        $("#body").value = n.body
+        $("#source").hidden = !n.source
+        $("#source").textContent = n.source
+          ? "kore-rede · " + new Date(n.source.date).toLocaleString("pt-BR") + " · " + n.source.session
+          : ""
+        if (!reveal) {
+          const pos = point(n)
+          if (pos.x < 55 || pos.x > canvas.clientWidth - 55 || pos.y < 55 || pos.y > canvas.clientHeight - 55)
+            moveTo({ x: n.x, y: n.y })
+        }
+        if (reveal) moveTo({ x: n.x, y: n.y, z: Math.max(camera.z, 0.8) })
+        connections()
+        colors()
+      }
+      draw()
+    }
+    function colors() {
+      $("#colors").replaceChildren(
+        ...palette.map((c, i) => {
+          const b = button(
+            "",
+            () => {
+              selected.color = i
+              colors()
+              change()
+            },
+            ["Verde", "Azul", "Lilás", "Laranja", "Rosa"][i],
+          )
+          b.style.setProperty("--c", c)
+          b.setAttribute("aria-pressed", selected.color === i)
+          return b
+        }),
+      )
+    }
+    function connections() {
+      const ids = linked(selected.id)
+      const selectBox = $("#connect")
+      selectBox.replaceChildren(new Option("Conectar a outra nota…", ""))
+      $("#links").replaceChildren()
+      for (const n of graph.notes) {
+        if (n === selected) continue
+        if (!ids.has(n.id)) {
+          selectBox.add(new Option(nameOf(n), n.id))
+          continue
+        }
+        const row = document.createElement("div")
+        row.className = "row"
+        row.style.setProperty("--c", palette[n.color])
+        row.append(
+          button(nameOf(n), () => select(n, true)),
+          button(
+            "×",
+            () => {
+              graph.edges = graph.edges.filter((pair) => !(pair.includes(n.id) && pair.includes(selected.id)))
+              connections()
+              change()
+            },
+            "Desconectar " + nameOf(n),
+          ),
+        )
+        $("#links").append(row)
+      }
+      selectBox.disabled = selectBox.length === 1
+      if (selectBox.disabled) selectBox.options[0].text = "Sem outras notas disponíveis"
+    }
+    $("#connect").onchange = (e) => {
+      if (!e.target.value) return
+      graph.edges.push([selected.id, e.target.value])
+      connections()
+      change()
+    }
+    function add(pos, parent) {
+      if (!graph) return
+      let p = pos || { x: parent?.x ?? camera.x, y: parent?.y ?? camera.y }
+      const origin = p
+      for (let i = 0; !pos && graph.notes.some((n) => Math.hypot(n.x - p.x, n.y - p.y) < 145); i++) {
+        const angle = i * 2.4 - 0.42 + (parent ? (graph.notes.length - 1) * 1.17 : 0)
+        const radius = 195 * Math.sqrt(1 + i / 6)
+        p = { x: origin.x + Math.cos(angle) * radius, y: origin.y + Math.sin(angle) * radius }
+      }
+      const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), (v) => v.toString(16)).join("-")
+      const n = { ...p, id, title: "", body: "", color: graph.notes.length % palette.length }
+      graph.notes.push(n)
+      if (parent) {
+        graph.edges.push([parent.id, id])
+        motion.set(id, { x: parent.x, y: parent.y, vx: 0, vy: 0 })
+      }
+      select(n)
+      const at = screenPoint(n)
+      if (at.x < 65 || at.x > canvas.clientWidth - 65 || at.y < 40 || at.y > canvas.clientHeight - 60) {
+        moveTo({ x: n.x, y: n.y })
+      }
+      change()
+      $("#title").focus()
+    }
+    $("#start").onclick = $("#add").onclick = () => add()
+    $("#child").onclick = () => add(null, selected)
+    $("#close").onclick = () => select(null)
+    $("#title").oninput = (e) => {
+      selected.title = e.target.value
+      change()
+    }
+    $("#title").onkeydown = (e) => {
+      if (e.key === "Enter") $("#body").focus()
+    }
+    $("#body").oninput = (e) => {
+      selected.body = e.target.value
+      change()
+    }
+    $("#remove").onclick = () => {
+      $("dialog").returnValue = ""
+      $("dialog").showModal()
+    }
+    $("dialog").onclose = (e) => {
+      if (e.target.returnValue !== "delete") return
+      graph.edges = graph.edges.filter((pair) => !pair.includes(selected.id))
+      motion.delete(selected.id)
+      graph.notes = graph.notes.filter((n) => n !== selected)
+      select(null)
+      change()
+    }
+    window.onkeydown = (e) => {
+      if (e.key === "Escape" && !$("dialog").open && graph) select(null)
+    }
+    function zoom(factor, x = center().x, y = center().y) {
+      const view = cameraTarget || camera
+      const z = Math.min(3, Math.max(0.025, view.z * factor))
+      const k = 1 / view.z - 1 / z
+      moveTo({ x: view.x + (x - center().x) * k, y: view.y + (y - center().y) * k, z })
+    }
+    function fit() {
+      if (!graph) return
+      const xs = graph.notes.map((n) => n.x),
+        ys = graph.notes.map((n) => n.y)
+      const l = Math.min(...xs),
+        r = Math.max(...xs),
+        t = Math.min(...ys),
+        b = Math.max(...ys)
+      const x = xs.length ? (l + r) / 2 : 0
+      const y = xs.length ? (t + b) / 2 : 0
+      const z = Math.max(
+        0.025,
+        Math.min(1, (canvas.clientWidth - 120) / Math.max(1, r - l), (canvas.clientHeight - 120) / Math.max(1, b - t)),
+      )
+      if (motion.size) moveTo({ x, y, z })
+      else {
+        Object.assign(camera, { x, y, z })
+        draw()
+      }
+    }
+    $("#fit").onclick = fit
+    $("#plus").onclick = () => zoom(1.25)
+    $("#minus").onclick = () => zoom(0.8)
+    canvas.onwheel = (e) => {
+      e.preventDefault()
+      zoom(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY)
+    }
+    function hit(e) {
+      return graph?.notes.findLast((n) => {
+        const p = point(n)
+        return Math.hypot(p.x - e.offsetX, p.y - e.offsetY) < 23
+      })
+    }
+    canvas.onpointerdown = (e) => {
+      if (!graph || e.button !== 0 || gesture) return
+      const n = hit(e)
+      cameraTarget = null
+      canvas.setPointerCapture(e.pointerId)
+      gesture = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        n,
+        start: n ? { ...(motion.get(n.id) || n) } : { ...camera },
+        moved: false,
+      }
+    }
+    canvas.onpointermove = (e) => {
+      if (!gesture) {
+        const n = hit(e)
+        if (n !== hovered) {
+          hovered = n
+          draw()
+        }
+        canvas.style.cursor = n ? "pointer" : "grab"
+        return
+      }
+      if (e.pointerId !== gesture.id) return
+      const dx = e.clientX - gesture.x,
+        dy = e.clientY - gesture.y
+      if (!gesture.moved && Math.hypot(dx, dy) < 4) return
+      gesture.moved = true
+      const { n, start } = gesture
+      const target = n || camera
+      const sign = n ? 1 : -1
+      if (n && !reduced.matches) {
+        const fx = (start.x + dx / camera.z - n.x) * 0.11,
+          fy = (start.y + dy / camera.z - n.y) * 0.11
+        for (const id of linked(n.id)) {
+          const m = motion.get(id)
+          if (m) {
+            m.vx += fx
+            m.vy += fy
+          }
+        }
+      }
+      target.x = start.x + (sign * dx) / camera.z
+      target.y = start.y + (sign * dy) / camera.z
+      canvas.style.cursor = "grabbing"
+      draw()
+    }
+    canvas.onpointerup =
+      canvas.onpointercancel =
+      canvas.onlostpointercapture =
+        (e) => {
+          if (e.pointerId !== gesture?.id) return
+          const { n, moved } = gesture
+          gesture = null
+          if (moved && n) change()
+          if (!moved && e.type === "pointerup") select(n)
+          canvas.style.cursor = "grab"
+        }
+    canvas.onpointerleave = () => {
+      hovered = null
+      draw()
+    }
+    canvas.ondblclick = (e) => {
+      if (!hit(e)) add(world(e.offsetX, e.offsetY))
+    }
+    new ResizeObserver(draw).observe(canvas)
+    load()
+  </script>
+</html>

@@ -1,0 +1,64 @@
+.k-flight {
+  width: 100%;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--v2-border-border-base);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.k-flight summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 7px 0;
+}
+.k-flight small {
+  font-weight: 400;
+  opacity: 0.73;
+  font-size: 11px;
+}
+.k-flight summary small {
+  float: right;
+}
+.k-flight fieldset {
+  border: 0;
+  display: grid;
+  min-width: 0;
+  padding: 10px 0;
+  gap: 9px;
+  margin: 0;
+}
+.k-flight :is(textarea, select, input:not([type="checkbox"]), pre) {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--v2-background-bg-layer-01);
+  border: 1px solid var(--v2-border-border-base);
+  padding: 9px;
+  border-radius: 7px;
+  color: inherit;
+  font: inherit;
+}
+.k-flight pre {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 240px;
+  font-size: 12px;
+}
+.k-flight button {
+  cursor: pointer;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  padding: 7px 11px;
+  margin: 3px;
+}
+.k-flight button:hover {
+  background: color-mix(in srgb, var(--v2-icon-icon-accent) 22%, transparent);
+}
+.k-flight button:disabled,
+.k-flight fieldset:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.k-flight [role="alert"] {
+  color: var(--v2-text-text-critical, #fb866e);
+}

@@ -1,4 +1,4 @@
-"""Core paths, settings, atomic persistence, logging, and OpenCode discovery for Kore."""
+"""Core paths, settings, atomic persistence, logging, and Kore runtime discovery."""
 from __future__ import annotations
 
 import json
@@ -24,12 +24,12 @@ EMBEDDED_RELAY_PORT = int(os.environ.get("KORE_EMBED_RELAY_PORT") or 41992)
 EMBEDDED_USQUE_PORT = int(os.environ.get("KORE_EMBED_USQUE_PORT") or 41993)
 AETHER_RELAY_PORT = int(os.environ.get("KORE_AETHER_RELAY_PORT") or 41994)
 AETHER_PROXY_PORT = int(os.environ.get("KORE_AETHER_PROXY_PORT") or 41995)
+BRIDGE_PORT = int(os.environ.get("KORE_BRIDGE_PORT") or 41996)
 
 REGISTRY_URLS: tuple[str, ...] = (
     "https://kore-plugins.vercel.app/api/plugins",
     "https://kore-plugins.vercel.app/registry.json",
 )
-OPENCODE_DOWNLOAD_URL = "https://opencode.ai/download"
 WARP_DOWNLOAD_URL = "https://1.1.1.1/"
 
 # State root: %LOCALAPPDATA%\Kore on Windows, ~/.local/share/Kore on Linux (XDG).
@@ -62,11 +62,14 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "kore_wordmark": True,
     "registry_url": REGISTRY_URLS[0],
     "gateway_enabled": True,
+    "gateway_bridge_enabled": True,
+    "gateway_allow_direct": False,
+    "gateway_wait_egress_s": 12.0,
     "gateway_tls_impersonate": True,
     "gateway_context_sanitize": True,
     "gateway_keyless_fallback": True,
     "gateway_inplace_reset": True,
-    "gateway_inplace_retries": 2,
+    "gateway_inplace_retries": 1,
     "gateway_persona": "",
     "warp_backend": "auto",          # auto | aether | cli | embedded
     "warp_embedded_http2": True,
@@ -203,31 +206,20 @@ def _is_valid_desktop_candidate(p: Path) -> bool:
 
 
 def find_opencode_desktop(skip_shadow: bool = False) -> Path | None:
-    try:
-        import ouc_common
-        found = ouc_common.find_opencode_desktop(skip_shadow=skip_shadow)
-        if found:
-            p = Path(found)
-            if _is_valid_desktop_candidate(p):
-                return p
-    except Exception:
-        pass
-    pg_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
-    pg_files_x86 = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
-    candidates = [
-        LOCAL_APPDATA / "Programs" / "ai.opencode.desktop" / "OpenCode.exe",
-        LOCAL_APPDATA / "Programs" / "OpenCode" / "OpenCode.exe",
-        LOCAL_APPDATA / "OpenCode" / "OpenCode.exe",
-        LOCAL_APPDATA / "Programs" / "Kore" / "Kore.exe",
-        LOCAL_APPDATA / "Programs" / "Kore Dev" / "Kore.exe",
-        pg_files / "OpenCode" / "OpenCode.exe",
-        pg_files / "Kore" / "Kore.exe",
-        pg_files_x86 / "OpenCode" / "OpenCode.exe",
-        pg_files_x86 / "Kore" / "Kore.exe",
-    ]
-    for p in candidates:
-        if _is_valid_desktop_candidate(p):
-            return p
+    """Compatibility name for callers that need the Kore desktop, never the CLI."""
+    if os.name != "nt":
+        if not skip_shadow:
+            for name in ("KORE_DESKTOP_SHIM", "KORE_DESKTOP_ENTRY"):
+                target = os.environ.get(name)
+                if target and Path(target).is_file() and os.access(target, os.X_OK):
+                    return Path(target)
+        return None
+    for base in (LOCAL_APPDATA / "Programs", Path(os.environ.get("ProgramFiles", r"C:\Program Files")),
+                 Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))):
+        for folder, filename in (("Kore", "Kore.exe"), ("Kore Dev", "Kore Dev.exe"), ("Kore Dev", "Kore.exe")):
+            target = base / folder / filename
+            if target.is_file() and (target.parent / "resources" / "app.asar").is_file():
+                return target
     return None
 
 
@@ -270,25 +262,31 @@ def find_opencode_asar(skip_shadow: bool = False) -> Path | None:
     return None
 
 
-def find_opencode_cli() -> str | None:
-    for var in ("KORE_OPENCODE_CLI", "OUC_REAL_BIN"):
-        env_bin = os.environ.get(var, "").strip()
-        if env_bin and Path(env_bin).is_file() and os.access(env_bin, os.X_OK):
-            return env_bin
-    found = shutil.which("opencode")
-    if found:
-        return found
-    for p in (
-        Path.home() / ".opencode" / "bin" / "opencode.exe",
-        LOCAL_APPDATA / "Programs" / "OpenCode" / "resources" / "bin" / "opencode.exe",
-        LOCAL_APPDATA / "Programs" / "OpenCode" / "resources" / "opencode-cli.exe",
-        LOCAL_APPDATA / "Programs" / "Kore" / "resources" / "bin" / "opencode.exe",
-        LOCAL_APPDATA / "Programs" / "Kore" / "resources" / "opencode-cli.exe",
-        LOCAL_APPDATA / "Programs" / "Kore Dev" / "resources" / "opencode-cli.exe",
-    ):
-        if p.is_file():
-            return str(p)
-    return None
+def find_kore_cli() -> str | None:
+    name = "kore.exe" if os.name == "nt" else "kore"
+    if not getattr(sys, "frozen", False):
+        output = Path(__file__).resolve().parents[1] / "dist"
+        source = output / "cli" / name if os.name == "nt" else output / name
+        if source.is_file() and os.access(source, os.X_OK):
+            return str(source)
+    if os.name != "nt":
+        for var in ("KORE_OPENCODE_CLI", "OUC_REAL_BIN"):
+            explicit = os.environ.get(var)
+            if explicit and Path(explicit).is_file() and os.access(explicit, os.X_OK):
+                return explicit
+    bundled = os.environ.get("KORE_DESKTOP_CLI")
+    if bundled and Path(bundled).name.lower() == "kore-cli.exe" and Path(bundled).is_file():
+        return bundled
+    candidates = [
+        LOCAL_APPDATA / "Programs" / "Kore" / "resources" / "kore-cli.exe",
+        LOCAL_APPDATA / "Programs" / "Kore Dev" / "resources" / "kore-cli.exe",
+        KORE_DIR / "bin" / name,
+    ]
+    return next((str(p) for p in candidates if p.is_file() and os.access(p, os.X_OK)), None)
+
+
+# Older backend modules import this name.
+find_opencode_cli = find_kore_cli
 
 
 def opencode_db_path() -> Path:

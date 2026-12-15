@@ -1,6 +1,6 @@
 export * as Ipc from "./ipc"
 
-import { app, BrowserWindow, MessageChannelMain, powerMonitor } from "electron"
+import { app, globalShortcut, BrowserWindow, MessageChannelMain, powerMonitor } from "electron"
 import { Effect, Layer } from "effect"
 import { RpcServer } from "effect/rpc"
 import { DesktopRpcs } from "../shared/ipc-rpc"
@@ -93,6 +93,19 @@ export const registerIpcHandlers = Effect.gen(function* () {
   const stopSnapshots = setStorageSnapshotObserver(handoff.prepare)
   yield* Effect.addFinalizer(() => Effect.sync(stopSnapshots))
   // A language the renderer pushes rebuilds the menu once it is installed.
+  const spotlight = "Alt+Space"
+  const registered = yield* Effect.promise(async()=>{
+    await app.whenReady()
+    return globalShortcut.register(spotlight,()=>{
+      const win=getLastFocusedWindow()??Array.from(getRendererWindows())[0]
+      if(!win||win.isDestroyed())return
+      if(win.isMinimized())win.restore()
+      win.show()
+      win.focus()
+      win.webContents.send("kore:spotlight")
+    })
+  })
+  if(registered)yield* Effect.addFinalizer(()=>Effect.sync(()=>globalShortcut.unregister(spotlight)))
   const stopTranslations = onNativeTranslations(refreshMenu)
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {

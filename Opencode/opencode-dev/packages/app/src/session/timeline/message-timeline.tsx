@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show, type Accessor, type JSX } from "solid-js"
+import { DotTyping, DotWelcome } from "@/kore/dot"
 import { Predicate } from "effect"
 import { abort } from "@opencode/util/abort"
 import { createAnimatedPresence } from "@/runtime/animated-presence"
@@ -73,6 +74,7 @@ export function BackgroundMoveHint(props: { keybind?: string[]; onMove?: () => v
 }
 
 type MessageTimelineProps = {
+  personal?: boolean
   hideHeader?: boolean
   /** Hands the header's empty gap to the pane's window drag area. */
   registerHeaderGap?: (gap: HTMLElement) => () => void
@@ -546,6 +548,8 @@ function MessageTimelineView(
   }
 
   // Undelivered input waits below the work the model has seen, so live status moves into the row above it.
+  const firstRow = createMemo(() => (props.personal ? projection.rows()[0] : undefined))
+  const typing = () => props.personal && nextStatus() === "working"
   const activityRow = createMemo(() => projection.rows().some((row) => Predicate.isTagged(row, "Activity")))
 
   const hint = (live: () => boolean) => (
@@ -579,9 +583,11 @@ function MessageTimelineView(
         fallback={
           <div class={`flex h-9 items-center gap-2 pt-3 text-[13px] font-[530] leading-text-compact ${turnPadding()}`}>
             <Show when={live() && showWorking()}>
-              <div data-component="session-working" role="status">
-                <TextShimmer text={language.t("session.timeline.working")} active />
-              </div>
+              <Show when={!props.personal} fallback={<DotTyping />}>
+                <div data-component="session-working" role="status">
+                  <TextShimmer text={language.t("session.timeline.working")} active />
+                </div>
+              </Show>
             </Show>
             {hint(live)}
           </div>
@@ -593,9 +599,16 @@ function MessageTimelineView(
           class={turnPadding()}
           spacing={laneSpacing()}
           inRow={inRow}
-          label={live() && working() ? language.t(`session.timeline.status.${nextStatus() ?? "working"}`) : undefined}
+          label={
+            live() && working() && !typing()
+              ? language.t(`session.timeline.status.${nextStatus() ?? "working"}`)
+              : undefined
+          }
           collapsed={live() && liveThought() && !working() && !backgroundHintPresence.present()}
         >
+          <Show when={live() && working() && typing()}>
+            <DotTyping />
+          </Show>
           {hint(live)}
         </StatusLane>
       </Show>
@@ -614,7 +627,16 @@ function MessageTimelineView(
       renderRow={(row, onSizeChange) => (
         <Show
           when={Predicate.isTagged(row(), "Activity")}
-          fallback={<rowRenderer.Row row={row} onSizeChange={onSizeChange} />}
+          fallback={
+            <>
+              <Show when={props.personal && firstRow() === row()}>
+                <div class={`dot-history pt-6 pb-4 mx-auto max-w-session ${turnPadding()}`}>
+                  <DotWelcome compact />
+                </div>
+              </Show>
+              <rowRenderer.Row row={row} onSizeChange={onSizeChange} />
+            </>
+          }
         >
           {(_) => {
             // This row sits above input still waiting for delivery. Until live status first shows, it takes no room,

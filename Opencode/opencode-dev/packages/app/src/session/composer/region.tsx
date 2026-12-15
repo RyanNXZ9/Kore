@@ -1,3 +1,4 @@
+import { WaitingGame } from "@/kore/waiting-game"
 import type { SessionUserActions } from "@opencode/session-ui/message"
 import type { ShellOutputInput } from "@opencode/client/promise"
 import { getFilename, sameDirectory } from "@opencode/util/path"
@@ -655,6 +656,7 @@ export function ActiveSessionComposerRegion(props: {
       above={
         <Show when={!missing() && !props.session.data.isChild()}>
           <SessionComposerLane>
+            <WaitingGame working={props.session.data.working()} />
             <SessionActivityChips
               subagents={subagents()}
               shells={shells()}

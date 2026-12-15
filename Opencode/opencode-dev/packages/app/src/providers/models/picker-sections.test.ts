@@ -137,3 +137,12 @@ test("the account menu lists only sign-in accounts, and none while an API key is
   expect(signInAccounts([key, personal])).toEqual([])
   expect(signInAccounts([])).toEqual([])
 })
+
+test("only the free SKYNETchat model joins Free alongside OpenCode", () => {
+  const sky = provider("kore-skynet", "SKYNETchat")
+  const free = model(sky, "skynet-4.6", 0)
+  const max = model(sky, "max", 0)
+  const split = splitFreeModels([...groups, {category:sky.id, items:[free,max]}])
+  expect(split.free?.items).toEqual([pickle, free])
+  expect(split.groups.at(-1)?.items).toEqual([max])
+})

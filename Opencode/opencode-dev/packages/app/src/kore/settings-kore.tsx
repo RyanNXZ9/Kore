@@ -3,7 +3,9 @@ import { Button } from "@opencode/ui/button"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import {
+  emitKoreToast,
   formatKoreTokens,
+  getKoreBridge,
   koreApi,
   readKoreUsage,
   type KoreStatusResponse,
@@ -182,20 +184,42 @@ export const SettingsKore: Component = () => {
   const [status, setStatus] = createSignal<KoreStatusResponse | null>(null)
   const [usage, setUsage] = createSignal<KoreUsageStats | null>(null)
   const [busy, setBusy] = createSignal(false)
+  const [islandEnabled, setIslandEnabled] = createSignal(false)
+  const [islandBusy, setIslandBusy] = createSignal(false)
 
   const usageView = createMemo(() => readKoreUsage(usage()))
 
   const refresh = async (forceUsage = false) => {
     setBusy(true)
     try {
-      const [st, us] = await Promise.all([
+      const [st, us, isl] = await Promise.all([
         koreApi<KoreStatusResponse>("/api/status").catch(() => null),
         koreApi<KoreUsageStats>(`/usage/stats${forceUsage ? "?force=1" : ""}`).catch(() => null),
+        getKoreBridge()?.islandStatus?.().catch(() => null),
       ])
       if (st) setStatus(st)
       if (us) setUsage(us)
+      if (isl) setIslandEnabled(Boolean(isl.enabled))
     } finally {
       setBusy(false)
+    }
+  }
+
+  const toggleIsland = async () => {
+    const bridge = getKoreBridge()
+    if (!bridge?.islandToggle) {
+      emitKoreToast("Dynamic Island disponível no Kore Desktop.")
+      return
+    }
+    setIslandBusy(true)
+    try {
+      const res = await bridge.islandToggle(!islandEnabled())
+      setIslandEnabled(Boolean(res.enabled))
+      emitKoreToast(res.enabled ? "Dynamic Island ativada no topo da tela." : "Dynamic Island desativada.")
+    } catch {
+      emitKoreToast("Não foi possível alternar a Dynamic Island.")
+    } finally {
+      setIslandBusy(false)
     }
   }
 
@@ -228,6 +252,29 @@ export const SettingsKore: Component = () => {
       <div class="settings-section">
         <h3 class="settings-section-title">Geral</h3>
         <SettingsList>
+          <SettingsRow
+            title="Dynamic Island com leitura de tela (opcional)"
+            description="Pílula flutuante no topo da tela que tira print sob demanda, entende o que está acontecendo e responde suas perguntas ali mesmo ou no chat."
+          >
+            <Button
+              size="normal"
+              variant={islandEnabled() ? "contrast" : "outline"}
+              disabled={islandBusy()}
+              onClick={() => void toggleIsland()}
+            >
+              {islandBusy() ? "Aplicando…" : islandEnabled() ? "Ativada (Desativar)" : "Ativar Dynamic Island"}
+            </Button>
+          </SettingsRow>
+
+          <SettingsRow
+            title="Dashboard, Conectores e Automação integrados no Dot"
+            description="Abra o Dot pela barra superior para acessar o dashboard com cards arrastáveis, conectores nativos (Agenda, E-mail, GitHub + MCP), automações e linha do tempo da memória dentro do próprio app."
+          >
+            <span class="kore-badge" data-ok={true}>
+              Integrado no Dot
+            </span>
+          </SettingsRow>
+
           <SettingsRow
             title="Tutorial interativo do Kore"
             description="Reabra o guia passo a passo para conhecer temas, plugins, skills e badges da comunidade."

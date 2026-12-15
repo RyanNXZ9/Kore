@@ -82,7 +82,18 @@ export const KoreBackgroundLayer: Component = () => {
     const codeFont =
       rootStyle.getPropertyValue("--v2-font-family-code").trim() ||
       rootStyle.getPropertyValue("--font-family-mono").trim()
-    const fx = { glyphs, scale, fontFamily: codeFont }
+    const trail: { x: number; y: number; born: number }[] = []
+    const fx = { glyphs, scale, fontFamily: codeFont, trail, now: 0 }
+    const move = (event: PointerEvent) => {
+      if (reduceMotion || untrack(visual).asciiPaused || event.buttons) return
+      if (event.target instanceof Element && event.target.closest("button,input,textarea,aside,dialog,nav,[contenteditable=true]")) return
+      const x = event.clientX, y = event.clientY
+      const prev = trail.at(-1)
+      if (prev && Math.hypot(prev.x-x, prev.y-y) < 9) return
+      trail.push({x,y,born: performance.now()})
+      if (trail.length > 12) trail.shift()
+    }
+    window.addEventListener("pointermove", move, {passive:true})
     let raf = 0
     let last = 0
     let t = 0
@@ -91,6 +102,8 @@ export const KoreBackgroundLayer: Component = () => {
     // The renderer reads the device-pixel ratio from the context transform, so the canvas is sized in device px
     // and every coordinate it receives stays in CSS px.
     const paint = () => {
+      fx.now = performance.now()
+      while (trail.length && fx.now - trail[0]!.born > 650) trail.shift()
       drawAsciiScene(ctx, window.innerWidth, window.innerHeight, palette, t, strength, undefined, fx)
       painted = true
     }
@@ -147,6 +160,7 @@ export const KoreBackgroundLayer: Component = () => {
 
     onCleanup(() => {
       if (raf) cancelAnimationFrame(raf)
+      window.removeEventListener("pointermove", move)
       window.removeEventListener("resize", resize)
       mq?.removeEventListener?.("change", onMotionChange)
     })

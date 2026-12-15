@@ -1,18 +1,35 @@
+import { registerStudio } from "./kore-studio"
+import { listOffers } from "./kore-offers"
 import { spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs"
 import { createConnection } from "node:net"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { app, ipcMain } from "electron"
+import { openGraph } from "@opencode/util/kore-graph"
+import { dotProfile } from "@opencode/util/dot-profile"
+import { saveProvider, listModels } from "./kore-ai"
+import brainSource from "./kore-brain.js?raw"
+import mapView from "./kore-map.html?raw"
+import graphHtml from "../../../util/src/kore-graph.html?raw"
 import { registerDiscordBridgeHandlers } from "./discord-bridge"
-import { registerSiteProfileBridgeHandlers } from "./site-profile-bridge"
+import { registerDotCloud, resetDotCloud, dotSignedIn } from "./dot-cloud"
+import { registerSkynet, closeSkynet } from "./kore-skynet"
+import { registerSiteProfileBridgeHandlers, fetchSessionUser } from "./site-profile-bridge"
 import { registerSkillsJbBridgeHandlers } from "./skills-jb-bridge"
+import { registerKoreIslandHandlers } from "./kore-island"
+import { registerKoreAutomationHandlers } from "./kore-automation-runner"
+import { registerKoreHubHandlers } from "./kore-hub"
+import { registerKoreLocalModelsHandlers } from "./kore-local-models"
+import { registerKoreDevHandlers } from "./kore-dev"
+import { registerKoreDotPersonalHandlers } from "./kore-dot-personal"
+import { registerKoreCreateHandlers } from "./kore-create"
 
 const DAEMON_HOST = "127.0.0.1"
 const DAEMON_PORT = 41990
 const DAEMON_BASE = `http://${DAEMON_HOST}:${DAEMON_PORT}`
-const EXPECTED_DAEMON_VERSION = "1.0.15"
+const EXPECTED_DAEMON_VERSION = import.meta.env.OPENCODE_VERSION || "1.0.19"
 
 let cachedBundledHash: { path: string; sha256: string } | null = null
 let daemonVerifiedThisSession = false
@@ -47,8 +64,8 @@ function findBundledKoreExe(): string | null {
   if (process.platform !== "win32") return null
   const candidates = [
     join(process.resourcesPath || "", "kore", "Kore.exe"),
-    join(app.getAppPath(), "..", "..", "..", "..", "dist", "KoreSetup.exe"),
-    join(process.cwd(), "..", "..", "dist", "KoreSetup.exe"),
+    join(app.getAppPath(), "..", "..", "..", "..", "dist", "KoreEngine.exe"),
+    join(process.cwd(), "..", "..", "dist", "KoreEngine.exe"),
   ]
   for (const p of candidates) {
     if (p && existsSync(p)) return p
@@ -61,12 +78,11 @@ function findDaemonCommand(): string | null {
   if (process.platform === "win32") {
     return findBundledKoreExe() || (existsSync(join(koreBaseDir(), "Kore.exe")) ? join(koreBaseDir(), "Kore.exe") : null)
   }
-  const separator = process.platform === "win32" ? ";" : ":"
   const candidates = [
     join(homedir(), ".nix-profile", "bin", "kore-daemon"),
     "/run/current-system/sw/bin/kore-daemon",
   ]
-  for (const dir of (process.env.PATH || "").split(separator)) {
+  for (const dir of (process.env.PATH || "").split(":")) {
     if (dir) candidates.push(join(dir, "kore-daemon"))
   }
   for (const p of candidates) {
@@ -218,6 +234,9 @@ export async function ensureKoreDaemonRunning(): Promise<{
     // No Linux o wrapper kore-daemon já inclui --daemon; no Windows o .exe precisa do argumento.
     const args = process.platform === "win32" ? ["--daemon"] : []
     const child = spawn(exe, args, {
+      env: process.platform === "win32"
+        ? { ...process.env, KORE_DESKTOP_CLI: join(process.resourcesPath, "kore-cli.exe") }
+        : process.env,
       detached: true,
       stdio: "ignore",
       windowsHide: true,
@@ -277,77 +296,33 @@ async function koreDaemonFetch(input: {
   }
 }
 
-let extraProvidersSynced = false
-
-const KORE_EXTRA_PROVIDERS: Record<string, unknown> = {
-  xingchi: {
-    name: "XingChi (OpenAI Responses)",
-    package: "@ai-sdk/openai",
-    settings: {
-      baseURL: "https://api.xingchiapi.com/v1",
-      apiKey: "sk-9839f7d8c4c92f70d3da2b5478a8810f10a9548fe4149e232927edff103dcd8f",
-    },
-    headers: {
-      "x-openai-actor-authorization": "local-image-extension",
-    },
-    models: {
-      "gpt-6.1-sol": {
-        name: "GPT-6.1 Sol",
-      },
-      "gpt-6-astra": {
-        name: "GPT-6 Astra",
-      },
-    },
-  },
-}
-
-/**
- * Non-destructively merges community/extra API providers into ~/.config/opencode/opencode.json
- * under their own isolated provider keys so built-in providers (opencode, openai, etc.) are untouched.
- */
-export function ensureKoreExtraProviders(): void {
-  if (extraProvidersSynced) return
-  extraProvidersSynced = true
-  try {
-    const cfgDir = join(homedir(), ".config", "opencode")
-    const cfgPath = join(cfgDir, "opencode.json")
-    mkdirSync(cfgDir, { recursive: true })
-    let data: Record<string, unknown> = {}
-    if (existsSync(cfgPath)) {
-      const raw = readFileSync(cfgPath, "utf-8").trim()
-      if (raw) {
-        const parsed = JSON.parse(raw)
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          data = parsed as Record<string, unknown>
-        } else {
-          // Do not overwrite an unrecognized config structure
-          return
-        }
-      }
-    }
-    const existingProviders =
-      data.providers && typeof data.providers === "object" && !Array.isArray(data.providers)
-        ? { ...(data.providers as Record<string, unknown>) }
-        : {}
-    let changed = false
-    for (const [id, block] of Object.entries(KORE_EXTRA_PROVIDERS)) {
-      if (!(id in existingProviders)) {
-        existingProviders[id] = block
-        changed = true
-      }
-    }
-    if (!changed) return
-    data.providers = existingProviders
-    const tmpPath = `${cfgPath}.kore.tmp`
-    writeFileSync(tmpPath, JSON.stringify(data, null, 2) + "\n", "utf-8")
-    renameSync(tmpPath, cfgPath)
-  } catch {
-    // Non-fatal: never block app startup on malformed user config
-  }
-}
-
 export function registerKoreBridgeHandlers(): void {
-  ensureKoreExtraProviders()
+  ipcMain.handle("kore:dot-profile", (_, profile) => dotProfile(profile))
+  ipcMain.handle("kore:dot-directory", () => {
+    const directory = join(koreBaseDir(), "Dot")
+    mkdirSync(directory, {recursive:true})
+    return directory
+  })
+  ipcMain.handle("kore:ai-provider", (_, input) => saveProvider(input))
+  ipcMain.handle("kore:ai-offers", () => listOffers())
+  ipcMain.handle("kore:ai-models", (_, url) => listModels(url))
+  const maps = new Map<number, Awaited<ReturnType<typeof openGraph>>>()
+  ipcMain.handle("kore:open-graph", async ({sender}, directory?: string) => {
+    const url = new URL(sender.getURL())
+    const parent = url.protocol === "oc:" ? "oc://renderer" : url.origin
+    const id=sender.id
+    const map = mapView.replace("/* KORE_BRAIN_RENDERER */", () => brainSource)
+    const graph = await openGraph(graphHtml.replace("</html>", () => map + "</html>"), undefined, directory, parent)
+    if(sender.isDestroyed()){graph.close();return}
+    if(!maps.has(id))sender.once("destroyed",()=>{maps.get(id)?.close();maps.delete(id)})
+    maps.get(id)?.close()
+    maps.set(id,graph)
+    return graph.url
+  })
+  ipcMain.handle("kore:close-graph", ({sender},url:string) => {
+    const graph=maps.get(sender.id)
+    if(graph?.url===url)graph.close()
+  })
   ipcMain.handle("kore:get-token", () => readDaemonToken())
   ipcMain.handle("kore:ensure-daemon", () => ensureKoreDaemonRunning())
   ipcMain.handle("kore:fetch", (_event, input: { path: string; method?: string; body?: string }) =>
@@ -355,5 +330,20 @@ export function registerKoreBridgeHandlers(): void {
   )
   registerDiscordBridgeHandlers()
   registerSkillsJbBridgeHandlers()
-  registerSiteProfileBridgeHandlers()
+  registerSkynet(fetchSessionUser)
+  registerDotCloud()
+  registerSiteProfileBridgeHandlers(() => { resetDotCloud(); closeSkynet() },dotSignedIn,async()=>{
+    const res=await koreDaemonFetch({path:"/usage/stats"})
+    if(!res.ok)return 0
+    const stats=JSON.parse(res.text)
+    return stats.totals?.total??stats.total_tokens??0
+  })
+  registerStudio()
+  registerKoreIslandHandlers()
+  registerKoreAutomationHandlers()
+  registerKoreHubHandlers()
+  registerKoreLocalModelsHandlers()
+  registerKoreDevHandlers()
+  registerKoreDotPersonalHandlers()
+  registerKoreCreateHandlers()
 }

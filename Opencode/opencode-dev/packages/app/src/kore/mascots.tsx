@@ -2,9 +2,13 @@
 // One 16x13 glyph grid per pose, tinted by a per-character palette, drawn on a canvas.
 import { createEffect, createSignal, onCleanup, onMount, type Component } from "solid-js"
 
-export type KorePetId = "clawd" | "cat" | "dragon" | "whale" | "cowboy" | "shades" | "wizard" | "bloub"
+import idleUrl from "./kore-idle.png"
+import stepsUrl from "./kore-steps.png"
+
+export type KorePetId = "kore" | "clawd" | "cat" | "dragon" | "whale" | "cowboy" | "shades" | "wizard" | "bloub"
 
 export const KORE_PETS: ReadonlyArray<{ id: KorePetId; label: string }> = [
+  { id: "kore", label: "Kore" },
   { id: "clawd", label: "Clawd" },
   { id: "cat", label: "Gato" },
   { id: "dragon", label: "Dragão" },
@@ -16,6 +20,7 @@ export const KORE_PETS: ReadonlyArray<{ id: KorePetId; label: string }> = [
 ]
 
 const PET_PALS: Record<KorePetId, Record<string, string>> = {
+  kore: {},
   clawd: { "#": "#d97757", s: "#b55c3f", o: "#141413", a: "#f0a689", h: "#8b5e3c" },
   cat: { "#": "#947fd6", s: "#7059b8", o: "#141413", a: "#d6c8ff", h: "#f472b6" },
   dragon: { "#": "#cbd5e1", s: "#8fa1c0", o: "#1e1936", a: "#38bdf8", h: "#a855f7" },
@@ -139,8 +144,23 @@ export const KorePetMascot: Component<{ kind: KorePetId; scale?: number; glow?: 
   const [step, setStep] = createSignal(0)
   const [jump, setJump] = createSignal(false)
 
+  const [frame, setFrame] = createSignal(-1)
+  const idle = new Image(), steps = new Image()
   const paint = () => {
     if (!canvas) return
+    if (props.kind === "kore") {
+      const size = Math.round(44 * (props.scale ?? 1))
+      const index = frame()
+      const sheet = index < 0 ? idle : steps
+      if (!sheet.naturalWidth) return
+      canvas.width = canvas.height = size
+      const ctx = canvas.getContext("2d")
+      if (!ctx) return
+      const side = sheet.naturalWidth / (index < 0 ? 1 : 3)
+      const n = Math.max(0, index)
+      ctx.drawImage(sheet, (n % 3) * side, Math.floor(n / 3) * side, side, side, 0, index < 0 ? size * .1 : 0, size, size)
+      return
+    }
     drawPet(canvas, props.kind, blink(), step(), jump(), props.scale ?? 1)
   }
 
@@ -161,6 +181,15 @@ export const KorePetMascot: Component<{ kind: KorePetId; scale?: number; glow?: 
       timers.push(id)
     }
 
+    idle.onload = steps.onload = paint
+    idle.src = idleUrl
+    steps.src = stepsUrl
+    let beat = 0
+    if (!reduceMotion) every(130, () => {
+      if (props.kind !== "kore") return
+      beat = (beat + 1) % 42
+      setFrame(beat < 12 ? beat % 6 : -1)
+    })
     paint()
     if (!reduceMotion) {
       every(3400 + Math.random() * 1600, () => {

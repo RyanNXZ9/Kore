@@ -98,27 +98,8 @@ if IS_WINDOWS:
         Path(r"C:\Program Files (x86)\Cloudflare\Cloudflare WARP\warp-cli.exe"),
         LOCAL_APPDATA / "Cloudflare" / "Cloudflare WARP" / "warp-cli.exe",
     )
-    _OPENCODE_CANDIDATES = (
-        LOCAL_APPDATA / "Programs" / "Kore" / "resources" / "opencode-cli.exe",
-        LOCAL_APPDATA / "Programs" / "Kore Dev" / "resources" / "opencode-cli.exe",
-        LOCAL_APPDATA / "Programs" / "ai.opencode.desktop" / "resources" / "opencode-cli.exe",
-        Path.home() / ".opencode" / "bin" / "opencode.exe",
-        LOCAL_APPDATA / "opencode" / "opencode.exe",
-        Path.home() / ".bun" / "bin" / "opencode.exe",
-        Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "npm" / "opencode.cmd",
-    )
 else:
     _WARP_CANDIDATES = (Path("/usr/bin/warp-cli"), Path("/bin/warp-cli"), Path("/usr/local/bin/warp-cli"))
-    _OPENCODE_CANDIDATES = (
-        Path.home() / ".opencode" / "bin" / "opencode",
-        Path.home() / ".bun" / "bin" / "opencode",
-        Path.home() / ".local" / "bin" / "opencode",
-        Path.home() / ".npm-global" / "bin" / "opencode",
-        Path("/usr/local/bin/opencode"),
-        Path("/usr/bin/opencode"),
-        Path("/opt/OpenCode/resources/opencode-cli"),
-        Path("/usr/lib/opencode-desktop/resources/opencode-cli"),
-    )
 
 _FALLBACK_OPENCODE_AAAA = (
     "2606:4700::6810:7f60",
@@ -177,22 +158,6 @@ def is_own_path(path: str) -> bool:
     return OLD_BRAND.lower() in parts or "opennexus" in parts or any("opencode-infinite" in p for p in parts)
 
 
-def _is_wrapper_script(path: Path) -> bool:
-    """True for small shell scripts that only wrap OpenCode (ours, or the old Linux version's), not OpenCode."""
-    try:
-        if path.stat().st_size > 64 * 1024:
-            return False
-        head = path.read_bytes()[:4096].lower()
-        return head.startswith(b"#!") and any(w in head for w in (b"opennexus", b"opencode-unlimited", b"zen-lane", b"ouc_real_bin"))
-    except Exception:
-        return False
-
-
-def _usable_opencode(path: Path | str) -> bool:
-    p = Path(path)
-    return p.is_file() and not is_own_path(str(p)) and not _is_wrapper_script(p) and (IS_WINDOWS or os.access(p, os.X_OK))
-
-
 def ensure_dirs() -> None:
     """Create state and log directories if missing."""
     for d in (DEST_DIR, SCRIPTS_DIR, BIN_DIR, GUARD_DIR, KEEPER_DIR, LANE_DIR):
@@ -230,65 +195,8 @@ def find_warp_cli() -> str | None:
 
 
 def find_opencode_cli() -> str | None:
-    """Locate the real opencode CLI binary, skipping wrapper shims."""
-    for var in ("KORE_OPENCODE_CLI", "OUC_REAL_BIN"):
-        env_bin = os.environ.get(var, "").strip()
-        if env_bin and _usable_opencode(env_bin):
-            return env_bin
-
-    # 1. Check running processes first
-    try:
-        import psutil
-        for p in psutil.process_iter(["name", "exe"]):
-            try:
-                name = (p.info["name"] or "").lower()
-                exe = p.info["exe"] or ""
-                # OpenCode Desktop's own window is also "OpenCode.exe" (in ai.opencode.desktop\); that's the GUI,
-                # not the CLI, so only take the CLI binary from there (resources\opencode-cli.exe).
-                parts = {p for p in re.split(r"[\\/]+", exe.lower()) if p}
-                is_desktop_gui = name in ("opencode.exe", "kore.exe") and "resources" not in parts
-                is_cli_name = "opencode-cli" in name or name == "opencode.exe" or (not IS_WINDOWS and name == "opencode")
-                if is_cli_name and not is_own_path(exe) and not is_desktop_gui:
-                    if _usable_opencode(exe):
-                        return str(exe)
-            except Exception:
-                pass
-    except Exception:
-        pass
-
-    # 2. Check standard candidate paths
-    for candidate in _OPENCODE_CANDIDATES:
-        if _usable_opencode(candidate):
-            return str(candidate)
-
-    # 3. Check AppData Roaming CLI versions (both Kore and OpenCode channels)
-    appdata = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
-    if appdata.is_dir():
-        for pattern in ("com.kore.desktop*", "ai.opencode.desktop*"):
-            try:
-                for app_dir in sorted(appdata.glob(pattern), reverse=True):
-                    cli_dir = app_dir / "cli"
-                    if cli_dir.is_dir():
-                        for p in sorted(cli_dir.rglob("opencode-cli.exe"), reverse=True):
-                            if p.is_file():
-                                return str(p)
-            except OSError:
-                pass
-
-    # 4. PATH lookup
-    for name in ("opencode.exe", "opencode"):
-        found = shutil.which(name)
-        if not found:
-            continue
-        if not _usable_opencode(found):
-            continue
-        return found
-    if not IS_WINDOWS:
-        # Linux: search PATH without our own bin folder (our 'opencode' shim comes first there)
-        for d in os.environ.get("PATH", "").split(os.pathsep):
-            if d and not is_own_path(d) and _usable_opencode(Path(d) / "opencode"):
-                return str(Path(d) / "opencode")
-    return None
+    from kore_common import find_kore_cli
+    return find_kore_cli()
 
 
 def _is_desktop_exe(exe: str) -> bool:
@@ -301,149 +209,15 @@ def _is_desktop_exe(exe: str) -> bool:
 
 
 def find_opencode_desktop(skip_shadow: bool = False) -> str | None:
-    """Locate OpenCode Desktop GUI executable if installed.
+    from kore_common import find_opencode_desktop as find_desktop
+    target = find_desktop(skip_shadow=skip_shadow)
+    return str(target) if target else None
 
-    With skip_shadow=True the Kore shadow launcher (patched copy of a read-only
-    install) is ignored and only the original installation is considered.
-    """
-    if not IS_WINDOWS:
-        return _find_opencode_desktop_linux(skip_shadow=skip_shadow)
-    # 1. Check running processes first
-    try:
-        import psutil
-        for p in psutil.process_iter(["name", "exe"]):
-            try:
-                name = (p.info["name"] or "").lower()
-                exe = p.info["exe"] or ""
-                # The CLI is ALSO called opencode.exe; only the Electron app has resourcespp.asar next to it.
-                if name in ("opencode.exe", "kore.exe") and not is_own_path(exe) and _is_desktop_exe(exe):
-                    return str(exe)
-            except Exception:
-                pass
-    except Exception:
-        pass
-
-    pg_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
-    pg_files_x86 = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
-    candidates = (
-        LOCAL_APPDATA / "Programs" / "ai.opencode.desktop" / "OpenCode.exe",
-        LOCAL_APPDATA / "Programs" / "OpenCode" / "OpenCode.exe",
-        LOCAL_APPDATA / "OpenCode" / "OpenCode.exe",
-        LOCAL_APPDATA / "Programs" / "Kore" / "Kore.exe",
-        LOCAL_APPDATA / "Programs" / "Kore Dev" / "Kore.exe",
-        pg_files / "OpenCode" / "OpenCode.exe",
-        pg_files / "ai.opencode.desktop" / "OpenCode.exe",
-        pg_files / "Kore" / "Kore.exe",
-        pg_files_x86 / "OpenCode" / "OpenCode.exe",
-        pg_files_x86 / "ai.opencode.desktop" / "OpenCode.exe",
-        pg_files_x86 / "Kore" / "Kore.exe",
-    )
-    for c in candidates:
-        if c.is_file() and _is_desktop_exe(str(c)):
-            return str(c)
-
-    return None
-
-
-# OpenCode Desktop on Linux: the .deb/.rpm install the Electron app under /opt or /usr/lib and put a
-# launcher on PATH; the AppImage is a single file wherever the user saved it. Nix/NixOS/flox packages
-# live in the read-only store: the launcher is bin/opencode-desktop (an electron wrapper that passes
-# <store>/opt/opencode-desktop/resources/app.asar as the app path).
-# The official .deb/.rpm (2.3.0) install /opt/OpenCode/ai.opencode (+ resources/app.asar, resources/opencode-cli).
-_LINUX_DESKTOP_NAMES = ("ai.opencode", "opencode-desktop", "OpenCode", "opencode-electron", "ai.opencode.desktop")
 
 # Kore's own launcher for the read-only (nix) case: an electron wrapper pointing at a patched
 # shadow copy of app.asar under DEST_DIR/desktop (see kore_asar._shadow_patch).
 SHADOW_DESKTOP_LAUNCHER = DEST_DIR / "bin" / "opencode-desktop-kore"
 SHADOW_ASAR = DEST_DIR / "desktop" / "resources" / "app.asar"
-
-
-def _nix_desktop_asar(root: Path) -> Path | None:
-    """Find app.asar inside a nix-style package root (bin/ and resources/ in different subdirs)."""
-    for cand in (
-        root / "opt" / "opencode-desktop" / "resources" / "app.asar",
-        root / "libexec" / "opencode-desktop" / "resources" / "app.asar",
-        root / "libexec" / "opencode2-desktop" / "resources" / "app.asar",
-        root / "lib" / "opencode-desktop" / "resources" / "app.asar",
-        root / "resources" / "app.asar",
-    ):
-        if cand.is_file():
-            return cand
-    try:
-        for cand in sorted(root.glob("opt/*/resources/app.asar")) + \
-                    sorted(root.glob("libexec/*/resources/app.asar")):
-            return cand
-    except OSError:
-        pass
-    return None
-
-
-def _find_opencode_desktop_linux(skip_shadow: bool = False) -> str | None:
-    # 0. Explicit flake-provided launcher (the Kore shim) always wins.
-    if not skip_shadow:
-        explicit = os.environ.get("KORE_DESKTOP_SHIM", "").strip()
-        if explicit and Path(explicit).is_file() and os.access(explicit, os.X_OK):
-            return explicit
-    # 0b. Nix shim launcher (flake): injeta a UI do Kore em runtime, sem tocar no
-    #    app.asar — sempre preferido quando presente no PATH (nix run / perfil).
-    try:
-        shim = shutil.which("opencode-desktop-kore")
-    except Exception:
-        shim = None
-    if not skip_shadow and shim:
-        try:
-            same_as_shadow = Path(shim).resolve() == SHADOW_DESKTOP_LAUNCHER.resolve()
-        except OSError:
-            same_as_shadow = str(shim) == str(SHADOW_DESKTOP_LAUNCHER)
-        if not same_as_shadow and os.access(shim, os.X_OK):
-            return shim
-    # 1. Kore's own shadow launcher (patched copy for read-only nix installs) always wins.
-    if not skip_shadow and SHADOW_DESKTOP_LAUNCHER.is_file() and os.access(SHADOW_DESKTOP_LAUNCHER, os.X_OK):
-        return str(SHADOW_DESKTOP_LAUNCHER)
-    # (launchers do Kore — shim do nix e shadow — já foram tratados acima e
-    # NÃO são a instalação real; nunca retorná-los com skip_shadow=True)
-    for name in ("opencode-desktop", "opencode2-desktop"):
-        found = shutil.which(name)
-        if not found or is_own_path(found):
-            continue
-        real = Path(os.path.realpath(found))
-        # nix/flox layout: launcher + resources in different subdirs of the package root
-        # (bin/opencode-desktop is an electron wrapper; asar sits under opt/opencode-desktop/resources).
-        if _nix_desktop_asar(real.parent if real.parent.name != "bin" else real.parent.parent) or \
-           _nix_desktop_asar(real.parent.parent if real.parent.name == "bin" else real.parent):
-            return found
-        if _is_desktop_exe(found):
-            return found
-    # nix profile dirs (visible even outside a flox/dev shell activation)
-    flox_bins: list[Path] = []
-    for base in (Path.cwd(), Path.home()):
-        try:
-            flox_bins.extend(sorted(base.glob(".flox/run/*/bin")))
-        except OSError:
-            pass
-    for d in (Path.home() / ".nix-profile" / "bin",
-              Path("/etc/profiles/per-user") / os.environ.get("USER", "") / "bin",
-              Path("/run/current-system/sw/bin"),
-              Path.home() / ".local" / "state" / "nix" / "profiles" / "profile" / "bin",
-              *flox_bins):
-        for name in ("opencode-desktop", "opencode2-desktop"):
-            c = d / name
-            if c.is_file() and os.access(c, os.X_OK):
-                return str(c)
-    for d in (Path("/opt/OpenCode"), Path("/opt/opencode-desktop"), Path("/opt/opencode"), Path("/usr/lib/opencode-desktop"),
-              Path("/usr/lib/OpenCode"), Path("/opt/ai.opencode.desktop")):
-        for name in _LINUX_DESKTOP_NAMES + ("opencode",):
-            c = d / name
-            if c.is_file() and os.access(c, os.X_OK):
-                return str(c)
-    for d in (Path.home() / "Applications", Path.home() / "Downloads", Path.home() / ".local" / "bin", Path.home() / "Desktop"):
-        try:
-            for c in sorted(d.glob("*.AppImage")):
-                if "opencode" in c.name.lower() and "desktop" in c.name.lower():
-                    return str(c)
-        except Exception:
-            pass
-    return None
 
 
 def run_warp(

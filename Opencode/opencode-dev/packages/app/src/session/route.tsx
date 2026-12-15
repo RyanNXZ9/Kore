@@ -25,6 +25,7 @@ import { requireServerKey } from "@/shell/routes/session"
 import { ErrorPage } from "@/shell/errors/error"
 import { useSessionModel } from "./model"
 import { SessionPanelFrame } from "./session-frame"
+import { DotTyping, DotWelcome } from "@/kore/dot"
 import { SessionIdentityHeader } from "./session-identity-header"
 import { ServerSignedOutPanel, ServerUnavailablePanel } from "./server-unavailable-panel"
 import { SessionErrorFallback, SessionNotFoundPanel } from "./route-error"
@@ -143,6 +144,7 @@ export function TargetSessionRouteContent() {
 
 function PreparingSession(props: { sessionID: string; pending: PendingSession }) {
   const language = useLanguage()
+  const personal = () => props.pending.selection.agent === "dots"
   const providers = useProviders(() => props.pending.draft.directory)
   const settings = useSettings()
 
@@ -158,9 +160,20 @@ function PreparingSession(props: { sessionID: string; pending: PendingSession })
           provider: { all: providers.all(), default: providers.default(), connected: [] },
         }}
       >
-        <div data-component="session-preparing" class="min-h-0 flex-1 overflow-y-auto">
-          <SessionIdentityHeader sessionID={props.sessionID} />
+        <div
+          data-component="session-preparing"
+          data-dot-chat={personal() ? "" : undefined}
+          class="min-h-0 flex-1 overflow-y-auto"
+        >
+          <Show when={!personal()}>
+            <SessionIdentityHeader sessionID={props.sessionID} />
+          </Show>
           <div class="mx-auto w-full min-w-0 px-4 pb-5 md:max-w-session md:px-6">
+            <Show when={personal()}>
+              <div class="dot-history pt-6 pb-4">
+                <DotWelcome compact />
+              </div>
+            </Show>
             <SessionUserMessage
               sessionID={props.sessionID}
               message={props.pending.message}
@@ -174,10 +187,12 @@ function PreparingSession(props: { sessionID: string; pending: PendingSession })
               }}
             />
             <div
-              role="status"
+              role={personal() ? undefined : "status"}
               class="mt-3 flex min-h-6 items-center text-[13px] font-medium leading-[var(--line-height-compact)] text-v2-text-text-muted"
             >
-              <TextShimmer text={language.t(props.pending.view().status)} active />
+              <Show when={!personal()} fallback={<DotTyping />}>
+                <TextShimmer text={language.t(props.pending.view().status)} active />
+              </Show>
             </div>
           </div>
         </div>

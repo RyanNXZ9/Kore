@@ -544,3 +544,14 @@
   font-size: 11.5px;
   color: var(--v2-text-text-muted);
 }
+
+html .kore-site-cover,html .kore-profile-card {border-radius:12px;background:var(--v2-background-bg-base);border:1px solid var(--v2-border-border-base);box-shadow:none}
+html .kore-site-banner{height:104px;background:radial-gradient(circle at 1px 1px,color-mix(in srgb,var(--v2-icon-icon-accent) 30%,transparent) 1px,transparent 1.3px) 0 0/12px 12px,linear-gradient(110deg,var(--v2-background-bg-base),var(--v2-background-bg-layer-01))}
+html .kore-site-identity{flex-wrap:wrap;gap:12px;padding:16px}
+html .kore-site-badges-grid{gap:0 18px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+html body .kore-site-badges-grid .kore-site-badge-item[data-earned]{border:0;border-bottom:1px solid var(--v2-border-border-base);border-radius:0;background:none;padding:13px 0;gap:14px}
+html .kore-site-badge-rank{flex:none;background:none;width:34px;height:34px}
+html .kore-site-badge-rank img{image-rendering:pixelated}
+html .kore-site-badge-item[data-earned=false] img{filter:grayscale(1)}
+html .kore-site-stats{gap:1px}
+html .kore-site-overline{letter-spacing:.08em;color:var(--v2-text-text-accent)}

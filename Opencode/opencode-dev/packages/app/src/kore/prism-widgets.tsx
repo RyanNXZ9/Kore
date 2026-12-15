@@ -6,19 +6,10 @@ import {
   useKoreVisual,
   type KoreUsageStats,
 } from "./api"
-import { KorePetMascot, type KorePetId } from "./mascots"
+import { KORE_PETS, KorePetMascot, type KorePetId } from "./mascots"
 import "./prism-widgets.css"
 
-const PET_IDS: ReadonlySet<string> = new Set<KorePetId>([
-  "clawd",
-  "cat",
-  "dragon",
-  "whale",
-  "cowboy",
-  "shades",
-  "wizard",
-  "bloub",
-])
+const PET_IDS = new Set<string>(KORE_PETS.map(pet=>pet.id))
 
 const [sharedUsage, setSharedUsage] = createSignal<KoreUsageStats | null>(null)
 let usageSubscribers = 0
@@ -150,6 +141,8 @@ export const KoreBottomHud: Component = () => {
   const [drawerOpen, setDrawerOpen] = createSignal(false)
   const [refreshing, setRefreshing] = createSignal(false)
 
+  const [baseline,setBaseline]=createSignal(Number(localStorage.getItem("kore.local.price"))||0)
+  const freeUsage=()=> (usage()?.models||[]).filter(m=>/free|gratis|grátis|ollama|llama.cpp|kore-local|lmstudio/i.test(m.provider+" "+m.id)).reduce((sum,m)=>sum+m.total,0)+Number(localStorage.getItem("kore.local.tokens")||0)
   const view = () => readKoreUsage(usage())
   const hasStats = () => view().available && view().totals.total > 0
   const drawerModels = () => [...view().models].sort((a, b) => b.total - a.total).slice(0, 8)
@@ -229,6 +222,11 @@ export const KoreBottomHud: Component = () => {
             </div>
           </div>
 
+          <details>
+            <summary>Economia estimada · {formatKoreTokens(freeUsage())} tokens gratuitos e locais{baseline()>0?" · US$ "+(freeUsage()*baseline()/1e6).toFixed(2):""}</summary>
+            <label>Preço de referência em US$ por milhão de tokens <input type="number" min="0" step="0.01" value={baseline()} onChange={e=>{setBaseline(Math.max(0,Number(e.currentTarget.value)));localStorage.setItem("kore.local.price",String(baseline()))}}/></label>
+            <p>Inclui modelos identificados pelo nome como gratuitos ou locais e consultas privadas do Spotlight. Estimativa sem custos de hardware.</p>
+          </details>
           <div class="kore-prism-sec-head">
             <span>Heatmap diário (84 dias)</span>
             <span class="kore-prism-sec-meta">Hoje: {formatKoreTokens(view().totals.today_tokens)}</span>

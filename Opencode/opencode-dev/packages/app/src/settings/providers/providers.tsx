@@ -18,6 +18,7 @@ import { ProviderModelIcon } from "@/providers/models/provider-group"
 import { SettingsList } from "@/settings/list"
 import { activeProviderAccount, providerAccounts, type ProviderAccount } from "./accounts"
 import { AccountNameInput } from "./account-name"
+import { KoreAI } from "./kore-ai"
 import { SettingsGoUsage } from "./go-usage"
 import { useProviderAccountActions } from "./account-actions"
 import {
@@ -486,6 +487,7 @@ export const SettingsProviders: Component<{
       </div>
 
       <div class="settings-tab-body settings-tab-body--sectioned settings-providers">
+        <KoreAI directory={props.directory} refresh={accountActions.refresh} />
         <div class="settings-section" data-component="connected-providers-section">
           <h3 class="settings-section-title">{language.t("settings.providers.section.connected")}</h3>
           <SettingsList variant="catalog">

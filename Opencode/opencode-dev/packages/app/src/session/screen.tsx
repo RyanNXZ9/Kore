@@ -302,7 +302,8 @@ function SessionScreenContent(props: {
         <PluginLinks session={own()} active={active()}>
           <MessageTimeline
             active={active()}
-            hideHeader={!isDesktop()}
+            personal={source.data.info()?.agent === "dots"}
+            hideHeader={!isDesktop() || source.data.info()?.agent === "dots"}
             registerHeaderGap={registerHeaderGap}
             session={source}
             view={own()}
@@ -448,7 +449,7 @@ function SessionScreenContent(props: {
             )}
           </Match>
           <Match when={session.identity.params.id}>
-            <Show when={isDesktop() && !messagesReady()}>
+            <Show when={isDesktop() && !messagesReady() && session.data.info()?.agent !== "dots"}>
               <SessionIdentityHeader sessionID={session.identity.params.id ?? ""} session={session.data.info()} />
             </Show>
             <Show when={messagesReady() && session.identity.params.id}>{timelineView()}</Show>
@@ -484,6 +485,7 @@ function SessionScreenContent(props: {
             ref={chat}
             class="relative z-10 min-w-0 shrink-0 flex flex-col min-h-0 h-full flex-1 md:flex-none"
             data-slot="session-chat-panel"
+            data-dot-chat={session.data.info()?.agent === "dots" ? "" : undefined}
             data-scrollbar-hidden={store.timelineScrollbarHidden}
             onPointerMove={revealTimelineScrollbar}
             onPointerDown={revealTimelineScrollbar}

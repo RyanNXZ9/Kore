@@ -51,10 +51,12 @@ const set = args.findIndex((arg, index) => arg === "service" && args[index + 1] 
 const kept = set === -1 ? args.length : set + (args[set + 2] === "env" ? 4 : 3)
 const loggedArgs = args.map((arg, index) => (index < kept ? arg : "<redacted>"))
 
+const managed = () => Effect.fail(new Error("Atualize ou remova a CLI pela instalação do Kore."))
 const Handlers = Runtime.handlers(Commands, {
   $: () => import("./commands/handlers/default"),
-  upgrade: () => import("./commands/handlers/upgrade"),
-  uninstall: () => import("./commands/handlers/uninstall"),
+  rede: () => import("./commands/handlers/rede"),
+  upgrade: async () => ({ default: managed }),
+  uninstall: async () => ({ default: managed }),
   acp: () => import("./commands/handlers/acp"),
   api: () => import("./commands/handlers/api"),
   auth: {
@@ -154,7 +156,7 @@ Effect.gen(function* () {
   ),
   Effect.annotateLogs({ role: "cli" }),
   Effect.provide(Config.layer),
-  Effect.provide(Updater.layer),
+  Effect.provide(Updater.koreLayer),
   Effect.provide(
     LayerNode.compile(LayerNode.group([Global.node, AppProcess.node, Npm.node, EffectFlock.node]), {
       replacements: [

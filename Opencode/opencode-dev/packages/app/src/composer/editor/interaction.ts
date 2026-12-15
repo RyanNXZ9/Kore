@@ -769,6 +769,18 @@ export function createComposerEditor(input: {
       if (input.view.draftOnly) return
       dispatch({ type: "input.changed", value, persist: !prompt })
     },
+    dictate(text: string) {
+      const review = draft.state.prompt.some(part => isAttachment(part) || part.content.trim()) ||
+        draft.state.context.items.length > 0 || input.view.submit.queue?.editing()
+      draft.addText(review ? " " + text + " " : text)
+      dispatch(DRAFT_EDITED)
+      if (review || input.view.submit.available?.() === false || attachments?.pending().length) {
+        restoreFocus(draft.state.cursor ?? text.length)
+        return
+      }
+      input.view.submit.onSubmit()
+      dispatch({ type: "popover.close" })
+    },
     onCursor(cursor: number) {
       draft.setCursor(cursor)
     },

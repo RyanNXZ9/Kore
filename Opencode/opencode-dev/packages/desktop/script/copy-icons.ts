@@ -13,4 +13,9 @@ await $`rm -rf ${dest}`
 
 await $`cp -R ${src} ${dest}`
 
+if (process.platform === "win32") {
+  await Bun.write(dest + "/icon.ico", Bun.file("../../../../assets/branding/app.ico"))
+  await Bun.write(dest + "/icon.png", Bun.file("../../../../assets/branding/kore-logo.png"))
+}
+
 console.log(`Copied ${channel} icons from ${src} to ${dest}`)

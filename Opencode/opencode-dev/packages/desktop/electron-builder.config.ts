@@ -1,4 +1,4 @@
-import { copyFile, readdir, stat } from "node:fs/promises"
+import { copyFile, readdir, readFile, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -80,8 +80,9 @@ const getBase = (appId: string): Configuration => {
   return {
     artifactName: "Kore-Setup-${arch}.${ext}",
     compression: "maximum",
+    ...(process.env.KORE_ELECTRON_DIST ? { electronDist: process.env.KORE_ELECTRON_DIST } : {}),
     directories: {
-      output: "dist",
+      output: process.env.KORE_DESKTOP_OUTPUT || "dist",
       buildResources: "resources",
     },
     // Linux launchers are .desktop files, so this is the desktop file name,
@@ -97,7 +98,10 @@ const getBase = (appId: string): Configuration => {
       "out/**/*",
       "resources/**/*",
       "!resources/opencode-cli*",
+      "!resources/kore-cli*",
       "!resources/kore/**",
+      "!resources/workflows/**",
+      "!resources/flow-ast.exe",
       "!resources/marketplace/**",
       `!**/node_modules/@yuuang/ffi-rs-!(${binding}){,/**/*}`,
       // Keep only the target platform's node-pty prebuild when cross-packaging with --cpu=*.
@@ -121,10 +125,11 @@ const getBase = (appId: string): Configuration => {
     ],
     asarUnpack: ["**/node_modules/ffi-rs/**/*", `**/node_modules/@yuuang/ffi-rs-${binding}/**/*`],
     extraResources: [
+      ...(process.platform==="win32"?[{from:"resources/workflows",to:"workflows",filter:["engine.zip","node.exe","link.cjs","LICENSE*"]}]:[]),
       {
         from: "resources/",
         to: "",
-        filter: ["opencode-cli", "opencode-cli.exe", "opencode-cli.version"],
+        filter: ["flow-ast.exe","kore-cli", "kore-cli.exe", "kore-cli.version", "icons/icon.ico", "icons/icon.png"],
       },
       {
         from: "resources/kore",
@@ -162,14 +167,38 @@ const getBase = (appId: string): Configuration => {
 
       if (arch !== target.cpu) throw new Error(`Packaging ${arch} Electron with the ${target.target} CLI`)
       const resources = context.packager.getResourcesDir(context.appOutDir)
+      // Release machines can keep the installed-app client outside the source tree.
+      let client_id = process.env.KORE_GOOGLE_CLIENT_ID?.trim()
+      let client_secret = process.env.KORE_GOOGLE_CLIENT_SECRET?.trim()
+      if (!client_id && resolveChannel() === "prod" && process.env.LOCALAPPDATA) {
+        const file = path.join(process.env.LOCALAPPDATA, "Kore", "publisher", "google-desktop.json")
+        const raw = await readFile(file, "utf8").catch((err) => {
+          if (err.code !== "ENOENT") throw err
+          return undefined
+        })
+        if (raw) {
+          const desktop = JSON.parse(raw)?.installed
+          if (typeof desktop?.client_id !== "string" || typeof desktop.client_secret !== "string")
+            throw Error("Configuração de publicação do Google Desktop inválida.")
+          client_id = desktop.client_id.trim()
+          client_secret = desktop.client_secret.trim()
+        }
+      }
+      if (client_id) {
+        if (!/^[a-z0-9-]+\.apps\.googleusercontent\.com$/i.test(client_id))
+          throw Error("Cliente Google Desktop inválido.")
+        // Only installed-app credentials belong in a desktop distribution.
+        const installed = { client_id, client_secret }
+        await writeFile(path.join(resources, "google-oauth.json"), JSON.stringify({ installed }), { mode: 0o600 })
+      }
       await verifyPreviewBinding(resources, context.electronPlatformName, arch)
-      const cli = path.join(resources, context.electronPlatformName === "win32" ? "opencode-cli.exe" : "opencode-cli")
+      const cli = path.join(resources, context.electronPlatformName === "win32" ? "kore-cli.exe" : "kore-cli")
 
       const file = await stat(cli)
 
       if (!file.isFile() || file.size === 0) throw new Error(`Bundled CLI must be a non-empty file: ${cli}`)
       await NativeArch.verify(cli, arch)
-      const version = path.join(path.dirname(cli), "opencode-cli.version")
+      const version = path.join(path.dirname(cli), "kore-cli.version")
 
       if ((await stat(version)).size === 0) throw new Error(`Bundled CLI version must be a non-empty file: ${version}`)
 

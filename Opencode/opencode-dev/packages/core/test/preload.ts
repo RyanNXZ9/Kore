@@ -25,6 +25,7 @@ if (!process.env.OPENCODE_TEST_HOME) {
   delete process.env.OPENCODE_CONFIG_CONTENT
   process.env.TMPDIR = temporary
   if (process.platform === "win32") {
+    process.env.LOCALAPPDATA = path.join(home, "AppData", "Local")
     process.env.USERPROFILE = home
     process.env.TMP = temporary
     process.env.TEMP = temporary

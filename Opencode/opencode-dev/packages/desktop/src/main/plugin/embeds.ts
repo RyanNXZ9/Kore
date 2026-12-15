@@ -136,7 +136,14 @@ export function createEmbeds() {
     // Over the DOM card they match its own rounded corners.
     const visible = placed && entry.shown
     entry.corners.forEach((corner) => corner.setVisible(placed && !!entry.cornerKey))
+    if (visible && !entry.onscreen && process.platform === "win32") {
+      // A restored tab can still be underneath a later native sibling.
+      if (entry.clip) entry.window.contentView.addChildView(entry.clip.root)
+      attach(entry, entry.clip?.root ?? entry.window.contentView)
+    }
     entry.view.setVisible(visible)
+    if (visible && !entry.onscreen && process.platform === "win32" && !entry.view.webContents.isDestroyed())
+      entry.view.webContents.invalidate()
     const child = entry.clip?.window
 
     if (child && !child.isDestroyed()) {
@@ -182,6 +189,14 @@ export function createEmbeds() {
         window.on("show", refresh)
         window.on("hide", refresh)
         window.on("restore", refresh)
+        if (process.platform === "win32") {
+          const repaint = () => entries.forEach((entry) => {
+            if (entry.window === window && entry.onscreen && !entry.view.webContents.isDestroyed())
+              entry.view.webContents.invalidate()
+          })
+          window.on("restore", repaint)
+          window.on("show", repaint)
+        }
         window.on("minimize", refresh)
         screen.on("display-metrics-changed", refresh)
         window.once("closed", () => screen.off("display-metrics-changed", refresh))

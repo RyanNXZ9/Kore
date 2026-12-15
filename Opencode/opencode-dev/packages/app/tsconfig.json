@@ -26,6 +26,9 @@
   },
   "include": [
     "src",
+    "src/settings/providers/offers.json",
+    "src/kore/assistants.json",
+    "src/kore/studio-mcp.json",
     "component-tests",
     "playwright.components.config.ts",
     "../lab/playwright/*.ts",

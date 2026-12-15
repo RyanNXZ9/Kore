@@ -177,6 +177,37 @@ def check_ip(model: str, ip: str = "", wait: float = WAIT_SECONDS) -> tuple[str,
     """Send the test message through the new IP. Returns (WORKS | SPENT | UNKNOWN, plain-words note)."""
     if not model:
         return UNKNOWN, "no model to test with"
+
+    # Fast-path via Bun bridge + frozen wire recipe (never curl_cffi; 1 probe per exit bucket).
+    try:
+        import opennexus_gateway
+        clean_model = model.split("/", 1)[1].strip() if "/" in model else model.strip()
+        probe = opennexus_gateway.probe_quota(model=clean_model)
+        if not probe.get("inconclusive"):
+            st = _load()
+            if probe.get("ok"):
+                st.pop("last_spent", None)
+                _save(st)
+                return WORKS, "it answered (bun-bridge)"
+            if probe.get("skipped") or probe.get("status") == 429:
+                ra = 0.0
+                try:
+                    ra = float(probe.get("retry_after") or probe.get("retry_after_s") or probe.get("cooldown_s") or 0.0)
+                except (TypeError, ValueError):
+                    ra = 0.0
+                back_at = (time.time() + ra) if ra > 0 else 0.0
+                bucket_ip = ip or str(probe.get("exit_bucket") or "")
+                st["last_spent"] = {"ip": bucket_ip, "back_at": back_at}
+                if back_at and bucket_ip:
+                    history = [h for h in (st.get("spent_history") or []) if h.get("ip") != bucket_ip]
+                    history.append({"ip": bucket_ip, "back_at": back_at, "model": model, "at": time.time()})
+                    st["spent_history"] = history[-20:]
+                _save(st)
+                clock = time.strftime("%H:%M", time.localtime(back_at)) if back_at else "?"
+                return SPENT, f"its free messages are used up (back around {clock})"
+    except Exception:
+        pass
+
     oc = find_opencode_cli()
     if not oc:
         return UNKNOWN, "OpenCode CLI not found"

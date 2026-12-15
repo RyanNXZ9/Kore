@@ -1,0 +1,613 @@
+[
+  {
+    "slug": "zro",
+    "name": "Zro",
+    "category": "Programação / Texto",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "DeepSeek V4.1 Flash"
+    ]
+  },
+  {
+    "slug": "beatapi-io",
+    "name": "BeatApi io",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 1 gratuitos",
+    "models": [
+      "GPT-6 Sol",
+      "Claude Sonnet 5.5",
+      "Claude Opus 5.5",
+      "Gemini 3.8 Flash",
+      "Grok 4.7"
+    ]
+  },
+  {
+    "slug": "coarena-ai",
+    "name": "Coarena Ai",
+    "category": "Programação / Texto",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "Gemini 3.8 Flash",
+      "DeepSeek V4.1 Flash 1017",
+      "GPT-6 Luna"
+    ]
+  },
+  {
+    "slug": "agent-router",
+    "name": "Agent Router",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 150 gratuitos",
+    "models": [
+      "GPT-6.1 Sol",
+      "GPT-6 Astra",
+      "GPT-5.6 Sol"
+    ]
+  },
+  {
+    "slug": "apmix",
+    "name": "apmix.ai",
+    "category": "Programação / Texto",
+    "kind": "credits",
+    "benefit": "3.000.000 créditos gratuitos",
+    "models": [
+      "Hy4"
+    ]
+  },
+  {
+    "slug": "superlinked",
+    "name": "Superlinked",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 20 gratuitos",
+    "models": [
+      "Qwen3.8 27B",
+      "Qwen3.8 Max",
+      "DeepSeek V4.1 Flash 1017"
+    ]
+  },
+  {
+    "slug": "maritaca-ai",
+    "name": "Maritaca AI",
+    "category": "Programação / Texto",
+    "kind": "credits",
+    "benefit": "1.000.000 créditos gratuitos",
+    "models": [
+      "S5 Free"
+    ]
+  },
+  {
+    "slug": "zhangyu-api",
+    "name": "Zhangyu API",
+    "category": "Programação / Texto",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "Gemini 3.8 Flash",
+      "DeepSeek V4.1 Flash",
+      "Grok 4.7"
+    ]
+  },
+  {
+    "slug": "mhooapi",
+    "name": "MHOO API",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "¥0,50 gratuitos",
+    "models": [
+      "GPT-6 Sol",
+      "GPT-6 Astra",
+      "GPT-6.1 Sol",
+      "Gemini 3.8 Flash TTS",
+      "GPT-5.6 Luna"
+    ]
+  },
+  {
+    "slug": "nightrouter",
+    "name": "NightRouter",
+    "category": "Programação / Texto",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "DeepSeek V4.1 Flash",
+      "Claude Fable 5.1",
+      "Claude Fable 5",
+      "Claude Opus 4.8",
+      "Gemini 4 Argon"
+    ]
+  },
+  {
+    "slug": "eazydata",
+    "name": "EazyData",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 50 gratuitos",
+    "models": [
+      "DeepSeek V4 Flash 0731",
+      "DeepSeek V4.1 Flash",
+      "Claude Haiku 4.5",
+      "Claude Sonnet 4.5",
+      "Gemini 3.6 Flash"
+    ]
+  },
+  {
+    "slug": "1miai",
+    "name": "1minAI",
+    "category": "Programação / Texto",
+    "kind": "credits",
+    "benefit": "265.000 créditos gratuitos",
+    "models": [
+      "GPT-6 Astra",
+      "GPT-5.6 Sol",
+      "Qwen3.8 Flash Next",
+      "DeepSeek V4 Pro 0813",
+      "GLM 5.3"
+    ]
+  },
+  {
+    "slug": "xkiro",
+    "name": "xKiro",
+    "category": "Programação / Texto",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "Ministral 3B",
+      "Ministral 8B",
+      "Command A",
+      "Command R",
+      "Command R+"
+    ]
+  },
+  {
+    "slug": "qronosai",
+    "name": "Qronos AI",
+    "category": "Programação / Texto",
+    "kind": "credits",
+    "benefit": "10.000.000 créditos gratuitos",
+    "models": [
+      "Mercury 3",
+      "Claude Haiku 5.5",
+      "GLM 5.3 Flash"
+    ]
+  },
+  {
+    "slug": "unorouter",
+    "name": "UnoRouter",
+    "category": "Programação / Texto",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "Ministral 3B",
+      "Gemini 3.5 Flash Lite",
+      "GPT-4o",
+      "Qwen3 Coder Plus"
+    ]
+  },
+  {
+    "slug": "deapi",
+    "name": "deAPI",
+    "category": "Imagens",
+    "kind": "money",
+    "benefit": "US$ 5 gratuitos",
+    "models": [
+      "Flux TTS",
+      "GPT Image 2.6 Flare",
+      "Nano Banana 2.1",
+      "Nano Banana 2 Lite",
+      "GPT Image 2.5 Flare"
+    ]
+  },
+  {
+    "slug": "onefreeapi",
+    "name": "OneFreeAPI",
+    "category": "Programação / Texto",
+    "kind": "credits",
+    "benefit": "1.000 créditos gratuitos",
+    "models": [
+      "GLM-4-Flash",
+      "Doubao 1.5 Pro",
+      "Seed 2.1 Turbo",
+      "DeepSeek V4.1 Flash",
+      "DeepSeek V4 Pro 0813"
+    ]
+  },
+  {
+    "slug": "aionlabs",
+    "name": "Aion Labs",
+    "category": "Programação / Texto",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "Aion 3.5",
+      "Aion 3.5 Mini",
+      "Aion-3.0",
+      "Aion-3.0-Mini"
+    ]
+  },
+  {
+    "slug": "proxygonkagg",
+    "name": "Proxy by Gonka.gg",
+    "category": "Programação / Texto",
+    "kind": "credits",
+    "benefit": "1.000.000 tokens gratuitos",
+    "models": [
+      "GLM 5.3 Flash",
+      "DeepSeek V4 Flash 0731",
+      "MiniMax M2"
+    ]
+  },
+  {
+    "slug": "wallaby",
+    "name": "Wallaby",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 0,50 gratuitos",
+    "models": [
+      "Kimi K3",
+      "Kimi K3.1 Pro"
+    ]
+  },
+  {
+    "slug": "bike4mind",
+    "name": "Bike4Mind",
+    "category": "Programação / Texto",
+    "kind": "credits",
+    "benefit": "10.000 créditos gratuitos",
+    "models": [
+      "Claude Fable 5",
+      "Claude Fable 5.1",
+      "Claude Haiku 5.5",
+      "Claude Opus 4.8",
+      "Claude Opus 5.5"
+    ]
+  },
+  {
+    "slug": "zenifra",
+    "name": "Zenifra",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "R$ 30 gratuitos",
+    "models": [
+      "Qwen3.8 Flash",
+      "Qwen3.7 Flash",
+      "DeepSeek V4 Flash 0731",
+      "DeepSeek V4 Pro 0813",
+      "GLM 5.2"
+    ]
+  },
+  {
+    "slug": "upstage-console",
+    "name": "Upstage Console",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 10 gratuitos",
+    "models": [
+      "Solar Pro 4",
+      "Solar Mini 4"
+    ]
+  },
+  {
+    "slug": "lite-pod",
+    "name": "Lite Pod",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 1 gratuitos",
+    "models": [
+      "DeepSeek V4.1 Flash",
+      "Nemotron 3.5 Lightning"
+    ]
+  },
+  {
+    "slug": "routerplex",
+    "name": "RouterPlex",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 1 gratuitos",
+    "models": [
+      "Claude Fable 5",
+      "Qwen3.8 Flash Next",
+      "Qwen3.8 Max Preview",
+      "Qwen3 235B A22B",
+      "DeepSeek V4 Flash 0731"
+    ]
+  },
+  {
+    "slug": "kafox",
+    "name": "Kafox",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "R$ 5 gratuitos",
+    "models": [
+      "DeepSeek V4 Flash 0731",
+      "North Mini Code",
+      "Gemma 4 12B IT",
+      "Nemotron 3.5 Lightning",
+      "Qwen3.8 Max"
+    ]
+  },
+  {
+    "slug": "chinaapi",
+    "name": "ChinaAPI",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 2 gratuitos",
+    "models": [
+      "Claude Fable 5",
+      "Claude Fable 5.1",
+      "Claude Haiku 5.5",
+      "GPT-5.6 Terra",
+      "GPT-6 Astra"
+    ]
+  },
+  {
+    "slug": "eastrouter",
+    "name": "EastRouter",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 10 gratuitos",
+    "models": [
+      "GLM 5.2",
+      "GLM 5.3",
+      "Kimi K2.7 Code",
+      "DeepSeek V4 Pro 0813",
+      "DeepSeek V4.1 Flash"
+    ]
+  },
+  {
+    "slug": "bazaar-link",
+    "name": "BazaarLink",
+    "category": "Programação / Texto",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "Qwen3.7 Flash",
+      "Beam 1.0 501B A23B",
+      "Nemotron 3.5 Lightning",
+      "DeepSeek V4 Flash 0731"
+    ]
+  },
+  {
+    "slug": "infer-base",
+    "name": "Infer Base",
+    "category": "Programação / Texto",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "Seed 2.1 Pro",
+      "DeepSeek V3.2",
+      "DeepSeek V4 Flash 0731",
+      "DeepSeek V4 Pro 0813",
+      "Gemma 3 12B"
+    ]
+  },
+  {
+    "slug": "tokenharbor",
+    "name": "Token Harbor",
+    "category": "Programação / Texto",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "MiMo-V2.6-Flash",
+      "DeepSeek V4.1 Flash"
+    ]
+  },
+  {
+    "slug": "mixroute",
+    "name": "MixRoute",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 5 gratuitos",
+    "models": [
+      "DeepSeek V4 Flash 0731",
+      "DeepSeek V4 Pro 0813",
+      "Gemini 2.5 Flash",
+      "Gemini 2.5 Flash-Lite",
+      "GPT-4.1"
+    ]
+  },
+  {
+    "slug": "smartoken",
+    "name": "SmarToken",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 5 gratuitos",
+    "models": [
+      "DeepSeek V4.1 Flash",
+      "DeepSeek V4 Pro 0813"
+    ]
+  },
+  {
+    "slug": "token-router",
+    "name": "Token-Router",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 2 gratuitos",
+    "models": [
+      "Gemma 4 12B IT",
+      "Qwen3.7 Flash",
+      "Qwen3 Max"
+    ]
+  },
+  {
+    "slug": "botly",
+    "name": "Botly",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 5 gratuitos",
+    "models": [
+      "Claude Opus 4.8",
+      "DeepSeek V4 Flash 0731",
+      "DeepSeek V4.1 Flash",
+      "Claude Sonnet 4.5"
+    ]
+  },
+  {
+    "slug": "boost-my-agents",
+    "name": "Boost My Agents",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 5 gratuitos",
+    "models": [
+      "Claude Opus 4.8"
+    ]
+  },
+  {
+    "slug": "vyce-ai",
+    "name": "VYCE AI",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 40 gratuitos",
+    "models": [
+      "GPT-6 Luna",
+      "Beam 1.0 501B A23B",
+      "GLM 5.3",
+      "Claude Sonnet 4.5",
+      "DeepSeek V4.1 Flash"
+    ]
+  },
+  {
+    "slug": "elevenlabs-free",
+    "name": "ElevenLabs",
+    "category": "Text to Speech / Speech to Text",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "Eleven v3",
+      "Eleven Multilingual v2"
+    ]
+  },
+  {
+    "slug": "deepgram",
+    "name": "Deepgram",
+    "category": "Text to Speech / Speech to Text",
+    "kind": "money",
+    "benefit": "US$ 200 gratuitos",
+    "models": [
+      "Nova-3"
+    ]
+  },
+  {
+    "slug": "cohere-trial",
+    "name": "Cohere",
+    "category": "Programação / Texto",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "Command A",
+      "Command R+",
+      "Command R7B",
+      "Embed Multilingual v3",
+      "Rerank 3.5"
+    ]
+  },
+  {
+    "slug": "nvidia-nim",
+    "name": "NVIDIA NIM",
+    "category": "Programação / Texto",
+    "kind": "credits",
+    "benefit": "1.000 créditos gratuitos",
+    "models": [
+      "Nemotron Nano 9B V2",
+      "Llama 3.1 Nemotron 70B",
+      "Llama 3.3 70B Instruct",
+      "DeepSeek Reasoner"
+    ]
+  },
+  {
+    "slug": "cerebras-inference",
+    "name": "Cerebras Inference",
+    "category": "Programação / Texto",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "Llama 3.3 70B Instruct",
+      "Qwen3 32B",
+      "Llama 4 Scout"
+    ]
+  },
+  {
+    "slug": "cloudflare-workers-ai",
+    "name": "Cloudflare Workers AI",
+    "category": "Programação / Texto",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "Llama 3.3 70B Instruct",
+      "Mistral Small 3.2",
+      "FLUX.1 [dev]",
+      "Llama 3.1 8B Instruct"
+    ]
+  },
+  {
+    "slug": "google-cloud-free-trial",
+    "name": "Google Cloud",
+    "category": "Imagens",
+    "kind": "money",
+    "benefit": "US$ 300 gratuitos",
+    "models": [
+      "Gemini 2.5 Pro",
+      "Imagen 4",
+      "Veo 3",
+      "Gemini 2.5 Flash"
+    ]
+  },
+  {
+    "slug": "azure-free-account",
+    "name": "Microsoft Azure",
+    "category": "Programação / Texto",
+    "kind": "money",
+    "benefit": "US$ 200 gratuitos",
+    "models": [
+      "GPT-4.1",
+      "GPT-4o",
+      "Phi-4",
+      "Mistral Large",
+      "Llama 3.3 70B Instruct"
+    ]
+  },
+  {
+    "slug": "openrouter",
+    "name": "OpenRouter",
+    "category": "Programação / Texto",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "DeepSeek V3.2",
+      "Llama 4 Maverick",
+      "Qwen3 235B A22B",
+      "Gemma 3 27B",
+      "Mistral Small 3.2"
+    ]
+  },
+  {
+    "slug": "groqcloud",
+    "name": "GroqCloud",
+    "category": "Programação / Texto",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "Llama 3.3 70B Instruct",
+      "Llama 4 Maverick",
+      "Qwen3 32B",
+      "Kimi K2",
+      "Gemma 3 27B"
+    ]
+  },
+  {
+    "slug": "google-ai-studio",
+    "name": "Google AI Studio",
+    "category": "Programação / Texto",
+    "kind": "free_plan",
+    "benefit": "Plano gratuito",
+    "models": [
+      "Gemini 2.5 Pro",
+      "Gemini 2.5 Flash",
+      "Gemini 2.5 Flash-Lite",
+      "Gemini 2.0 Flash",
+      "Gemini Embedding"
+    ]
+  }
+]

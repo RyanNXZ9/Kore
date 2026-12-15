@@ -70,13 +70,13 @@ const LoginParams = {
   ),
 }
 
-const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : "opencode", {
-  description: "OpenCode command line interface",
+const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : "kore", {
+  description: "Kore · interface de linha de comando",
   params: {
     ...ServerParams,
     ...PermissionParams,
     directory: Argument.String("directory").pipe(
-      Argument.withDescription("Directory to start OpenCode in"),
+      Argument.withDescription("Directory to start Kore in"),
       Argument.optional,
     ),
     continue: Flag.Boolean("continue").pipe(
@@ -92,8 +92,17 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
     prompt: Flag.String("prompt").pipe(Flag.withAlias("p"), Flag.withDescription("Prompt to use"), Flag.optional),
   },
   commands: [
+    Spec.make("rede", {
+      description: "Abrir a rede de notas do Kore",
+      params: {
+        headless: Flag.Boolean("sem-abrir").pipe(
+          Flag.withDescription("Exibir apenas o endereço local"),
+          Flag.withDefault(false),
+        ),
+      },
+    }),
     Spec.make("upgrade", {
-      description: "Upgrade OpenCode to the latest or a specific version",
+      hidden: true,
       aliases: ["update"],
       params: {
         target: Argument.String("target").pipe(
@@ -108,7 +117,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       },
     }),
     Spec.make("uninstall", {
-      description: "Uninstall OpenCode, keeping session data, configuration, and state",
+      hidden: true,
       params: {
         dryRun: Flag.Boolean("dry-run").pipe(
           Flag.withDescription("Show what would be removed without removing"),
@@ -418,7 +427,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       },
     }),
     Spec.make("run", {
-      description: "Run OpenCode with a message",
+      description: "Run Kore with a message",
       globalFlags: ServerFlags,
       params: {
         message: Argument.String("message").pipe(

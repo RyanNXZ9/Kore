@@ -10,7 +10,9 @@ import { Flock } from "./flock.js"
 import { makeGlobalNode } from "./effect/app-node.js"
 
 const app = "opencode"
-const { data, cache, config, state, tmp } = roots(app)
+// Preserve existing history and providers, but never adopt another app’s service.
+const { data, config } = roots(app)
+const { cache, state, tmp } = roots("kore")
 
 const paths = {
   get home() {

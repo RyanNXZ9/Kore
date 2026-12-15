@@ -1,3 +1,5 @@
+import { tableChart } from "../components/kore-data"
+import { renderChartCard } from "../components/markdown-kore-viz"
 import {
   createEffect,
   createMemo,
@@ -1106,6 +1108,23 @@ function splitEnding(running: string, done: string) {
   return { running, done, stem, ending: { running: running.slice(stem.length), done: done.slice(stem.length) } }
 }
 
+function NumericTableChart(props: { text: string }) {
+  const chart = createMemo(() => {
+    const source = tableChart(props.text)
+    return source && renderChartCard(source)
+  })
+  return (
+    <Show when={chart()}>
+      {(card) => (
+        <details style={{ margin: "10px 0" }}>
+          <summary style={{ cursor: "pointer", "font-size": "13px" }}>Ver gráfico da tabela</summary>
+          {card()}
+        </details>
+      )}
+    </Show>
+  )
+}
+
 export function AssistantTextContent(props: {
   id: string
   text: string
@@ -1203,6 +1222,9 @@ export function AssistantTextContent(props: {
       <div data-component="text-part" data-timeline-part-id={props.id}>
         <div data-slot="text-part-body">
           <PacedMarkdown text={props.text} cacheKey={props.id} streaming={props.message.time.completed === undefined} />
+          <Show when={props.message.time.completed && props.text.includes("|")}>
+            <NumericTableChart text={props.text} />
+          </Show>
         </div>
         <Show when={sources()} fallback={<Show when={props.showCopy}>{copyFooter()}</Show>}>
           {(value) => (
@@ -1223,10 +1245,7 @@ export function AssistantTextContent(props: {
 
   function copyFooter() {
     return (
-      <div
-        data-slot="text-part-copy-wrapper"
-        data-keep-copy-visible={props.keepCopyVisible ? "" : undefined}
-      >
+      <div data-slot="text-part-copy-wrapper" data-keep-copy-visible={props.keepCopyVisible ? "" : undefined}>
         <MessageActionButton
           copied={copy.copied()}
           size="small"

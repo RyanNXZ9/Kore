@@ -1,7 +1,9 @@
+import "./workspace.css"
+import {useTabs,tabKey} from "@/shell/tabs/tabs"
 import { ScrollView } from "@opencode/ui/scroll-view"
 import { createMediaQuery } from "@solid-primitives/media"
 import { useNavigate } from "@solidjs/router"
-import { createMemo, onMount, Show } from "solid-js"
+import { createMemo, onMount, Show, For } from "solid-js"
 import { useLayout } from "@/shell/state/layout"
 import { useSettings } from "@/settings/model"
 import { useProjectNavigation } from "@/shell/project-navigation"
@@ -32,6 +34,36 @@ export function Home() {
   )
 }
 
+function OpenWorkspace(props:{projects:number}){
+  const tabs=useTabs()
+  const chats=()=>tabs.store.filter(t=>t.type==="session"||t.type==="draft")
+  return <section class="kh-workspace">
+    <div class="kh-scene">
+      <div><span>KORE　/　INÍCIO</span><h1>Seus projetos</h1>
+      <p>{props.projects} {props.projects===1?"projeto":"projetos"} · {chats().length} {chats().length===1?"aba de conversa":"abas de conversa"}</p></div>
+      <svg viewBox="0 0 300 112" fill="none" aria-hidden="true">
+        <g stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 5" opacity=".7">
+          <path d="M22 70H72V29H170V85H256V56H288M88 89H118V45H212V16H260"/>
+        </g>
+        <g fill="currentColor"><path d="M65 22h14v14H65zM250 80h12v12h-12zM86 85h8v8h-8zM18 66h8v8h-8z"/>
+          <path d="M122 20h36v10h38v8h10v48h-10v9h-80v-9h-9V29h15Z" fill="var(--v2-background-bg-base)" stroke="currentColor" stroke-width="3"/>
+          <path d="M108 45h102l-12 46h-81z" fill="currentColor" opacity=".18"/>
+          <path d="M133 74v-8h6v-9h6v-7h7v-7h11v7h7v7h7v9h6v8h-5v5h-40v-5z"/>
+          <path d="M147 61h6v9h-6zM164 61h6v9h-6z" fill="var(--v2-background-bg-base)"/>
+          <path class="kh-spark" d="M231 29h4v8h8v4h-8v8h-4v-8h-8v-4h8zM39 21h3v5h5v3h-5v5h-3v-5h-5v-3h5z"/>
+        </g>
+      </svg>
+    </div>
+    <Show when={chats().length}>
+      <div class="kh-open"><strong>Em aberto</strong>
+      <For each={chats()}>{(t,i)=>{
+        const title=()=>tabs.info[tabKey(t)]?.title || (t.type==="draft"?t.directory?.split(/[\\/]/).pop():undefined)||"Conversa"
+        return <button title={title()} onClick={()=>tabs.select(t)}><small>{String(i()+1).padStart(2,"0")}</small><span>{title()}</span></button>
+      }}</For></div>
+    </Show>
+  </section>
+}
+
 function HomeOverview() {
   const layout = useLayout()
   const settings = useSettings()
@@ -59,6 +91,7 @@ function HomeOverview() {
       // The sidebar already lists sessions in side tabs, List and Sessions, so Home drops its project column and picks
       // the project from the search field instead. Top tabs have no sidebar and keep Home's column.
       projectScope={settings.appearance.homeSearch() && settings.appearance.tabLayout() === "vertical"}
+      workspace
       providerTip
     />
   )
@@ -72,6 +105,7 @@ export function HomeView(props: {
   projectScope?: boolean
   /** Search filters the list in place rather than opening a results panel. */
   searchInline?: boolean
+  workspace?: boolean
   providerTip?: boolean
 }) {
   const mobile = createMediaQuery("(max-width: 767px)")
@@ -89,6 +123,7 @@ export function HomeView(props: {
         bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)]
       `}
     >
+      <Show when={props.workspace}><OpenWorkspace projects={props.projects.project.list().length}/></Show>
       <Show when={mobile() && !props.projectScope}>
         <div class="relative z-40 -mb-3 shrink-0 px-3 pt-3">
           <HomeProjects projects={props.projects} scroll={scroll} dropdown />

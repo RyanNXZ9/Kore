@@ -364,6 +364,7 @@ export function createBrowserPage(
     },
   })
 
+  if (process.platform === "win32") view.setBackgroundColor("#ffffff")
   const contents = view.webContents
   const pageLifetime = new AbortController()
   contents.once("destroyed", () => pageLifetime.abort())

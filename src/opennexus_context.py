@@ -12,7 +12,7 @@ from typing import Any
 DEFAULT_CAPS: dict[str, int] = {
     "max_tokens": 4096,
     "tool_arg_chars": 16_000,
-    "system_chars": 32_000,
+    "system_chars": 64_000,
 }
 
 _REASONING_KEYS = (
@@ -64,6 +64,22 @@ def _truncate_str(text: str, max_chars: int) -> str:
     suffix = "\n[truncated]"
     keep = max(0, max_chars - len(suffix))
     return text[:keep] + suffix
+
+
+def _truncate_system_preserving_markers(text: str, max_chars: int) -> str:
+    """Truncate oversized system text while preserving line 1 and any <env>...</env> block."""
+    if len(text) <= max_chars:
+        return text
+    env_start = text.find("<env>")
+    env_end = text.find("</env>", env_start) if env_start >= 0 else -1
+    if env_start >= 0 and env_end > env_start:
+        env_block = text[env_start : env_end + len("</env>")]
+        marker = "\n[truncated]\n"
+        budget = max_chars - len(env_block) - len(marker)
+        if budget > 64:
+            head_keep = min(budget, env_start)
+            return text[:head_keep].rstrip() + marker + env_block
+    return _truncate_str(text, max_chars)
 
 
 def limit_tool_arguments(payload: Any, max_chars: int = DEFAULT_CAPS["tool_arg_chars"]) -> Any:
@@ -166,7 +182,7 @@ def cap_system(payload: Any, max_chars: int = DEFAULT_CAPS["system_chars"]) -> A
         content = m.get("content")
         if isinstance(content, str):
             if len(content) > remaining:
-                m["content"] = _truncate_str(content, remaining) if remaining > 32 else ""
+                m["content"] = _truncate_system_preserving_markers(content, remaining) if remaining > 32 else ""
                 remaining = 0
             else:
                 remaining -= len(content)

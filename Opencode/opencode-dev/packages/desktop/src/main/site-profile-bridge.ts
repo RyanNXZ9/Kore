@@ -2,7 +2,7 @@ import { BrowserWindow, ipcMain, session, shell } from "electron"
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 
-const SITE_ORIGIN = "https://kore-plugins.vercel.app"
+export const SITE_ORIGIN = "https://kore-plugins.vercel.app"
 const SITE_PARTITION = "persist:kore-site"
 
 export interface KoreSiteBadge {
@@ -118,14 +118,15 @@ function extractProfileId(raw: string): string | null {
   return null
 }
 
-function getSiteSession() {
+export function getSiteSession() {
   return session.fromPartition(SITE_PARTITION)
 }
 
-async function fetchSessionUser(): Promise<{ id: string; username?: string; name?: string; avatar?: string } | null> {
+export async function fetchSessionUser(): Promise<{ id: string; username?: string; name?: string; avatar?: string } | null> {
   try {
     const sess = getSiteSession()
     const res = await sess.fetch(`${SITE_ORIGIN}/api/auth/session`, {
+      signal: AbortSignal.timeout(8000),
       method: "GET",
       cache: "no-store",
     })
@@ -211,9 +212,9 @@ async function getCurrentStatus(): Promise<KoreSiteProfileSnapshot> {
   }
 }
 
-async function loginWithSiteWindow(): Promise<KoreSiteProfileSnapshot> {
+async function loginWithSiteWindow(force=false): Promise<KoreSiteProfileSnapshot> {
   const existing = await fetchSessionUser()
-  if (existing?.id) {
+  if (!force && existing?.id) {
     writeStoredState({ profileId: existing.id, linkedAt: new Date().toISOString() })
     return getCurrentStatus()
   }
@@ -250,7 +251,8 @@ async function loginWithSiteWindow(): Promise<KoreSiteProfileSnapshot> {
     const checkAuth = async () => {
       if (settled || win.isDestroyed()) return
       const currentUrl = win.webContents.getURL()
-      if (!currentUrl.startsWith(SITE_ORIGIN)) return
+      const location=new URL(currentUrl||"about:blank")
+      if(location.origin!==SITE_ORIGIN||location.pathname!=="/auth/complete"||!location.searchParams.get("id"))return
       const user = await fetchSessionUser()
       if (user?.id) {
         writeStoredState({ profileId: user.id, linkedAt: new Date().toISOString() })
@@ -350,11 +352,63 @@ async function logoutSiteProfile(): Promise<KoreSiteProfileSnapshot> {
   }
 }
 
-export function registerSiteProfileBridgeHandlers() {
-  ipcMain.handle("kore:site-profile-status", async () => getCurrentStatus())
-  ipcMain.handle("kore:site-profile-login", async () => loginWithSiteWindow())
-  ipcMain.handle("kore:site-profile-link", async (_event, input: string) => linkProfileByInput(String(input || "")))
-  ipcMain.handle("kore:site-profile-logout", async () => logoutSiteProfile())
+let lastEarnedAchievements = 0
+let lastAchievementListeners: Array<(earned: number) => void> = []
+
+export function onAchievementsUpdated(cb: (earned: number) => void): () => void {
+  lastAchievementListeners.push(cb)
+  return () => {
+    lastAchievementListeners = lastAchievementListeners.filter((fn) => fn !== cb)
+  }
+}
+
+function notifyAchievements(snap: KoreSiteProfileSnapshot): number {
+  const catalog = snap.data?.badges?.catalog
+  const earned = Array.isArray(catalog) ? catalog.filter((b) => Boolean(b.earned)).length : 0
+  if (earned !== lastEarnedAchievements) {
+    lastEarnedAchievements = earned
+    for (const cb of lastAchievementListeners) {
+      try {
+        cb(earned)
+      } catch {
+        // Ignore listener errors
+      }
+    }
+  }
+  return earned
+}
+
+export async function getEarnedAchievementCount(): Promise<number> {
+  try {
+    const snap = await getCurrentStatus()
+    return notifyAchievements(snap)
+  } catch {
+    return lastEarnedAchievements
+  }
+}
+
+export function registerSiteProfileBridgeHandlers(onSwitch: () => void = () => {}, onLogin: () => void = () => {}, usage:()=>Promise<number> = async()=>0) {
+  ipcMain.handle("kore:site-profile-status", async ()=>{
+    const snap=await getCurrentStatus()
+    if(snap.authenticated&&snap.data?.badges){
+      const total=await usage().catch(()=>0)
+      if(Number.isSafeInteger(total)&&total>(snap.data.usage?.total??0)){
+        const levels=snap.data.badges.catalog.filter(b=>b.metric==="tokens").sort((a,b)=>a.threshold-b.threshold)
+        for(const badge of levels){
+          badge.progress=total
+          badge.earned=badge.earned||total>=badge.threshold
+        }
+        snap.data.usage={total,source:"device"}
+        snap.data.badges.tokenBadge=levels.filter(b=>b.earned).at(-1)
+        snap.data.badges.nextTokenBadge=levels.find(b=>!b.earned)
+      }
+    }
+    notifyAchievements(snap)
+    return snap
+  })
+  ipcMain.handle("kore:site-profile-login", async (_,force) => { onSwitch(); return loginWithSiteWindow(force===true).finally(onLogin) })
+  ipcMain.handle("kore:site-profile-link", async (_event, input: string) => { onSwitch(); return linkProfileByInput(String(input || "")).finally(onLogin) })
+  ipcMain.handle("kore:site-profile-logout", async () => { onSwitch(); return logoutSiteProfile() })
   ipcMain.handle("kore:site-profile-open", async (_event, profileId?: string) => {
     const clean = profileId ? extractProfileId(String(profileId)) : null
     const target = clean ? `${SITE_ORIGIN}/u/${clean}` : SITE_ORIGIN

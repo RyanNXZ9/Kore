@@ -69,13 +69,15 @@ Ele instala diretamente em `%LOCALAPPDATA%\Programs\Kore`, atualiza sozinho pelo
 
 ---
 
-## Instalação (Windows x64)
+## Kore Desktop e rede de notas no Windows x64
 
-1. Baixe o instalador mais recente na página de Releases:
-   - **[Baixar Kore-Setup-x64.exe (Última Versão)](https://github.com/RyanNXZ9/Kore/releases/latest)**
-2. Execute `Kore-Setup-x64.exe`.
-3. O Kore será instalado em `%LOCALAPPDATA%\Programs\Kore` e criará o atalho automaticamente.
-4. Na primeira abertura, siga o **Tutorial Interativo** (ou refaça depois em **Configurações → Kore → Tutorial**).
+Execute `KoreSetup.exe` e conclua a instalação. Abra o atalho **Kore** da área de trabalho ou do menu Iniciar. Ele inicia o aplicativo gráfico em `%LOCALAPPDATA%\Programs\Kore\Kore.exe` na instalação padrão. O motor e a CLI ficam em `resources` e dispensam o OpenCode instalado.
+
+Abra **Configurações → Kore** para acessar os ajustes. Use **Rede de notas** na barra do aplicativo para abrir o mapa.
+
+Use **Nova nota** ou dê dois cliques no mapa. Selecione um nó para editar o título, o texto e a cor. **Nota ligada** cria uma nova conexão e **Conectar a outra nota** liga notas existentes. Arraste os nós para organizá-los e use a roda para ampliar. O Kore salva a rede em `%LOCALAPPDATA%\Kore\rede.json` no Windows e `$XDG_DATA_HOME/Kore/rede.json` no Linux (por padrão, `~/.local/share/Kore/rede.json`).
+
+Para compilar no Windows, use Python 3.12, as dependências de `requirements.txt` e Bun 1.4.5. Rode `.\build_kore.ps1` na raiz. O instalador gráfico fica em `dist\KoreSetup.exe`. Para abrir o desktop sem instalar, mantenha a pasta `dist\Desktop\win-unpacked` inteira e execute o `Kore.exe` dela.
 
 ## Instalação (Linux x86_64)
 
@@ -129,20 +131,18 @@ nix develop                       # shell de dev (python + deps + pytest)
 
 ### Outras distros (código-fonte)
 
-1. Instale o OpenCode Desktop (`.deb`/`.rpm`/AppImage) e, se quiser WARP, o `warp-cli`; para Tor basta `tor` no PATH (ou deixe o Kore baixar o bundle). Para o leak blocker rootless, instale `bubblewrap`.
-2. Rode a partir do código-fonte:
-   ```bash
-   pip install -r requirements.txt
-   python3 src/doctor.py            # diagnóstico
-   python3 src/kore_setup.py        # integra, sobe o daemon e abre o OpenCode
-   ```
+Para compilar a CLI independente a partir da raiz do repositório em Linux x64, use Bun 1.4.5.
 
-   **Modo CLI**: se só o CLI do OpenCode estiver instalado (sem o Desktop), o Kore integra mesmo assim — daemon, workers, gateway, autostart e um shim `opencode` em `~/.local/bin` que roteia o CLI pelo lane (proxy/rotação de IP). Instale o OpenCode Desktop (`.deb`/`.rpm`/AppImage) quando quiser a interface completa (temas, skills, plugins no app).
-3. Ou gere o binário:
-   ```bash
-     bash build_kore.sh --backend-only # gera dist/KoreSetup/ (conserve o diretório completo)
-   ```
-4. Estado e logs ficam em `~/.local/share/Kore/` (equivalente ao `%LOCALAPPDATA%\Kore` no Windows). O autostart usa o XDG (`~/.config/autostart/kore.desktop`).
+```bash
+mkdir -p dist
+cd Opencode/opencode-dev
+bun install --frozen-lockfile
+cd packages/cli
+OPENCODE_CHANNEL=dev bun run script/build.ts --single --skip-install --outdir=dist-kore
+cp dist-kore/cli-linux-x64/bin/kore ../../../../dist/kore
+cd ../../../..
+./dist/kore rede
+```
 
 Requisitos opcionais por recurso: `bubblewrap` (leak blocker rootless), `warp-cli` (WARP), `xdotool` (auto-resume), `dbus-send` + `pactl` (controle de mídia).
 

@@ -393,7 +393,7 @@ def apply_with_meta(payload: dict[str, Any], key: str) -> tuple[dict[str, Any], 
         if role in ("system", "developer") and isinstance(content, str):
             stripped = _MEMORY_BLOCK_RE.sub("\n", content).strip()
             if not injected:
-                m["content"] = f"{block}\n\n{stripped}".strip() if stripped else block
+                m["content"] = f"{stripped}\n\n{block}".strip() if stripped else block
                 injected = True
             else:
                 m["content"] = stripped

@@ -1,3 +1,10 @@
+import { KoreSpotlight } from "@/kore/spotlight"
+import { VoiceRoom } from "@/kore/voice-room"
+import { KoreStudio, StudioLaunch } from "@/kore/studio"
+import { KoreDevSuite, DevSuiteLaunch } from "@/kore/dev-suite"
+import { KoreCreateStudio, CreateStudioLaunch } from "@/kore/create-studio"
+import { KoreSidebar, KoreSidebarToggle } from "@/kore/kore-sidebar"
+import { DotPersonalHost } from "@/kore/dot-personal"
 import { createEffect, createMemo, createSignal, Match, on, onCleanup, Show, Switch, untrack } from "solid-js"
 import { Portal } from "solid-js/web"
 import { useLocation } from "@solidjs/router"
@@ -50,6 +57,12 @@ import { RecentlyClosedTabsMenu } from "./recently-closed-tabs-menu"
 import { SidebarAction, useSidebarHomeLabel } from "./sidebar-action"
 import { useSettingsCommand, useSettingsDialog } from "@/settings/command"
 import { TitlebarItems, useTitlebarItems } from "@/runtime/plugin/titlebar-items"
+import { showKoreMap } from "@/kore/map"
+import { DotButton } from "@/kore/dot"
+import { KoreIslandRelay } from "@/kore/island-relay"
+import { workflowActive } from "@/kore/workflow-panel"
+import { KoreWorkspaceMenu } from "@/kore/kore-drawer"
+import { getKoreBridge, emitKoreToast } from "@/kore/api"
 import { KoreTitlebarMedia } from "@/kore/titlebar-media"
 import { createRouteTabSync } from "./route-sync"
 import { createAutoTabSections } from "./auto-tab-sections"
@@ -487,6 +500,61 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
               </Show>
             )
 
+            const dotButton = (side=false) => (
+              <Show when={getKoreBridge()?.dotDirectory}>
+                {(directory) => <DotButton side={side} open={async () => {
+                  const local=servers.visible.find(conn=>conn.type==="sidecar")
+                  if(!local) return emitKoreToast("Conecte o servidor local do Kore para usar o Dot.")
+                  try {
+                    const folder=await directory()()
+                    await tabs.newDraft({server:ServerConnection.key(local),directory:folder,draftID:"dot-"+uuid()},"")
+                  } catch {emitKoreToast("Não foi possível abrir o Dot.")}
+                }}/>}
+              </Show>
+            )
+
+            const flowButton=()=>(
+              <Show when={getKoreBridge()?.workflowOpen}>
+                <Tooltip placement="bottom" value="n8n · Fluxos" class="shrink-0">
+                  <button data-workflow-toggle aria-pressed={workflowActive()} classList={{"bg-surface-base-hover":workflowActive()}} aria-label="n8n · Fluxos" class="flex items-center justify-center h-8 w-9 rounded-md hover:bg-surface-base-hover shrink-0" onClick={()=>window.dispatchEvent(new Event("kore:workflows"))}>
+                    <svg width="20" height="18" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 10h4m4 0h2c2 0 1-6 4-6m-6 6h2c2 0 1 6 4 6"/><circle cx="3" cy="10" r="2"/><circle cx="11" cy="10" r="2"/><circle cx="21" cy="4" r="2"/><circle cx="21" cy="16" r="2"/></svg>
+                  </button>
+                </Tooltip>
+              </Show>
+            )
+            const graphButton = (vertical = false) => (
+              <Show when={getKoreBridge()?.openGraph}>
+                {(open) => {
+                  const show = () => {
+                    const tab = currentTab()
+                    const directory = tab?.type === "draft" ? tab.directory : session()?.location.directory
+                    return open()(directory).then(showKoreMap).catch(() => emitKoreToast("Não foi possível abrir a rede de notas."))
+                  }
+                  return vertical ? (
+                    <SidebarAction
+                      action="kore-graph"
+                      keybind={[]}
+                      icon="branch"
+                      label="Rede de notas"
+                      onClick={show}
+                    />
+                  ) : (
+                    <Tooltip placement="bottom" value="Rede de notas" class="shrink-0">
+                      <IconButton
+                        type="button"
+                        variant="ghost-muted"
+                        size="large"
+                        class="!w-9 shrink-0"
+                        icon={<Icon name="branch" />}
+                        onClick={show}
+                        aria-label="Rede de notas"
+                      />
+                    </Tooltip>
+                  )
+                }}
+              </Show>
+            )
+
             const automationsButton = (vertical = false) => (
               <Show
                 when={vertical}
@@ -689,6 +757,52 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
             return (
               <TabGroupsProvider currentTab={currentTab}>
                 <PinsProvider currentTab={currentTab}>
+                  <KoreSpotlight current={currentTab} search={() => command.trigger("sessions.search")} settings={() => openSettings()} /><VoiceRoom current={currentTab} /><KoreIslandRelay current={currentTab} /><KoreStudio current={currentTab} /><KoreDevSuite current={currentTab} /><KoreCreateStudio current={currentTab} /><DotPersonalHost current={currentTab} />
+                  <Show when={!mobile() && !props.verticalTabs}>
+                    <KoreSidebar
+                      active={() => {
+                        if (workflowActive()) return "flows"
+                        const r = layout.route().type
+                        if (r === "home") return "home"
+                        if (r === "automations") return "automations"
+                        const ct = currentTab()
+                        if (ct?.type === "draft" && ct.draftID?.startsWith("dot-")) return "dot"
+                        return "workspace"
+                      }}
+                      sessionCount={() => tabs.store.length}
+                      onHome={toggleHome}
+                      onWorkspace={() => {
+                        if (layout.route().type === "home" || layout.route().type === "automations") {
+                          const first = tabs.store[0]
+                          if (first) tabs.select(first)
+                          else openNewTab()
+                        }
+                      }}
+                      onDot={async () => {
+                        const dirFn = getKoreBridge()?.dotDirectory
+                        if (!dirFn) return
+                        const local = servers.visible.find((conn) => conn.type === "sidecar")
+                        if (!local) return emitKoreToast("Conecte o servidor local do Kore para usar o Dot.")
+                        try {
+                          const folder = await dirFn()
+                          await tabs.newDraft({ server: ServerConnection.key(local), directory: folder, draftID: "dot-" + uuid() }, "")
+                        } catch {
+                          emitKoreToast("Não foi possível abrir o Dot.")
+                        }
+                      }}
+                      onGraph={() => {
+                        const openGraph = getKoreBridge()?.openGraph
+                        if (!openGraph) return
+                        const tab = currentTab()
+                        const directory = tab?.type === "draft" ? tab.directory : session()?.location.directory
+                        void openGraph(directory).then(showKoreMap).catch(() => emitKoreToast("Não foi possível abrir a rede de notas."))
+                      }}
+                      onFlows={() => window.dispatchEvent(new Event("kore:workflows"))}
+                      onAutomations={toggleAutomations}
+                      onSearch={() => command.trigger("sessions.search")}
+                      onSettings={() => openSettings()}
+                    />
+                  </Show>
                   {(() => {
                     const tabGroups = useTabGroups()
                     const pins = usePins()
@@ -809,11 +923,9 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                           <SidebarToggle />
                         </Show>
                         <Show when={!mobile() && !props.verticalTabs}>
-                          {/* Pulls the first tab's avatar 10px from Search, past the row gap plus the tab's own inset. */}
-                          <div class="-me-0.5 flex shrink-0 items-center gap-0.5">
-                            {homeButton()}
-                            <Show when={!settings.appearance.navigationPrototype()}>{searchButton()}</Show>
-                            {automationsButton()}
+                          <div class="me-1 flex shrink-0 items-center gap-1">
+                            <KoreSidebarToggle />
+                            <KoreWorkspaceMenu headless openMcp={()=>command.trigger("mcp.toggle")} openExternal={platform.openExternal} />
                           </div>
                         </Show>
 
@@ -1056,6 +1168,9 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                           fallback={
                                             <>
                                               {searchButton(true)}
+                                              {dotButton(true)}
+                                              {graphButton(true)}{flowButton()}<StudioLaunch /><DevSuiteLaunch /><CreateStudioLaunch />
+                                              <KoreWorkspaceMenu openMcp={()=>command.trigger("mcp.toggle")} openExternal={platform.openExternal} />
                                               {automationsButton(true)}
                                               <Show when={projectNavigation()} fallback={newSessionButton()}>
                                                 {settingsButton()}
@@ -1064,6 +1179,9 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                           }
                                         >
                                           {homeButton(true)}
+                                          {dotButton(true)}
+                                              {graphButton(true)}{flowButton()}<StudioLaunch /><DevSuiteLaunch /><CreateStudioLaunch />
+                                              <KoreWorkspaceMenu openMcp={()=>command.trigger("mcp.toggle")} openExternal={platform.openExternal} />
                                           {automationsButton(true)}
                                           {settingsButton()}
                                         </Show>
@@ -1086,6 +1204,9 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                               actions={
                                                 <>
                                                   {homeButton(true)}
+                                                  {dotButton(true)}
+                                              {graphButton(true)}{flowButton()}<StudioLaunch /><DevSuiteLaunch /><CreateStudioLaunch />
+                                              <KoreWorkspaceMenu openMcp={()=>command.trigger("mcp.toggle")} openExternal={platform.openExternal} />
                                                   {automationsButton(true)}
                                                   {settingsButton()}
                                                 </>

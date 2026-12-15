@@ -35,17 +35,28 @@ node_modules/
 !.flox/env/manifest.toml
 .flox/env/manifest.lock
 packages/*/dist/
+Opencode/opencode-dev/packages/cli/dist-kore/
 packages/*/out/
 Opencode/opencode-dev/dist/
 Opencode/opencode-dev/packages/desktop/resources/opencode-cli.exe
 Opencode/opencode-dev/packages/desktop/resources/kore/Kore.exe
+Opencode/opencode-dev/packages/desktop/resources/flow-ast.exe
+Opencode/opencode-dev/packages/desktop/resources/workflows/
 !Opencode/opencode-dev/packages/desktop/resources/marketplace/skills.zip
 
 # Local scratch & legacy notes
 Eng opencode/
 Opencode/kore-design-original/
 Opencode/kore-entrega/
+backups/
+builds/
+pip-build-tracker-*/
+pip-ephem-wheel-cache-*/
+pip-install-*/
+pip-metadata-*/
+pip-unpack-*/
 PROMPT_*.md
+r.txt
 .DS_Store
 Thumbs.db
 result

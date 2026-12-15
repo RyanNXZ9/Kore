@@ -58,6 +58,7 @@ import {
   type MarkdownPhaseEvent,
 } from "./markdown-phase-machine"
 import { renderMermaidSvg } from "./markdown-mermaid"
+import { applyKoreVizBlock } from "./markdown-kore-viz"
 import { createMarkdownRenderer } from "./markdown-solid"
 import {
   useMarkdown,
@@ -450,6 +451,7 @@ function decorateCode(
   labels: CodeLabels,
 ) {
   const language = codeLanguage(wrapper.dataset.language)
+  if (applyKoreVizBlock(wrapper, language, code.textContent ?? "", complete)) return
   const existing = codeDrivers.get(wrapper)
 
   if (!existing && !plugins && language !== "mermaid") return

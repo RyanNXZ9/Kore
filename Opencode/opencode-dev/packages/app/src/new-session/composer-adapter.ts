@@ -1,7 +1,7 @@
 import { Predicate } from "effect"
 import { base64Encode } from "@opencode/util/encode"
 import { Session } from "@opencode/schema/session"
-import { createMemo, createSignal, onCleanup, startTransition, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, onCleanup, startTransition, untrack } from "solid-js"
 import type { ComposerSession, NewSessionComposerAdapter } from "@/composer/adapter"
 import { useComposerState } from "@/composer/persistence"
 import { createComposerControls, createComposerModelSelection } from "@/composer/selection"
@@ -94,6 +94,11 @@ export function createNewSessionComposerAdapter(props: {
   const language = useLanguage()
   const model = createComposerModelSelection({ agent: () => local.agent.current() })
   const controls = createComposerControls({ model })
+  const personal = props.draftID.startsWith("dot-")
+  createEffect(() => {
+    if (personal && local.agent.list().some(item=>item.name==="dots") && local.agent.current()?.name!=="dots")
+      local.agent.set("dots")
+  })
 
   const adapter: NewSessionComposerAdapter = {
     kind: "new-session",
@@ -103,6 +108,7 @@ export function createNewSessionComposerAdapter(props: {
     working: () => false,
     submitted: props.submitted,
     start(selection, submission, message) {
+      if (personal) selection = {...selection,agent:"dots"}
       const projectDirectory = props.root()
       const worktree = props.worktree()
       const directory = worktree === "main" ? projectDirectory : worktree

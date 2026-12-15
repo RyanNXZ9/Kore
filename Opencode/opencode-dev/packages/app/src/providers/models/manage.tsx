@@ -35,7 +35,7 @@ export const DialogManageModels: Component = () => {
   const setProviderVisibility = (providerID: string, checked: boolean, free: boolean) => {
     local.model
       .list()
-      .filter((x) => x.provider.id === providerID && isFreeModel(x) === free)
+      .filter((x) => free ? isFreeModel(x) : x.provider.id === providerID && !isFreeModel(x))
       .forEach((x) => {
         local.model.setVisibility({ modelID: x.id, providerID: x.provider.id }, checked)
       })

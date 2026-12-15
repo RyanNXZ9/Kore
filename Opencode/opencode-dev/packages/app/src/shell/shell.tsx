@@ -1,3 +1,4 @@
+import { WorkflowPanel } from "@/kore/workflow-panel"
 import { Title } from "@solidjs/meta"
 import { createEffect, createMemo, Show, Suspense, type ParentProps } from "solid-js"
 import { createStore } from "solid-js/store"
@@ -404,6 +405,7 @@ function MainShell(props: ParentProps) {
           <PluginServerCover>
             <Suspense>{props.children}</Suspense>
           </PluginServerCover>
+          <WorkflowPanel />
         </main>
         <CollapsedSidebarToggle />
       </div>

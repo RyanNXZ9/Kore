@@ -541,23 +541,33 @@ def clear_tor_exclude_exits() -> bool:
 
 def rotate_tor_circuit() -> tuple[bool, str]:
     """Rotate Tor circuit for a fresh exit node IP and reset quota."""
+    from ouc_common import bump_egress_epoch
+
     # 1. Try Tor control port SIGNAL NEWNYM first (Tor Browser: 9151, System Tor: 9051)
     for port in (9051, 9151):
         if signal_tor_newnym(port):
             time.sleep(1.2)
+            bump_egress_epoch()
             return True, L(f"New Tor IP (through control port {port}).", f"IP de Tor nueva (por el puerto de control {port}).")
 
     # 2. If control port not active, cycle portable Tor daemon if running
     if is_portable_tor_running():
         stop_portable_tor()
         time.sleep(1.0)
-        return start_portable_tor()
+        ok, msg = start_portable_tor()
+        if ok:
+            bump_egress_epoch()
+        return ok, msg
 
     active = get_active_tor_target()
     if active:
+        bump_egress_epoch()
         return True, L(f"Your own Tor is running on {active[0]}:{active[1]} (asked it for a new IP).",
                        f"Tu propio Tor está en marcha en {active[0]}:{active[1]} (se le ha pedido una IP nueva).")
-    return start_portable_tor()
+    ok, msg = start_portable_tor()
+    if ok:
+        bump_egress_epoch()
+    return ok, msg
 
 
 def open_socks5_tunnel(

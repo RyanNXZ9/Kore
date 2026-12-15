@@ -1,0 +1,2134 @@
+<style>
+  body {
+    background: #081416;
+    --line: #ffffff18;
+    --muted: #98b1b2;
+    --panel: #102023;
+  }
+  header {
+    padding: 10px 14px;
+    gap: 8px;
+    background: transparent;
+    border: none;
+    flex-wrap: wrap;
+  }
+  header .brand,
+  header h1 {
+    display: none;
+  }
+  #project {
+    max-width: 20vw;
+    background: #102022;
+  }
+  #atlas {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    position: relative;
+    background: radial-gradient(ellipse at 40% 42%, #11373577, transparent 66%), linear-gradient(#071316, #050c0d);
+  }
+  #atlas[hidden],
+  main[hidden] {
+    display: none;
+  }
+  #space {
+    flex: 1;
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+  }
+  #space canvas {
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    touch-action: none;
+  }
+  #areas {
+    width: clamp(218px, 22vw, 310px);
+    border: 1px solid var(--line);
+    background: #ffffff09;
+    border-radius: 18px;
+    margin: 8px 14px 14px 0;
+    padding: 16px;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+  #areas button {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 6px;
+    font: 500 13px system-ui;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  #areas button.active,
+  header button.active {
+    background: #91ffdc18;
+    color: #89f3d8;
+  }
+  #areas i {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--c);
+    box-shadow: 0 0 10px var(--c);
+  }
+  #areas b {
+    flex: 1;
+    min-width: 0;
+    font-weight: 500;
+    background: linear-gradient(90deg, var(--c), transparent) left bottom / var(--pct) 1px no-repeat;
+    padding-bottom: 5px;
+  }
+  #areas small,
+  #areas p,
+  #areas h3 {
+    font: 13px/1.6 system-ui;
+    color: #9aafb1;
+    overflow-wrap: anywhere;
+    margin: 4px 0 10px;
+  }
+  #areas small {
+    margin: 0;
+  }
+  #find {
+    width: min(25vw, 340px);
+    background: #050e11;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 12px;
+  }
+  #nav {
+    position: absolute;
+    left: 14px;
+    bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: #122326ed;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  #tip {
+    position: absolute;
+    pointer-events: none;
+    background: #142325;
+    padding: 6px 10px;
+    border-radius: 9px;
+    max-width: 75%;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+  }
+  @media (max-width: 760px) {
+    #areas {
+      width: 170px;
+      padding: 8px;
+    }
+    #status {
+      display: none;
+    }
+    #find {
+      flex: 1;
+      min-width: 125px;
+    }
+  }
+  #journey {
+    position: absolute;
+    inset: 12px;
+    overflow: auto;
+    padding: 24px clamp(12px, 6vw, 110px);
+    color: #e8f5f1;
+    scrollbar-width: thin;
+  }
+  #journey small,
+  #journey p {
+    color: #96b7b4;
+    display: block;
+    overflow-wrap: anywhere;
+  }
+  #journey h2 {
+    font: 600 21px system-ui;
+    flex: 1;
+  }
+  #journey h3 {
+    font: 500 15px system-ui;
+    color: #8bf2cf;
+  }
+  #journey details,
+  .station {
+    display: block;
+    border: 1px solid #cefff21a;
+    border-radius: 13px;
+    background: #102427;
+    padding: 16px;
+    margin: 12px 0;
+    width: 100%;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  #journey summary {
+    cursor: pointer;
+    color: #92f2d9;
+  }
+  .station {
+    transition:
+      background 0.25s,
+      border-color 0.25s;
+  }
+  .station.now {
+    border-color: #6de5bf;
+    background: #17403b;
+    box-shadow: 0 0 22px #6de5bf14;
+  }
+  .station strong {
+    display: block;
+    color: #bbf8e7;
+    margin-bottom: 6px;
+  }
+  .fnrow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .fnrow button {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+  #areas .fnrow button:last-child {
+    width: auto;
+    color: #8aeaca;
+  }
+  .tree-step,
+  #areas button.tree-step {
+    display: flex;
+    align-items: flex-start;
+    flex-direction: column;
+    text-align: left;
+    gap: 3px;
+    background: #132c2b80;
+    border-left: 2px solid #60d4b5;
+    margin-bottom: 6px;
+    padding: 10px 14px;
+    border-radius: 4px 12px 12px 4px;
+    width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .tree-step:hover {
+    background: #20403d;
+  }
+  .tree-step strong {
+    color: #b9f4e2;
+  }
+  #areas summary {
+    cursor: pointer;
+    color: #a8d3cd;
+    padding: 6px;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+  }
+  body {
+    --surface: #10151c;
+    --deep: #080c13;
+    --accent-ink: #081416;
+    --soft: color-mix(in srgb, var(--accent) 13%, var(--panel));
+    --rim: color-mix(in srgb, var(--accent) 35%, var(--line));
+    background: var(--surface);
+    color: var(--ink);
+  }
+  header button.active, #areas button.active, .station.now, .tree-step:hover {
+    color: var(--accent);
+    background: var(--soft);
+    border-color: var(--accent);
+  }
+  #areas :is(h3,small,p), #journey :is(p,small), #scale {color:var(--muted)}
+  #project,#find,#tip,#nav,#journey details,.station,.tree-step,#tools,aside,dialog {
+    background-color: var(--panel);
+    border-color: var(--line);
+  }
+  #journey, .station strong, .tree-step strong, #areas summary {color:var(--ink)}
+  #journey h3, #journey summary, #areas .fnrow button:last-child {color:var(--accent)}
+  #areas pre,#journey pre {background:var(--deep) !important;color:var(--ink) !important}
+  #atlas,#map {background:radial-gradient(ellipse at 50% 43%,var(--surface),var(--deep) 75%)}
+  .primary,.primary:hover {color:var(--accent-ink);background:var(--accent)}
+  .primary:hover {filter:brightness(1.12)}
+  #brain-counts button {max-width: min(300px,40vw); overflow-wrap:anywhere}
+  #brain-counts {align-items:center}
+  header #status:disabled {pointer-events:none;color:var(--muted)}
+  #areas, #areas button, #brain-ui button {overflow-wrap:anywhere}
+  #brain-ui #brain-legend {overscroll-behavior:contain}
+  #areas {overscroll-behavior:contain}
+  #brain-ui button:focus-visible {outline-offset:-2px}
+  #brain-ui #brain-zoom button:hover {background:var(--soft);color:var(--accent)}
+  #areas button:hover {background:var(--soft)}
+  .tree-step {border-left-color:var(--accent)}
+  .station.now {box-shadow:0 0 18px var(--soft)}
+  .cerebral header {
+    margin: 10px 12px 0;
+    padding: 5px 8px;
+    gap: 4px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    font-size: 13px;
+  }
+  .cerebral header button { padding: 7px 10px; color: var(--muted) }
+  .cerebral header button.active, .cerebral #areas button.active,
+  #brain-ui button[aria-pressed="true"] {
+    color: var(--accent);
+    background: var(--soft);
+    border-color: var(--rim);
+  }
+  #brain-tab { letter-spacing: .04em }
+  #brain-tab::before {
+    content: "";
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1px dotted currentColor;
+    background: radial-gradient(circle, currentColor 10%,transparent 24%,currentColor 27%,transparent 55%);
+  }
+  .cerebral #add { background: var(--accent); color: var(--accent-ink) }
+  .cerebral #project, .cerebral #find {
+    background: var(--deep);
+    border: 1px solid var(--line);
+    padding: 7px 10px;
+    border-radius: 8px;
+  }
+  .cerebral #find { width: clamp(148px,19vw,290px) }
+  .cerebral #atlas {
+    background: radial-gradient(ellipse at 50% 43%, color-mix(in srgb, var(--surface),var(--accent) 6%) 0%, var(--surface) 38%, var(--deep) 71%);
+  }
+  .cerebral #atlas:not(.inspect) #areas { display: none }
+  .cerebral #areas, .cerebral #tip {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .cerebral #areas :is(h3,small,p) { color: var(--muted) }
+  .cerebral #tip { z-index: 3; color: var(--ink); box-shadow: 0 6px 25px #0008 }
+  #brain:focus-visible { outline: 1px solid var(--rim); outline-offset: -2px }
+  #brain-ui {
+    position: absolute;
+    inset: 12px 14px;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    font: 12px/1.4 system-ui;
+    color: var(--muted);
+  }
+  #brain-ui button, #brain-counts, #brain-zoom {
+    pointer-events: auto;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 5px 9px;
+    font-weight: 450;
+  }
+  #brain-ui button:hover { background: var(--soft); color: var(--ink) }
+  #brain-ui .brain-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+  #brain-counts { padding: 7px 12px; display: flex; flex-wrap: wrap; gap: 12px }
+  #brain-counts b { color: var(--ink); font-weight: 650; font-size: 13px; font-variant-numeric: tabular-nums }
+  #brain-counts span:last-child b { color: var(--accent) }
+  #brain-zoom { margin-left: auto; padding: 0; display: flex }
+  #brain-zoom button { border: none; background: none; min-width: 30px }
+  #brain-legend { max-width: min(70%, 860px); max-height: 25vh; overflow: auto; pointer-events: auto; scrollbar-width: thin }
+  #brain-legend button { max-width: 100% }
+  #brain-legend span { max-width: 150px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  #brain-legend i { width: 7px; height: 7px; border-radius: 50%; background: var(--hue); box-shadow: 0 0 7px var(--hue) }
+  #brain-hint { margin-left: auto; text-align: right; font-size: 11px; text-shadow: 0 1px 3px var(--deep) }
+  #brain-ui .brain-bottom { align-items: end }
+  @media (max-width: 1150px) {
+    #brain-legend { max-width: 100% }
+    #brain-hint, .cerebral #status:disabled { display: none }
+    .cerebral #add { margin-left: auto }
+  }
+  @media (max-width: 700px) {
+    .cerebral #areas { position: absolute; top: 48px; bottom: 0; right: 0; width: min(82%,315px) }
+    .cerebral header button { padding: 5px 7px }
+    #brain-counts { gap: 6px; padding: 5px }
+    .cerebral #atlas.inspect #areas { top: 110px }
+  }
+#project{display:none!important}
+#network-project{min-width:100px;max-width:24vw;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:left;border:1px solid var(--line);background:var(--deep);-webkit-app-region:no-drag}
+#network-projects{position:fixed;inset:auto;margin:0;width:min(340px,95vw);padding:10px;background:var(--deep);color:inherit;border:1px solid var(--line);box-shadow:0 12px 36px #0005;border-radius:14px;overflow:auto}
+#network-projects :is(input,button){width:100%;display:block;white-space:normal;overflow-wrap:anywhere;text-align:left;padding:10px;border-radius:7px;color:inherit}
+#network-projects input{position:sticky;top:0;background:var(--surface);margin-bottom:6px}
+#network-projects button:is(:hover,[aria-pressed=true],:focus){color:var(--accent);background:var(--panel)}
+</style>
+<section id="atlas">
+  <div id="space">
+    <canvas id="sky" aria-label="Mapa de dependências e memórias"></canvas>
+    <canvas id="brain" hidden tabindex="0" aria-label="Cérebro 3D do projeto" aria-describedby="brain-hint"></canvas>
+    <div id="brain-ui" hidden>
+      <div class="brain-row">
+        <div id="brain-counts" role="status"></div>
+        <button id="inspect" aria-controls="areas" aria-expanded="false">Painel</button>
+        <button id="universe-toggle" aria-pressed="false">Universo</button>
+        <button id="time-toggle">Kore Replay</button>
+        <button id="live-toggle">Ao vivo</button>
+        <button id="health-toggle">Saúde</button>
+        <div id="lens" hidden style="position:absolute;top:48px;left:0;max-width:min(520px,95%);max-height:50vh;overflow:auto;pointer-events:auto;background:var(--panel);padding:12px;border:1px solid var(--line);border-radius:9px"></div>
+        <button id="brain-map" hidden>Mapear agora</button>
+        <div id="brain-zoom">
+          <button id="brain-less" aria-label="Afastar">−</button>
+          <button id="brain-home" title="Centralizar e restaurar a vista (0)">100%</button>
+          <button id="brain-more" aria-label="Aproximar">+</button>
+        </div>
+      </div>
+      <div class="brain-row brain-bottom">
+        <div id="brain-legend" class="brain-row" aria-label="Filtros do cérebro"></div>
+        <div id="brain-hint">Arraste ou use as setas para girar · Roda para ampliar<br>
+          Shift + arraste para mover · Clique para explorar</div>
+      </div>
+    </div>
+    <div id="tip" hidden></div>
+    <div id="nav">
+      <button id="out" aria-label="Afastar">−</button><button id="reset">100%</button
+      ><button id="in" aria-label="Aproximar">+</button>
+    </div>
+  </div>
+  <div id="areas"></div>
+</section>
+<script>
+  ;(() => {
+    const header = $("header"),
+      atlas = $("#atlas"),
+      sky = $("#sky"),
+      g = sky.getContext("2d"),
+      areas = $("#areas"),
+      tip = $("#tip")
+    const el = (tag, text) => {
+      const n = document.createElement(tag)
+      n.textContent = text
+      return n
+    }
+    const tab = button("Mapa", () => switchMode("map")),
+      edit = button("Notas", () => view(false))
+    const search = el("input", "")
+    search.type = "search"
+    search.id = "find"
+    search.placeholder = "Buscar arquivos e conversas"
+    const reload = button(
+      "↻",
+      () => {
+        if (loading || !graph) return
+        refresh().catch(() => {})
+        scan(true)
+      },
+      "Atualizar mapa",
+    )
+    const exit = async () => {
+      while (saving) await new Promise((resolve) => setTimeout(resolve, 40))
+      await save()
+      if (!dirty && !saving) parent.postMessage("kore:map-closed", "*")
+    }
+    header.prepend(tab, edit)
+    header.append(search, reload, button("×", exit, "Fechar mapa"))
+    window.addEventListener("message", (e) => {
+      if (e.source === parent && e.data === "kore:map-close") exit()
+    })
+    const colors = [
+      "#36d9c1",
+      "#64d4f7",
+      "#78e3b2",
+      "#ffc371",
+      "#ff84a9",
+      "#a7adff",
+      "#cdea89",
+      "#48ebe1",
+      "#86bdf7",
+      "#eea1ef",
+      "#f5dd8d",
+      "#9f87e7",
+    ]
+
+    let paths = [],
+      mode = "brain",
+      origin = "",
+      target = "",
+      route = [],
+      step = 0,
+      play = 0
+    const methods = new Map(),
+      next = new Map(),
+      previous = new Map()
+    const control = button("Fluxo", () => switchMode("trace"))
+    header.prepend(control)
+    let layoutKey = "", unit = 1
+    let rankedRoots = []
+    const stage = el("div", "")
+    stage.id = "journey"
+    stage.hidden = true
+    $("#space").append(stage)
+    function switchMode(value) {
+      clearInterval(play)
+      mode = value
+      view(true)
+      enter()
+    }
+    let catalogReady = false
+    function catalog() {
+      if (catalogReady) return
+      catalogReady = true
+      methods.clear()
+      next.clear()
+      previous.clear()
+      for (const [id, list] of Object.entries(calls))
+        list.forEach((m, i) => {
+          const key = id + ":" + i
+          methods.set(key, { ...m, id: Number(id), key })
+        })
+      for (const [a, i, b, j] of paths) {
+        const u = a + ":" + i,
+          v = b + ":" + j
+        if (!next.has(u)) next.set(u, [])
+        if (!previous.has(v)) previous.set(v, [])
+        next.get(u).push(v)
+        previous.get(v).push(u)
+      }
+      rankedRoots = rootsForFlow()
+    }
+    function trace(key) {
+      clearInterval(play)
+      target = key
+      const seen = new Map([[key, null]]),
+        queue = [key],
+        roots = new Set(entries)
+      let found = ""
+      for (let i = 0; i < queue.length; i++) {
+        const k = queue[i],
+          m = methods.get(k)
+        if (origin ? k === origin : !previous.has(k) || m.name === "<módulo>") {
+          found = k
+          break
+        }
+        for (const prev of previous.get(k) || [])
+          if (!seen.has(prev)) {
+            queue.push(prev)
+            seen.set(prev, k)
+          }
+      }
+      route = []
+      for (let k = found; k; k = seen.get(k)) route.push(k)
+      step = 0
+      filter()
+    }
+    function journey() {
+      stage.replaceChildren()
+      areas.append(
+        el("h3", "Rastrear uma função"),
+        el("p", "Busque pelo nome ou arquivo. Fixe uma origem e escolha o destino."),
+      )
+      if (origin)
+        areas.append(
+          button("× Origem · " + methods.get(origin).name, () => {
+            origin = ""
+            if (target) trace(target)
+            else filter()
+          }),
+        )
+      const row = (k) => {
+        const m = methods.get(k)
+        const box = el("div", "")
+        box.className = "fnrow"
+        box.append(
+          button(m.name + " · " + files[m.id] + ":" + m.line, () => trace(k)),
+          button("Início", () => {
+            origin = k
+            target = ""
+            route = []
+            clearInterval(play)
+            filter()
+          }),
+        )
+        return box
+      }
+      const matches = []
+      for (const [k, m] of methods) {
+        if (query ? !(m.name + " " + files[m.id]).toLowerCase().includes(query) : false) continue
+        matches.push(k)
+        if (matches.length === 100) break
+      }
+      for (const k of matches) areas.append(row(k))
+      if (!target) {
+        stage.append(
+          el("small", "FLUXO DE CÓDIGO"),
+          el("h2", origin ? "Escolha o destino" : "Da entrada até a função"),
+          el(
+            "p",
+            loading
+              ? "Indexando…"
+              : methods.size + " funções · " + paths.length + " chamadas resolvidas por análise estática",
+          ),
+        )
+        overview(stage)
+        if (!loading && !methods.size) stage.append(el("p", notice || "Não há funções indexadas nesta pasta."))
+        return
+      }
+      const path = route.length ? route : [target]
+      const top = el("div", "")
+      top.className = "fnrow"
+      top.append(
+        el("h2", route.length ? "Caminho provável" : "Sem caminho comprovado"),
+        button("‹", () => {
+          step = Math.max(0, step - 1)
+          journeyStep()
+        }),
+        button("Reproduzir", () => {
+          clearInterval(play)
+          step = 0
+          journeyStep()
+          play = setInterval(() => {
+            if (step >= path.length - 1) {
+              clearInterval(play)
+              return
+            }
+            step++
+            journeyStep()
+          }, 1100)
+        }),
+        button("›", () => {
+          step = Math.min(path.length - 1, step + 1)
+          journeyStep()
+        }),
+      )
+      stage.append(
+        top,
+        el(
+          "p",
+          route.length
+            ? "Análise estática · " + path.length + " etapas. Selecione uma para explorar."
+            : "Selecione uma origem diferente ou explore as chamadas abaixo.",
+        ),
+      )
+      for (const [i, k] of path.entries()) {
+        const m = methods.get(k)
+        const card = button("", () => {
+          step = i
+          journeyStep()
+        })
+        card.className = "station"
+        card.append(el("strong", i + 1 + "   " + m.name + "()"), el("small", files[m.id] + " · L" + m.line))
+        stage.append(card)
+      }
+      const detail = el("section", "")
+      stage.append(detail)
+      function journeyStep() {
+        const k = path[step],
+          m = methods.get(k)
+        const cards = stage.querySelectorAll(".station")
+        cards.forEach((c, i) => c.classList.toggle("now", i === step))
+        cards[step]?.scrollIntoView({ block: "nearest", behavior: reduced.matches ? "instant" : "smooth" })
+        detail.replaceChildren(
+          button("Ver arquivo no mapa", () => {
+            chosen = nodes[m.id]
+            area = query = search.value = ""
+            switchMode("map")
+          }),
+        )
+        detail.append(snippet(m.id, m.line))
+        for (const [label, index] of [
+          ["Chamado por", previous],
+          ["Chama", next],
+        ]) {
+          detail.append(el("h3", label))
+          for (const id of index.get(k) || []) detail.append(row(id))
+          if (!index.has(k)) detail.append(el("small", "Nenhuma ligação resolvida"))
+        }
+        const missing = m.uses.filter((name) => !(next.get(k) || []).some((id) => methods.get(id).name === name))
+        if (missing.length) detail.append(el("p", "Sem definição inequívoca · " + missing.join(", ")))
+      }
+      journeyStep()
+    }
+
+    function rootsForFlow() {
+      const entriesSet = new Set(entries)
+      const roots = [...methods.keys()].filter((k) => !previous.has(k))
+      if (!roots.length && methods.size) roots.push(methods.keys().next().value)
+      const score = (k) => {
+        const m = methods.get(k)
+        return (
+          (m.name === "<módulo>" ? 300 : 0) +
+          (entriesSet.has(m.id) ? 200 : 0) +
+          (next.has(k) ? 500 : 0) +
+          Math.min(99, next.get(k)?.length || 0)
+        )
+      }
+      return roots
+        .map((k) => [k, score(k)])
+        .sort((a, b) => b[1] - a[1])
+        .map(([k]) => k)
+    }
+    function overview(host, compact = false) {
+      const roots = origin ? [origin] : rankedRoots
+      if (!roots.length) return
+      const title = el("h3", "Percurso das chamadas")
+      host.append(title)
+      const seen = new Set()
+      const queue = roots
+        .slice(0, compact ? 1 : 15)
+        .reverse()
+        .map((k) => [k, 0, null])
+      let shown = 0
+      const add = () => {
+        const until = shown + (compact ? 5 : 60)
+        while (queue.length && shown < until) {
+          const [key, depth, parent] = queue.pop()
+          const m = methods.get(key)
+          if (!m) continue
+          const repeated = seen.has(key)
+          const item = button("", () => {
+            if (compact) switchMode("trace")
+            trace(key)
+          })
+          item.className = "tree-step"
+          item.style.marginLeft = Math.min(depth, compact ? 3 : 12) * (compact ? 8 : 18) + "px"
+          item.style.maxWidth = "calc(100% - " + item.style.marginLeft + ")"
+          item.append(
+            el("strong", (depth ? "↳ " : "") + m.name + (repeated ? " ↩" : "")),
+            el("small", files[m.id] + " · L" + m.line),
+          )
+          if (!compact && parent) item.title = "Chamada em " + methods.get(parent).name
+          host.append(item)
+          shown++
+          if (repeated) continue
+          seen.add(key)
+          for (const to of [...(next.get(key) || [])].reverse()) queue.push([to, depth + 1, key])
+        }
+        if (queue.length && !compact) host.append(more)
+      }
+      const more = button("Mostrar próximas chamadas", () => {
+        more.remove()
+        add()
+      })
+      add()
+      if (compact) host.append(button("Explorar fluxo completo →", () => switchMode("trace")))
+    }
+    let pairsCache, imports, dependents, tree
+    function projectsInMap() {
+      const pairs = pairsCache ?? new Map()
+      if (!pairsCache) for (const [a, b] of links) {
+        const from = nodes[a].project,
+          to = nodes[b].project
+        if (from === to) continue
+        const key = from + " → " + to
+        if (!pairs.has(key)) pairs.set(key, [])
+        pairs.get(key).push([a, b])
+      }
+      pairsCache = pairs
+      if (!pairs.size) return
+      areas.append(el("h3", "Ligações entre pastas e pacotes"))
+      for (const [key, refs] of [...pairs].sort((a, b) => b[1].length - a[1].length).slice(0, 50)) {
+        const group = el("details", "")
+        group.append(el("summary", key + " · " + refs.length))
+        group.ontoggle = () => {
+          if (!group.open || group.children.length > 1) return
+          for (const [a, b] of refs.slice(0, 40))
+            group.append(
+              button(files[a] + " → " + files[b], () => {
+                chosen = nodes[a]
+                area = query = search.value = ""
+                filter()
+              }),
+            )
+        }
+        areas.append(group)
+      }
+    }
+    function readSummary(id) {
+      const box = el("div", "")
+      const pre = el("pre", "Carregando resumo…")
+      pre.style.cssText =
+        "white-space:pre-wrap;overflow-wrap:anywhere;max-height:265px;overflow:auto;user-select:text;color:#c5e9df;font:12px/1.6 system-ui;background:#071518;border-radius:10px;padding:12px"
+      box.append(el("h3", "Resumo · Markdown"), pre)
+      fetch(endpoint.replace("data/", "files/") + "?summary=" + token + "," + id)
+        .then((r) => r.json())
+        .then((data) => {
+          pre.textContent = data.body
+          const address = el("input", "")
+          address.value = data.path
+          address.readOnly = true
+          address.title = "Caminho do Markdown"
+          address.style.cssText = "width:100%;color:var(--muted);background:var(--deep);padding:6px"
+          address.onclick = () => address.select()
+          box.append(address)
+        })
+        .catch(() => (pre.textContent = "Atualize a rede para gerar o resumo."))
+      return box
+    }
+
+    // Pack related areas first. All spring offsets are in map units, independent of pan and zoom.
+    function arrange() {
+      const key = W + ":" + H
+      if (layoutKey === key) return
+      layoutKey = key
+      const placed = []
+      const byName = new Map(groups.map(group => [group.name, group]))
+      const remaining = new Set(groups)
+      for (const group of groups) {
+        group.radius = 22 + 15 * Math.sqrt(Math.min(group.list.length, 1200))
+        group.weights = new Map()
+        for (const node of group.list) {
+          node.ox = node.oy = node.vx = node.vy = 0
+          for (const peer of node.neighbors) {
+            const other = byName.get(peer.group)
+            if (other !== group) group.weights.set(other, (group.weights.get(other) || 0) + 1)
+          }
+        }
+      }
+      const affinity = group => placed.reduce((sum, peer) => sum + (group.weights.get(peer) || 0), 0)
+      while (remaining.size) {
+        const group = [...remaining].sort((a, b) => affinity(b) - affinity(a))[0]
+        let best = Infinity
+        group.cx = group.cy = 0
+        for (const anchor of placed) {
+          const span = group.radius + anchor.radius + 54
+          for (let i = 0; i < 48; i++) {
+            const angle = i * Math.PI / 24 + 0.18
+            const x = anchor.cx + Math.cos(angle) * span, y = anchor.cy + Math.sin(angle) * span
+            let score = Math.hypot(x, y * W / H)
+            for (const peer of placed) {
+              const d = Math.hypot(x - peer.cx, y - peer.cy)
+              if (d < peer.radius + group.radius + 53) {
+                score = Infinity
+                break
+              }
+              score += Math.log1p(group.weights.get(peer) || 0) * d
+            }
+            if (score < best) {
+              best = score
+              group.cx = x
+              group.cy = y
+            }
+          }
+        }
+        placed.push(group)
+        remaining.delete(group)
+      }
+      if (!placed.length) return
+      const left = Math.min(...placed.map(p => p.cx - p.radius))
+      const right = Math.max(...placed.map(p => p.cx + p.radius))
+      const top = Math.min(...placed.map(p => p.cy - p.radius))
+      const bottom = Math.max(...placed.map(p => p.cy + p.radius))
+      unit = Math.max(0.1, Math.min(2.15, (W - 92) / (right - left), (H - 108) / (bottom - top)))
+      for (const group of placed) {
+        group.cx -= (left + right) / 2
+        group.cy -= (top + bottom) / 2
+      }
+    }
+    let flatNodes=[], flatEdges=[], flatFocus, flatDensity=-1
+    function preparePlanar(focus) {
+      const density = Math.min(1100,Math.max(65,Math.floor((1100+Math.min(800,zoom*200))/Math.max(1,groups.length))))
+      if (flatFocus===focus && flatDensity===density) return
+      flatDensity=density
+      flatFocus=focus
+      for (const n of flatNodes) n.visible=false
+      flatNodes=[]
+      flatEdges=[]
+      const names=new Map()
+      function include(n) {
+        if (!n || n.visible) return
+        n.visible=true
+        flatNodes.push(n)
+        names.get(n.group).draw.push(n)
+      }
+      for (const group of groups) {
+        names.set(group.name,group)
+        group.draw=[]
+        for (const n of group.list) {
+          if (!n.match) continue
+          include(n)
+          if (group.draw.length>=density) break
+        }
+      }
+      include(focus)
+      if (focus) for(const n of focus.neighbors){
+        if (flatNodes.length>2400) break
+        if (n.match) include(n)
+      }
+      for (const i of flow) include(nodes[i])
+      for(const a of flatNodes) {
+        for(const b of a.neighbors) if(b.visible && a.index<b.index) flatEdges.push([a,b])
+      }
+    }
+    function simulate(focus) {
+      const visible = flatNodes
+      const scale = unit * zoom
+      for (const n of visible) {
+        n.size = (n === focus ? 7 : Math.min(6.5, 3 + Math.sqrt(n.neighbors.size) * 0.7 + (n.note ? 1 : 0))) *
+          Math.min(1.45, Math.sqrt(scale))
+        n.fixed = drag?.node === n && drag.moved
+        if (n.fixed) {
+          n.vx = n.vy = 0
+          n.ox = (drag.px - n.anchorX) / scale
+          n.oy = (drag.py - n.anchorY) / scale
+        }
+        n.x = n.anchorX + n.ox * scale
+        n.y = n.anchorY + n.oy * scale
+      }
+      for (const n of visible) {
+        if (n.fixed) continue
+        let fx = 0, fy = 0, count = 0
+        for (const other of n.neighbors) {
+          if (!other.visible || other === n) continue
+          const x = (other.x - n.x) / scale, y = (other.y - n.y) / scale
+          const d = Math.hypot(x, y) || 1
+          const same = other.group === n.group
+          const limit = other.fixed ? 3.6 : same ? 1.35 : 0.48
+          const force = Math.min(limit, (d - (same ? 36 : 90)) * 0.023)
+          fx += force * x / d
+          fy += force * y / d
+          count++
+        }
+        const weight = Math.max(1, Math.sqrt(count), Math.hypot(fx, fy) / 3.6)
+        n.vx = (n.vx + fx / weight - n.ox * 0.058) * 0.68
+        n.vy = (n.vy + fy / weight - n.oy * 0.058) * 0.68
+        const speed = Math.max(1, Math.hypot(n.vx, n.vy) * scale / 56)
+        n.x += n.vx * scale / speed
+        n.y += n.vy * scale / speed
+      }
+      for (let pass = 0; pass < 3; pass++) {
+        const grid = new Map()
+        for (const n of visible) {
+          const cx = Math.floor(n.x / 28),
+            cy = Math.floor(n.y / 28)
+          for (let i = cx - 1; i <= cx + 1; i++)
+            for (let j = cy - 1; j <= cy + 1; j++) {
+              const bucket = grid.get(i * 100000 + j)
+              if (!bucket) continue
+              for (const other of bucket) {
+                let x = n.x - other.x,
+                  y = n.y - other.y
+                if (x === 0 && y === 0) x = 0.01
+                const d = Math.hypot(x, y)
+                const gap = n.size + other.size + Math.min(7, 4 * scale) - d
+                if (gap <= 0) continue
+                const force = (gap / d) * (n.fixed || other.fixed ? 1 : 0.5)
+                if (!n.fixed) {
+                  n.x += x * force
+                  n.y += y * force
+                }
+                if (!other.fixed) {
+                  other.x -= x * force
+                  other.y -= y * force
+                }
+              }
+            }
+          const key = cx * 100000 + cy
+          if (!grid.has(key)) grid.set(key, [])
+          grid.get(key).push(n)
+        }
+      }
+      for (const n of visible) {
+        n.ox = (n.x - n.anchorX) / scale
+        n.oy = (n.y - n.anchorY) / scale
+      }
+    }
+    let files = [],
+      links = [],
+      nodes = [],
+      groups = [],
+      edges = [],
+      area = "",
+      query = "",
+      chosen,
+      over,
+      drag,
+      loading = false,
+      notice = "",
+      generation = 0
+    let zoom = 1,
+      dx = 0,
+      dy = 0,
+      W = 0,
+      H = 0,
+      anim = 0
+    /* KORE_BRAIN_RENDERER */
+    let category = "", byArea = false, previousView = "brain"
+    const brainTab = button("Cérebro", () => switchMode("brain"))
+    search.setAttribute("aria-label", "Buscar na rede neural")
+    brainTab.id = "brain-tab"
+    header.prepend(brainTab)
+    // Render inside the embedded map, including when native select popups are clipped.
+    const picker=document.createElement("button"), menu=document.createElement("div")
+    const projectSelect=$("#project")
+    picker.id="network-project"
+    picker.setAttribute("aria-haspopup","dialog")
+    picker.setAttribute("aria-label","Escolher projeto")
+    menu.popover="auto"
+    menu.id="network-projects"
+    menu.setAttribute("role","dialog")
+    menu.setAttribute("aria-label","Projetos disponíveis")
+    projectSelect.after(picker)
+    document.body.append(menu)
+    const updateProject=()=>{
+      picker.hidden=projectSelect.hidden
+      picker.textContent=(projectSelect.selectedOptions[0]?.textContent||"Escolher projeto")+"  ▾"
+      picker.title=projectSelect.selectedOptions[0]?.title||picker.textContent
+      picker.disabled=projectSelect.disabled
+    }
+    new MutationObserver(updateProject).observe(projectSelect,{attributes:true,childList:true})
+    updateProject()
+    picker.onclick=()=>{
+      if(menu.matches(":popover-open"))return menu.hidePopover()
+      const input=document.createElement("input"), list=document.createElement("div")
+      input.placeholder="Filtrar projetos…"
+      input.type="search"
+      input.setAttribute("aria-label","Filtrar projetos")
+      const render=()=>{
+        list.replaceChildren()
+        for(const o of projectSelect.options){
+          if(!(o.text+" "+o.title).toLowerCase().includes(input.value.toLowerCase()))continue
+          const item=document.createElement("button")
+          item.textContent=o.text
+          item.title=o.title
+          item.setAttribute("aria-pressed",String(o.selected))
+          item.onclick=()=>{
+            menu.hidePopover()
+            if(o.selected||projectSelect.disabled)return
+            projectSelect.value=o.value
+            projectSelect.dispatchEvent(new Event("change",{bubbles:true}))
+            updateProject()
+          }
+          list.append(item)
+        }
+        if(!list.childElementCount)list.textContent="Nenhum projeto encontrado."
+      }
+      input.oninput=render
+      menu.onkeydown=e=>{
+        e.stopPropagation()
+        if(e.key==="Escape"){e.preventDefault();menu.hidePopover();picker.focus()}
+        if(e.key==="Enter"&&e.target===input)list.querySelector("button")?.click()
+        if(e.key==="ArrowDown"||e.key==="ArrowUp"){
+          e.preventDefault()
+          const items=[...list.children]
+          items[Math.max(0,Math.min(items.length-1,items.indexOf(e.target)+(e.key==="ArrowDown"?1:-1)))]?.focus()
+        }
+      }
+      menu.replaceChildren(input,list);render()
+      const rect=picker.getBoundingClientRect()
+      menu.style.left=Math.max(6,Math.min(rect.left,innerWidth-350))+"px"
+      menu.style.top=rect.bottom+4+"px"
+      menu.style.maxHeight=Math.max(100,innerHeight-rect.bottom-14)+"px"
+      menu.showPopover();input.focus()
+    }
+    menu.ontoggle=()=>picker.setAttribute("aria-expanded",String(menu.matches(":popover-open")))
+    window.addEventListener("kore-loaded",updateProject)
+    window.addEventListener("resize",()=>menu.hidePopover())
+    const tones = {
+      Código: "#65ceff", Testes: "#f896cb", Configuração: "#ffcf67", Documentos: "#68edbd",
+      Recursos: "#9dabff", Conversas: "#52ede3", Notas: "#c5a3ff",
+    }
+    function classify(n) {
+      if (n.note) return n.note.source && n.note.source.session !== "mindmap" ? "Conversas" : "Notas"
+      if (/(^|[./_-])(__tests__|tests?|spec)([./_-]|$)/i.test(n.name)) return "Testes"
+      if (/\.(mdx?|txt|rst|pdf|adoc)$/i.test(n.name)) return "Documentos"
+      if (/\.(jsonc?|ya?ml|toml|ini|lock|xml|env|cfg)$|(^|\/)(dockerfile|makefile)$/i.test(n.name)) return "Configuração"
+      if (/\.(svg|png|jpe?g|webp|gif|ico|ttf|woff2?|mp[34]|wav|csv)$/i.test(n.name)) return "Recursos"
+      return "Código"
+    }
+    function panel(open) {
+      atlas.classList.toggle("inspect", open)
+      $("#inspect").setAttribute("aria-expanded", String(open))
+      $("#inspect").textContent = open ? "Fechar painel" : "Painel"
+      if (open) areas.scrollTop = 0
+    }
+    const brain = createBrain($("#brain"), {
+      zoom: value => $("#brain-home").textContent = value + "%",
+      tooltip(p) {
+        tip.hidden = !p
+        if (!p) return
+        tip.textContent = p.node.name + " · " + (p.node.members
+          ? p.node.members.length + " itens · Clique para explorar"
+          : p.node.neighbors.size + " conexões")
+        tip.style.left = Math.max(0, Math.min($("#space").clientWidth-tip.offsetWidth, p.sx+14))+"px"
+        tip.style.top = Math.max(0, p.sy-tip.offsetHeight-10)+"px"
+      },
+      select(n) {
+        if (n?.members) {
+          if (chosen) area = category = query = search.value = ""
+          chosen = null
+          cluster = { ...n, indices: new Set(n.members.map(m=>m.index)) }
+          brain.reset()
+          panel(true)
+          filter()
+          return
+        }
+        if (n?.note) {
+          view(false)
+          requestAnimationFrame(() => select(n.note, true))
+          return
+        }
+        if (n && !n.match) {
+          cluster = null
+          query = search.value = area = category = ""
+        }
+        chosen = n
+        panel(Boolean(n))
+        filter()
+      },
+    })
+    // Only accept palette values from the embedding Kore window.
+    const sampler = document.createElement("canvas").getContext("2d", {willReadFrequently: true})
+    window.addEventListener("message", e => {
+      if (e.source !== parent || e.data?.type !== "kore:map-theme") return
+      const theme = {}
+      for (const name of ["accent","ink","muted","line","panel","surface","deep"]) {
+        const raw = e.data.colors?.[name]
+        if (typeof raw !== "string" || !CSS.supports("color",raw)) continue
+        sampler.clearRect(0,0,1,1)
+        sampler.fillStyle = raw
+        sampler.fillRect(0,0,1,1)
+        const [r,g,b,a] = sampler.getImageData(0,0,1,1).data
+        const hex = [r,g,b].map(v=>v.toString(16).padStart(2,"0")).join("")
+        theme[name] = "#"+hex
+        document.body.style.setProperty("--"+name, a<255 && name==="line" ? raw : theme[name])
+        const bright = r*.299+g*.587+b*.114 > 145
+        if (name === "surface") {
+          document.documentElement.style.colorScheme = bright ? "light" : "dark"
+          theme.light = bright
+        }
+        if (name === "accent") document.body.style.setProperty("--accent-ink", bright ? "#101214" : "#ffffff")
+      }
+      // Reserve the interface hue for the shell. Pick distinct, high contrast hues for data.
+      const rgb = color => color.slice(1).match(/../g).map(v=>parseInt(v,16))
+      const accent = rgb(theme.accent || "#71e9bb")
+      const pool = (theme.light
+        ? ["#2345ba","#a21657","#904600","#006843","#61229b","#00668b","#b32521","#633c21","#354879","#8b237b","#356914","#4f428e","#175255","#843038","#3b4c23"]
+        : ["#63caff","#ff81ba","#ffd563","#68f299","#bf9cff","#ff9874","#77efff","#ff6274","#9aaaff","#cdff79","#f4afff","#96ffe0","#ffbd82","#91b9ed","#ecc4bc"])
+        .filter(c=>Math.hypot(...rgb(c).map((v,i)=>v-accent[i]))>82)
+      for (const [i,key] of Object.keys(tones).entries()) tones[key] = pool[i%pool.length]
+      colors.splice(0,colors.length,...pool)
+      for (const [i,g] of groups.entries()) {
+        g.color = colors[i%colors.length]
+        for(const n of g.list) n.color=g.color
+      }
+      brain.theme({...theme,connection:pool[2]})
+      if (graph && mode === "brain" && !atlas.hidden) brainControls()
+    })
+    $("#inspect").onclick = () => {
+      const open = !atlas.classList.contains("inspect")
+      panel(open)
+      if (!open && !chosen) return
+      if (!open) chosen = null
+      filter()
+    }
+    $("#brain-map").onclick = () => scan(true)
+    $("#brain-less").onclick = () => brain.zoom(.8)
+    $("#brain-more").onclick = () => brain.zoom(1.25)
+    $("#brain-home").onclick = () => brain.reset()
+
+    // Keep the complete index available to search. A point in an overview represents
+    // one file or a disjoint set of files in the same area and category.
+    const kindTotals = new Map()
+    let cluster = null
+    function brainScene(matches) {
+      const visible = chosen ? [chosen,...chosen.neighbors] : matches
+      const items = [], owners = new Array(nodes.length)
+      const add = (node, members) => {
+        const slot = items.length
+        items.push(node)
+        for (const n of members) owners[n.index] = slot
+      }
+      let combined = 0
+      if (visible.length <= 1100) {
+        for (const n of visible) add(n,[n])
+      } else {
+        const bins = new Map()
+        for (const n of visible) {
+          if (n === chosen || (n.note && graph.notes.length < 150)) {
+            add(n,[n])
+            continue
+          }
+          const key = n.kind + "\n" + n.group
+          if (!bins.has(key)) bins.set(key,[])
+          bins.get(key).push(n)
+        }
+        const size = Math.ceil(visible.length / 520)
+        for (const bin of bins.values()) {
+          // Keep neighbouring paths together, even when a directory contains thousands of siblings.
+          for (let start=0;start<bin.length;start+=size) {
+            const batch=bin.slice(start,start+size)
+            const first=batch[0]
+            if (batch.length===1) { add(first,batch); continue }
+            const folder = first.name.split("/")
+            folder.pop()
+            let path=folder.join("/")+"/"
+            for (const n of batch) {
+              while (folder.length && !n.name.startsWith(path)) {
+                folder.pop()
+                path=folder.join("/")+"/"
+              }
+              if (!folder.length) break
+            }
+            const name = (folder.join("/") || first.group) + " · " + first.kind + " · " + (1 + start/size)
+            add({name, group:first.group, color:first.color, kind:first.kind, members:batch,
+              index:first.index, neighbors:new Set(), match:true},batch)
+            combined++
+          }
+        }
+      }
+      const pairs = [], seen = new Set()
+      function line(a,b) {
+        const i=owners[a.index], j=owners[b.index]
+        if (i===undefined || j===undefined || i===j) return
+        const key=Math.min(i,j)*items.length+Math.max(i,j)
+        if (seen.has(key)) return
+        seen.add(key)
+        pairs.push([items[i],items[j]])
+      }
+      if(lensMode==="flow"){
+        for(const [a,b] of liveEdges)line(nodes[a],nodes[b])
+      } else if (chosen) {
+        for (const n of chosen.neighbors) line(chosen,n)
+      } else if (visible.length < nodes.length/5) {
+        for (const n of visible) for (const peer of n.neighbors) line(n,peer)
+      } else {
+        for (const [a,b] of edges) line(a,b)
+      }
+      brain.layout(items,pairs,byArea,galaxyView)
+      brain.highlight(highlightIds?new Set([...highlightIds].map(i=>items[owners[i]])):null,lensMode==="flow")
+      brain.update(chosen, n=>byArea ? n.color : tones[n.kind], !!(area || category || query || cluster))
+      return combined
+    }
+    function brainControls() {
+      const matched = nodes.filter(n=>n.match)
+      const combined = brainScene(matched)
+      const stats = $("#brain-counts")
+      stats.replaceChildren()
+      function count(n, label) {
+        const entry = el("span","")
+        entry.append(el("b",n.toLocaleString("pt-BR")), " "+label)
+        stats.append(entry)
+      }
+      if (loading) stats.append("Lendo arquivos…")
+      else if (!nodes.length) stats.append("Crie uma nota ou mapeie um projeto")
+      else {
+        count(files.length, files.length === 1 ? "arquivo" : "arquivos")
+        if(galaxyView&&!cluster)stats.append(el("span","Planetas · clique para explorar pastas"))
+        count(graph.notes.length, graph.notes.length === 1 ? "memória" : "memórias")
+        count(edges.length, edges.length === 1 ? "ligação" : "ligações")
+      }
+      if (combined) count(combined, "grupos")
+      if (cluster) {
+        const back = button("‹ Voltar aos grupos", leaveCluster)
+        back.title = cluster.name
+        stats.append(back)
+        count(cluster.members.length,"itens no grupo")
+      }
+      if (notice) {
+        const info = button(files.length ? "Índice parcial" : "Ver detalhes", () => {
+          panel(true)
+          filter()
+          areas.scrollTop = 0
+        })
+        info.title = notice
+        stats.append(info)
+      }
+      $("#brain-map").hidden = loading || graph.autoMap !== false || !!files.length || endpoint === "data"
+      const filtered = !!(query || category || area)
+      if (filtered) count(matched.length, "resultados")
+      const legend = $("#brain-legend")
+      legend.replaceChildren()
+      for (const [name,value] of [["Por tipo",false],["Por área",true]]) {
+        const toggle = button(name, () => {
+          area = category = ""
+          cluster = null
+          byArea = value
+          filter()
+        })
+        toggle.setAttribute("aria-pressed", String(value===byArea))
+        legend.append(toggle)
+      }
+      const kinds = byArea ? groups.map(g=>[g.name,g.color,g.list.length]) :
+        Object.entries(tones).map(([name,c])=>[name,c,kindTotals.get(name)])
+      for (const [name,c,total] of kinds) {
+        if (!total) continue
+        const on = name === (byArea ? area : category)
+        const chip = button("", () => {
+          chosen = null
+          cluster = null
+          if (byArea) area = on ? "" : name
+          else category = on ? "" : name
+          filter()
+        })
+        chip.title = name
+        chip.append(el("i",""), el("span",name), total.toLocaleString("pt-BR"))
+        chip.style.setProperty("--hue",c)
+        chip.setAttribute("aria-pressed", String(on))
+        legend.append(chip)
+      }
+      if (filtered) legend.append(button("Limpar", () => {
+        cluster = null
+        area = category = query = search.value = ""
+        chosen = null
+        filter()
+      }))
+      $("#brain-hint").textContent = combined
+        ? "Clique em um grupo para abrir os arquivos · Arraste para girar"
+        : "Arraste para girar · Roda para ampliar · Shift + arraste para mover"
+    }
+    function leaveCluster() {
+      cluster = chosen = null
+      brain.reset()
+      filter()
+    }
+    function view(map) {
+      clearInterval(play)
+      if (map && mode !== "trace") previousView = mode
+      if (!map) mode = previousView
+      const cerebral = map && mode === "brain"
+      document.body.classList.toggle("cerebral", cerebral)
+      brainTab.classList.toggle("active", cerebral)
+      $("#brain-ui").hidden = !cerebral
+      brain.show(cerebral)
+      if (!cerebral) {
+        clearLens()
+        category = ""
+        cluster = null
+      }
+      else if (area) byArea = true
+      if (cerebral && (chosen || query)) panel(true)
+      control.classList.toggle("active", map && mode === "trace")
+
+      stage.hidden = mode !== "trace"
+      sky.hidden = $("#nav").hidden = mode !== "map"
+      search.placeholder = mode === "trace" ? "Buscar função ou arquivo" : "Buscar arquivos, notas e conversas"
+      atlas.hidden = !map
+      $("main").hidden = map
+      search.hidden = reload.hidden = !map
+      tab.classList.toggle("active", map && mode === "map")
+      edit.classList.toggle("active", !map)
+      if (map) {
+        if (graph && indexedFiles === files && indexedNotes === notesKey()) filter()
+        else build()
+        enter()
+      } else
+        requestAnimationFrame(() => {
+          if (graph) fit()
+        })
+    }
+    $("#add").addEventListener(
+      "click",
+      () => {
+        if (!atlas.hidden) view(false)
+      },
+      true,
+    )
+    let calls = {},
+      entries = [],
+      symbols = {},
+      flow = new Set(),
+      updated = 0
+    let token = ""
+    function snippet(id, line) {
+      const box = el("div", "")
+      const source = el("pre", "")
+      source.style.cssText =
+        "padding:12px;background:#050f12;color:#d4e6e1;max-height:300px;overflow:auto;font:12px/1.65 monospace;border-radius:10px"
+      source.hidden = true
+      box.append(
+        button("Código · L" + line, async () => {
+          source.hidden = !source.hidden
+          if (source.hidden || source.textContent) return
+          try {
+            const res = await fetch(endpoint.replace("data/", "files/") + "?snippet=" + token + "," + id + "," + line)
+            if (!res.ok) throw Error()
+            source.textContent = (await res.json()).join("\n")
+          } catch {
+            source.textContent = "Atualize o índice para ler o trecho."
+          }
+        }),
+        source,
+      )
+      return box
+    }
+    let compared = ""
+    async function scan(manual = false, other = "") {
+      clearLens();token=""
+      category = ""
+      cluster = null
+      panel(false)
+      brain.reset()
+      compared = other
+      clearInterval(play)
+      paths = []
+      origin = target = ""
+      route = []
+      drag = null
+      layoutKey = ""
+      calls = {}
+      catalogReady = false
+      methods.clear()
+      next.clear()
+      previous.clear()
+      rankedRoots = []
+      entries = []
+      symbols = {}
+      flow.clear()
+      updated = 0
+      const seq = ++generation
+      imports = dependents = tree = null
+      pairsCache = null
+      area = query = search.value = ""
+      chosen = over = null
+      zoom = 1
+      dx = dy = 0
+      files = []
+      links = []
+      notice = ""
+      const saved = !manual && graph?.autoMap === false
+      loading = endpoint?.startsWith("data/")
+      build()
+      if (!loading) return
+      try {
+        const response = await fetch(
+          endpoint.replace("data/", "files/") + (other ? "?compare=" + other : manual ? "?manual" : saved ? "?saved" : ""),
+          {
+            signal: AbortSignal.timeout(240000),
+          },
+        )
+        if (!response.ok) throw Error()
+        const data = await response.json()
+        if (seq !== generation) return
+        if (!data) {
+          loading = false
+          notice = "Este projeto ainda não foi mapeado. Use Mapear agora para incluir os arquivos."
+          filter()
+          return
+        }
+        calls = data.calls ?? {}
+        paths = data.paths || []
+        systems=data.systems||[]
+        token = data.token
+        entries = data.entries ?? []
+        catalogReady = false
+        symbols = data.symbols ?? {}
+        updated = data.updated
+        files = data.files
+        links = data.links
+        if (data.limited)
+          notice = "Índice parcial · " + data.skipped.length + " ocorrências · " + data.skipped.slice(0, 5).join(" · ")
+      } catch {
+        if (seq === generation) notice = "Índice indisponível. Tente atualizar."
+      }
+      if (seq === generation) {
+        loading = false
+        build()
+        enter()
+      }
+    }
+    let indexedFiles, indexedNotes
+    function notesKey() {
+      return JSON.stringify([graph.notes.map(n=>[n.id,n.title,n.source?.session]),graph.edges])
+    }
+    function build() {
+      if (!graph) return
+      drag = null
+      layoutKey = ""
+      cluster = null
+      flatFocus = null
+      flatNodes = []
+      flatEdges = []
+      indexedFiles = files
+      indexedNotes = notesKey()
+      const buckets = new Map()
+      nodes = []
+      edges = []
+      function push(name, label, note) {
+        const node = { name, note, group: label, neighbors: new Set(), incoming: 0, index: nodes.length }
+        nodes.push(node)
+        if (!buckets.has(label)) buckets.set(label, [])
+        buckets.get(label).push(node)
+      }
+      const packages = new Set(files.filter((f) => f.endsWith("/package.json")).map((f) => f.slice(0, -13)))
+      const roots = new Set(files.map((f) => f.split("/")[0]))
+      for (const file of files) {
+        const path = file.split("/")
+        path.pop()
+        const src = path.lastIndexOf("src")
+        const label = (src >= 0 ? path[src + 1] || path[src - 1] : path[0]) || "Raiz"
+        let project = path[0] || "Raiz"
+        for (let i = path.length; i > 0; i--) {
+          const prefix = path.slice(0, i).join("/")
+          if (packages.has(prefix)) {
+            project = prefix
+            break
+          }
+        }
+        push(file, project.includes("/") ? project.split("/").at(-1) : roots.size > 2 ? project : label)
+        nodes.at(-1).project = project
+        nodes.at(-1).system=systems.find(s=>!s.prefix||file.startsWith(s.prefix+"/"))?.name||project
+      }
+      const ids = new Map()
+      for (const n of graph.notes) {
+        ids.set(n.id, nodes.length)
+        push(nameOf(n), n.source && n.source.session !== "mindmap" ? "Conversas" : "Notas", n)
+      }
+      function link(i, j) {
+        const a = nodes[i],
+          b = nodes[j]
+        if (!a || !b) return
+        a.neighbors.add(b)
+        b.neighbors.add(a)
+        b.incoming++
+        edges.push([a, b])
+      }
+      for (const [i, j] of links) link(i, j)
+      for (const [i, j] of graph.edges) link(ids.get(i), ids.get(j))
+      groups = [...buckets].sort((a, b) => b[1].length - a[1].length)
+      if (groups.length > 15) {
+        const rest = groups.splice(14).flatMap((entry) => entry[1])
+        rest.forEach((n) => (n.group = "Outras áreas"))
+        groups.push(["Outras áreas", rest])
+      }
+      groups = groups.map(([name, list], i) => {
+        const color = colors[i % colors.length]
+        list.sort((a, b) => b.neighbors.size - a.neighbors.size || b.incoming - a.incoming)
+        list.forEach((node, j) => Object.assign(node, { color, rank: j }))
+        return { name, list, color }
+      })
+      chosen = chosen && nodes.find((n) => (chosen.note ? n.note?.id === chosen.note.id : n.name === chosen.name))
+      over = null
+      kindTotals.clear()
+      for (const n of nodes) {
+        n.kind = classify(n)
+        kindTotals.set(n.kind, (kindTotals.get(n.kind) || 0)+1)
+      }
+      filter()
+    }
+    let indexTimer
+    let galaxyView=false,systems=[],lensMode="",lensTicket=0,lensTimer,highlightIds=null,liveEdges=[]
+    const lens=$("#lens")
+    function clearLens(){
+      clearTimeout(lensTimer)
+      lensTicket++
+      highlightIds=null;liveEdges=[];lensMode=""
+      lens.hidden=true;lens.replaceChildren()
+      brain.highlight(null,false)
+    }
+    $("#universe-toggle").onclick=()=>{
+      galaxyView=!galaxyView
+      $("#universe-toggle").setAttribute("aria-pressed",String(galaxyView))
+      $("#universe-toggle").textContent=galaxyView?"Voltar ao cérebro":"Universo"
+      chosen=cluster=null
+      filter()
+    }
+    async function explore(action){
+      const same=action===lensMode
+      clearLens()
+      filter()
+      if(same)return
+      lensMode=action
+      const ticket=lensTicket, status=el("div","Lendo projeto…")
+      lens.append(button("Fechar",()=>{clearLens();filter()}),status)
+      lens.hidden=false
+      if(action!=="timeline"&&(!token||!files.length)){status.textContent="Mapeie um projeto primeiro.";return}
+      async function read(){
+        try{
+          const response=await fetch(endpoint.replace("data/","files/")+"?"+action+"="+token)
+          if(!response.ok&&action!=="timeline")throw Error()
+          const data=response.ok?await response.json():[]
+          if(ticket!==lensTicket)return
+          if(action==="timeline"){
+            const events=Array.isArray(data)?data:[]
+            for(const n of nodes){
+              const source=n.note?.source
+              if(!source||!Number.isFinite(Date.parse(source.date)))continue
+              const label=source.group==="choices"?"Decisão":source.session==="mindmap"?"Nota":"Conversa"
+              events.push({at:Date.parse(source.date),title:label+" · "+n.name,body:n.note.body,files:[n.index,...Array.from(n.neighbors,x=>x.index)]})
+            }
+            if(!events.length){status.textContent="Sem commits ou memórias datadas disponíveis.";return}
+            events.sort((a,b)=>a.at-b.at)
+            const slider=el("input","");slider.type="range";slider.min=0;slider.max=events.length-1;slider.value=slider.max;slider.style.width="100%"
+            slider.setAttribute("aria-label","Evento do projeto")
+            const body=el("p","")
+            body.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto"
+            function show(){
+              const change=events[+slider.value]
+              highlightIds=new Set(change.files)
+              status.textContent=new Date(change.at).toLocaleString("pt-BR")+" · "+change.title
+              body.textContent=change.body??(change.changed+(change.changed===1?" arquivo alterado":" arquivos alterados")+" · "+highlightIds.size+" no mapa atual")
+              brainControls()
+              if(change.changed>=5||/feat|release|breaking|versão/i.test(change.title))brain.burst()
+            }
+            let playing=false
+            function stop(){clearTimeout(lensTimer);playing=false;play.textContent="Reproduzir"}
+            function next(){
+              if(!playing||ticket!==lensTicket)return
+              if(slider.value===slider.max)return stop()
+              slider.stepUp();show();lensTimer=setTimeout(next,2400)
+            }
+            const play=button("Reproduzir",()=>{
+              if(playing)return stop()
+              if(slider.value===slider.max)slider.value="0"
+              playing=true;play.textContent="Pausar";show();lensTimer=setTimeout(next,2400)
+            })
+            slider.oninput=()=>{stop();show()}
+            let skip=events.filter(e=>e.changed!==undefined).length
+            const earlier=button("Carregar commits anteriores",async()=>{
+              stop()
+              earlier.disabled=true
+              try{
+                const r=await fetch(endpoint.replace("data/","files/")+"?timeline="+token+":"+skip)
+                if(!r.ok)throw Error()
+                const older=await r.json()
+                if(ticket!==lensTicket)return
+                skip+=older.length
+                events.push(...older)
+                events.sort((a,b)=>a.at-b.at)
+                slider.max=events.length-1
+                slider.value="0"
+                earlier.hidden=older.length<500
+                show()
+              }catch{status.textContent="Não foi possível ler os commits anteriores."}
+              finally{earlier.disabled=false}
+            })
+            earlier.hidden=skip<500
+            lens.append(slider,play,earlier,body,el("small","Git, memórias e Autopilot · Importe chats em Kore Dev › Autopilot"))
+            show()
+          }else if(action==="health"){
+            status.textContent=data.count+" arquivos verificados · até 1.200 de 512 KB ou 32 MB no total"
+            const edges=new Set(links.map(([a,b])=>a+":"+b))
+            const cycles=links.filter(([a,b])=>a<b&&edges.has(b+":"+a))
+            for(const [title,rows] of [["Conteúdo idêntico",data.duplicates],["Sem alteração há 180 dias",data.old.map(id=>[id])],["Importações circulares diretas",cycles]]){
+              const details=el("details","")
+              details.append(el("summary",title+" · "+rows.length))
+              for(const row of rows.slice(0,80)){
+                const pair=el("div","")
+                for(const id of row)pair.append(button(files[id],()=>{clearLens();chosen=nodes[id];cluster=null;area=category=query=search.value="";panel(true);filter()}))
+                details.append(pair)
+              }
+              lens.append(details)
+            }
+          }else{
+            status.textContent=data.length+" chamadas nos últimos 3 s · .kore-flow.jsonl · from, to e time (Unix em ms)"
+            if(!highlightIds||JSON.stringify(data)!==JSON.stringify(liveEdges)){
+              liveEdges=data;highlightIds=new Set(data.flat());brainControls()
+            }
+            lensTimer=setTimeout(read,1000)
+          }
+        }catch{if(ticket===lensTicket)status.textContent=action==="timeline"?"Histórico Git indisponível.":"Falha na leitura. Atualize o mapa."}
+      }
+      await read()
+    }
+    $("#time-toggle").onclick=()=>explore("timeline")
+    $("#live-toggle").onclick=()=>explore("flow")
+    $("#health-toggle").onclick=()=>explore("health")
+    function filter() {
+      reload.disabled = loading
+      clearTimeout(indexTimer)
+      flatDensity=-1
+      if (!graph) return
+      for (const n of nodes)
+        n.match =
+          (!cluster || cluster.indices.has(n.index)) &&
+          (!category || n.kind === category) &&
+          (!area || area === n.group) &&
+          (!query || (n.note
+            ? (n.name+" "+n.note.body).toLowerCase()
+            : (n.keywords ??= [n.name,...(calls[n.index]??[]).map(m=>m.name),...(symbols[n.index]??[])].join(" ").toLowerCase())
+          ).includes(query))
+      if (mode === "brain") {
+        brainControls()
+        if (!atlas.classList.contains("inspect")) return
+      }
+      areas.replaceChildren(el("h3", chosen ? "Conexões" : "Áreas"))
+      flow.clear()
+      if (notice) areas.append(el("p",notice))
+      if (cluster) areas.append(button("‹ Voltar aos grupos", leaveCluster),el("h3",cluster.name))
+      if (endpoint !== "data") {
+        const auto = button(graph.autoMap === false ? "Mapeamento manual" : "Mapeamento automático", async () => {
+          graph.autoMap = graph.autoMap === false
+          change()
+          await save()
+          if (!dirty) scan()
+        })
+        auto.setAttribute("aria-pressed", String(graph.autoMap !== false))
+        auto.classList.toggle("active", graph.autoMap !== false)
+        areas.append(auto)
+        if (graph.autoMap === false) {
+          const map = button(loading ? "Carregando mapa…" : updated ? "Atualizar arquivos" : "Mapear agora", () => scan(true))
+          map.disabled = loading
+          areas.append(map)
+          if (updated) areas.append(el("p", "Último mapa salvo · " + new Date(updated).toLocaleDateString("pt-BR")))
+        }
+        if (updated)
+          areas.append(el("p", links.length + " ligações · " + new Date(updated).toLocaleTimeString("pt-BR")))
+      }
+
+      if (mode === "trace") {
+        catalog()
+        journey()
+        return
+      }
+
+      function go(n) {
+        if (n.note) {
+          view(false)
+          requestAnimationFrame(() => select(n.note, true))
+          return
+        }
+        if (mode === "brain" && !n.match) {
+          cluster = null
+          query = search.value = area = category = ""
+        }
+        chosen = n
+        areas.scrollTop = 0
+        filter()
+      }
+      function dependencies(ids) {
+        const more=button("Mostrar mais",append)
+        areas.append(more)
+        let i=0
+        function append() {
+          const end=Math.min(i+60,ids.length)
+          for (;i<end;i++) more.before(button(nodes[ids[i]].name,()=>go(nodes[ids[i]])))
+          if (i>=ids.length) more.remove()
+        }
+        append()
+      }
+      function item(n) {
+        const btn = button(n.name, () => go(n))
+        areas.append(btn)
+      }
+      if (chosen) {
+        areas.append(
+          button("‹ Todas as áreas", () => {
+            chosen = null
+            filter()
+          }),
+          el("p", chosen.name),
+          readSummary(chosen.index),
+          snippet(chosen.index, 1),
+          el("p", chosen.incoming + " dependentes · " + chosen.neighbors.size + " conexões"),
+        )
+        if (!tree) {
+          imports = new Map()
+          dependents = new Map()
+          for (const [a,b] of links) {
+            if (!imports.has(a)) imports.set(a,[])
+            if (!dependents.has(b)) dependents.set(b,[])
+            imports.get(a).push(b)
+            dependents.get(b).push(a)
+          }
+          const queue = [...entries].sort((a,b)=>Number(!/main|bootstrap|entry/.test(files[a]))-Number(!/main|bootstrap|entry/.test(files[b])))
+          tree = new Map(queue.map(id=>[id,-1]))
+          for(let i=0;i<queue.length;i++) for(const id of imports.get(queue[i])??[]) {
+            if (tree.has(id)) continue
+            tree.set(id,queue[i])
+            queue.push(id)
+          }
+        }
+        const prev=tree
+        if (prev.has(chosen.index)) {
+          const route = []
+          for (let id = chosen.index; id !== -1; id = prev.get(id)) {
+            route.unshift(id)
+            flow.add(id)
+          }
+          areas.append(el("h3", "Caminho de importações"), el("p", "Entrada provável · análise estática"))
+          route.forEach((id, i) => areas.append(button(i + 1 + ". " + files[id], () => go(nodes[id]))))
+        } else areas.append(el("p", "Sem caminho encontrado a partir de uma entrada conhecida."))
+        const fileIndex=chosen.index
+        areas.append(button("Perguntar sobre este arquivo",async e=>{
+          const btn=e.currentTarget
+          try{
+            const response=await fetch(endpoint.replace("data/","files/")+"?snippet="+token+","+fileIndex+",1")
+            if(!response.ok)throw Error()
+            parent.postMessage({type:"kore:file-question",text:"Sobre "+files[fileIndex]+" (primeiras 36 linhas)\n\n"+(await response.json()).join("\n")+"\n\nMinha pergunta — "},"*")
+          }catch{btn.textContent="Atualize o mapa e tente novamente"}
+        }))
+        if (symbols[chosen.index]?.length)
+          areas.append(el("h3", "Símbolos"), el("p", symbols[chosen.index].join(" · ")))
+        if (calls[chosen.index]?.length) {
+          areas.append(el("h3", "Chamadas possíveis"))
+          for (const [idx, m] of calls[chosen.index].entries()) {
+            const line = el("details", "")
+            line.append(
+              el("summary", m.name + " · L" + m.line),
+              snippet(chosen.index, m.line),
+              button("Impacto nos chamadores", e => {
+                catalog()
+                const seen=new Set([chosen.index+":"+idx])
+                for(const key of seen)for(const caller of previous.get(key)||[])seen.add(caller)
+                e.currentTarget.remove()
+                line.append(el("p",(seen.size-1)+" chamadores diretos ou indiretos · análise estática"))
+                const targets=[...seen].slice(1)
+                const more=button("Mais resultados",append)
+                line.append(more)
+                function append(){
+                  for(const key of targets.splice(0,50)){
+                    const target=methods.get(key)
+                    if(target)more.before(button(target.name+" · "+files[target.id]+" L"+target.line,()=>go(nodes[target.id])))
+                  }
+                  if(!targets.length)more.remove()
+                }
+                append()
+              }),
+              button("Rastrear função", () => {
+                search.value = query = ""
+                switchMode("trace")
+                trace(chosen.index + ":" + idx)
+              }),
+              el("p", m.uses.join(" → ") || "Sem chamada identificada"),
+            )
+            areas.append(line)
+          }
+        }
+        areas.append(el("h3", "Importa"))
+        dependencies(imports.get(chosen.index) ?? [])
+        areas.append(el("h3", "Usado por"))
+        dependencies(dependents.get(chosen.index) ?? [])
+      } else {
+        if (!query && !area && !category && !cluster && !loading) {
+          catalog()
+          overview(areas, true)
+          projectsInMap()
+        }
+        if (entries.length && !query && !area && !category && !cluster) {
+          const start = el("details", "")
+          start.append(el("summary", "Entradas prováveis · " + entries.length))
+          entries.slice(0, 40).forEach((id) => start.append(button(files[id], () => go(nodes[id]))))
+          areas.append(start)
+        }
+        if (!cluster && !query && !category) for (const group of groups) {
+          const btn = button("", () => {
+            cluster = null
+            area = area === group.name ? "" : group.name
+            if (mode === "brain") {
+              byArea = true
+              category = ""
+              filter()
+              return
+            }
+            zoom = area ? Math.max(1, Math.min(6, Math.min(W, H) * 0.34 / (unit * group.radius))) : 1
+            dx = area ? -group.cx * unit * zoom : 0
+            dy = area ? -group.cy * unit * zoom : 0
+            filter()
+          })
+          btn.classList.toggle("active", area === group.name)
+          btn.style.setProperty("--c", group.color)
+          const total = group.list.length,
+            hits = group.list.filter((n) => n.match).length
+          btn.style.setProperty("--pct", (100 * hits) / groups[0].list.length + "%")
+          btn.append(el("i", ""), el("b", group.name), el("small", hits === total ? total : hits + " de " + total))
+          areas.append(btn)
+        }
+        if (query || area || category || cluster) {
+          const matches = nodes.filter((n) => n.match)
+          areas.append(el("h3", matches.length + " resultados"))
+          let cursor = 0
+          const more = button("Mostrar mais resultados", show)
+          function show() {
+            more.remove()
+            matches.slice(cursor,cursor+100).forEach(item)
+            cursor+=100
+            if (cursor<matches.length) areas.append(more)
+          }
+          show()
+        } else
+          areas.append(
+            el("h3", "Como ler"),
+            el(
+              "p",
+              mode === "brain" ? "Arraste para girar, use a roda para ampliar e clique em um ponto para ver os detalhes. Clique no fundo para soltar uma onda." :
+              "Arraste e solte para ver as conexões reagirem. O ponto volta ao grupo. Clique para explorar ou use a roda para ampliar.",
+            ),
+          )
+        areas.append(
+          el("p", loading ? "Lendo arquivos…" : files.length + " arquivos · " + graph.notes.length + " notas"),
+        )
+      }
+      paint()
+    }
+    search.oninput = () => {
+      cluster = null
+      if (mode === "brain" && search.value.trim()) {
+        panel(true)
+        brain.reset()
+      }
+      query = search.value.trim().toLowerCase()
+      chosen = null
+      clearTimeout(indexTimer)
+      if (nodes.length>5000) indexTimer=setTimeout(filter,100)
+      else filter()
+    }
+
+    function paint() {
+      if (atlas.hidden || mode !== "map" || !W || !H) return
+      g.clearRect(0, 0, W, H)
+      const now = reduced.matches ? 0 : performance.now() / 1000
+      const focus = drag?.node || over || chosen
+      arrange()
+      preparePlanar(focus)
+      const scale = unit * zoom
+      const t = reduced.matches ? 1 : Math.min(1, (performance.now() - anim) / 550)
+      const spread = 1 - 0.32 * (1 - t) ** 3
+      groups.forEach((group, i) => {
+        const x = W / 2 + dx + group.cx * scale, y = H / 2 + dy + group.cy * scale
+        const radius = (group.radius - 6) * scale
+        group.x = x
+        group.y = y
+        const fog = g.createRadialGradient(x, y, 0, x, y, radius * 1.4)
+        fog.addColorStop(0, group.color + "18")
+        fog.addColorStop(1, group.color + "00")
+        g.fillStyle = fog
+        g.fillRect(x - radius * 1.4, y - radius * 1.4, radius * 2.8, radius * 2.8)
+        for (const n of group.draw) {
+          const phase = n.rank * 2.39996 + i
+          const phi = phase + Math.sin(now * 0.46 + phase) * 0.045
+          const dist = radius * Math.sqrt((n.rank % 1200) / Math.min(1200, group.list.length)) * spread
+          n.anchorX = x + Math.cos(phi) * dist + Math.sin(now * 0.73 + phase * 3) * 3 * scale
+          n.anchorY = y + Math.sin(phi) * dist + Math.cos(now * 0.64 + phase * 2) * 3 * scale
+        }
+      })
+      simulate(focus)
+      let pulses = 0, localLines = 0
+      for (const [a, b] of flatEdges) {
+        if (!a.visible || !b.visible) continue
+        const active = focus === a || focus === b || (flow.has(a.index) && flow.has(b.index))
+        if (!active && !a.match && !b.match) continue
+        g.globalAlpha = focus && !active ? 0.16 : 1
+        if (!active && a.group === b.group && ++localLines > 1400) continue
+        if (!active && a.group !== b.group && pulses >= 360) continue
+        g.strokeStyle = active ? b.color + "ee" : a.color + (a.group === b.group ? "40" : "79")
+        g.lineWidth = active ? 1.4 : 0.65
+        g.beginPath()
+        g.moveTo(a.x, a.y)
+        g.quadraticCurveTo((a.x + b.x) / 2 + (a.y - b.y) * 0.09, (a.y + b.y) / 2, b.x, b.y)
+        g.stroke()
+        if (active || (!focus && a.group !== b.group)) {
+          pulses++
+          const t = (now * 0.25 + a.index * 0.37 + 0.15) % 1,
+            s = 1 - t
+          g.beginPath()
+          g.fillStyle = b.color
+          g.arc(a.x * s + b.x * t + 2 * t * s * (a.y - b.y) * 0.09, a.y * s + b.y * t, active ? 3 : 1.8, 0, 7)
+          g.fill()
+        }
+      }
+      for (const n of flatNodes) {
+        const active = n === focus || focus?.neighbors.has(n) || flow.has(n.index)
+        if (!n.visible) continue
+        g.globalAlpha = active ? 1 : !n.match || focus ? 0.16 : 1
+        const r = n.size
+        g.beginPath()
+        g.arc(n.x, n.y, r + 3, 0, 7)
+        g.fillStyle = n.color + "34"
+        g.fill()
+        g.fillStyle = n.color
+        g.beginPath()
+        g.arc(n.x, n.y, r, 0, 7)
+        g.fill()
+        g.fillStyle = "#ecffff"
+        g.beginPath()
+        g.arc(n.x, n.y, r * 0.48, 0, 7)
+        g.fill()
+        if (n.incoming >= 3 || active) {
+          g.strokeStyle = n.color
+          g.beginPath()
+          g.arc(n.x, n.y, r + 2, 0, 7)
+          g.stroke()
+        }
+      }
+      g.globalAlpha = 1
+      g.textAlign = "center"
+      g.font = "600 14px system-ui"
+      g.lineWidth = 4
+      g.strokeStyle = "#071114"
+      const labels = []
+      function label(text, x, y, color, avoidNodes = false) {
+        const width = g.measureText(text).width + 12
+        if (x < 0 || x > W || y < 0 || y > H + 16) return
+        x = Math.min(W - width / 2, Math.max(width / 2, x))
+        if (labels.some(box => Math.abs(box.x - x) < (box.width + width) / 2 && Math.abs(box.y - y) < 19)) return
+        if (avoidNodes && flatNodes.some(n => n.visible && Math.abs(n.x - x) < width / 2 + n.size && Math.abs(n.y - y + 5) < 8 + n.size)) return
+        labels.push({ x, y, width })
+        g.fillStyle = color
+        g.strokeText(text, x, y)
+        g.fillText(text, x, y)
+      }
+      for (const group of groups) {
+        const list = group.draw.filter(n => n.visible && !n.fixed)
+        if (!list.length) continue
+        const center = list.reduce((sum, n) => sum + n.x, 0) / list.length
+        const top = list.reduce((min, n) => Math.min(min, n.y - n.size), Infinity)
+        label(group.name, center, top - 15, group.color)
+      }
+      g.font = "12px system-ui"
+      let checked = 0
+      for (const n of flatNodes) {
+        if (!n.visible || n === over || !n.match) continue
+        if (!focus?.neighbors.has(n) && n !== chosen && !query && zoom < 1.65 && nodes.length > 20) continue
+        if (focus && n !== chosen && !focus.neighbors.has(n)) continue
+        if (++checked > 180) break
+        const name = n.note ? n.name : n.name.split("/").at(-1)
+        label(name.length > 32 ? name.slice(0, 29) + "…" : name, n.x, n.y + n.size + 17, "#c5dada", true)
+      }
+      $("#reset").textContent = Math.round(zoom * 100) + "%"
+      if (!nodes.length) {
+        g.fillStyle = "#bbcccd"
+        g.fillText("Crie uma nota para começar", W / 2, H / 2)
+      }
+    }
+    function enter() {
+      anim = performance.now()
+      const start = anim
+      let last = -100
+      function tick() {
+        if (start !== anim || atlas.hidden) return
+        if (mode !== "map") return
+        if (performance.now() - last > (nodes.length > 10000 ? 60 : 32)) {
+          paint()
+          last = performance.now()
+        }
+        if (!reduced.matches) requestAnimationFrame(tick)
+      }
+      tick()
+    }
+    new ResizeObserver(() => {
+      W = sky.clientWidth
+      H = sky.clientHeight
+      sky.width = W * devicePixelRatio
+      sky.height = H * devicePixelRatio
+      g.scale(devicePixelRatio, devicePixelRatio)
+      paint()
+    }).observe(sky)
+    function scale(f, x = W / 2, y = H / 2) {
+      const next = Math.max(0.35, Math.min(6, zoom * f)),
+        ratio = next / zoom
+      dx = dx * ratio + (x - W / 2) * (1 - ratio)
+      dy = dy * ratio + (y - H / 2) * (1 - ratio)
+      zoom = next
+      paint()
+    }
+    $("#reset").onclick = () => {
+      drag = null
+      layoutKey = ""
+      zoom = 1
+      dx = dy = 0
+      area = ""
+      filter()
+    }
+    $("#in").onclick = () => scale(1.25)
+    $("#out").onclick = () => scale(0.8)
+    sky.onwheel = (e) => {
+      e.preventDefault()
+      scale(Math.exp(-e.deltaY * 0.001), e.offsetX, e.offsetY)
+    }
+    function pick(e) {
+      let dist = 13,
+        found = null
+      for (const n of flatNodes) {
+        const d = Math.hypot(n.x - e.offsetX, n.y - e.offsetY)
+        if (n.match && n.visible && d < dist) {
+          dist = d
+          found = n
+        }
+      }
+      return found
+    }
+    sky.onpointerdown = (e) => {
+      if (drag || e.button !== 0) return
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx, dy, node: pick(e), moved: false }
+      sky.style.cursor = "grabbing"
+      sky.setPointerCapture(e.pointerId)
+    }
+    sky.onpointermove = (e) => {
+      if (drag) {
+        if (drag.id !== e.pointerId) return
+        if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) drag.moved = true
+        if (drag.node) {
+          drag.px = e.offsetX
+          drag.py = e.offsetY
+          tip.hidden = true
+          paint()
+          return
+        }
+        dx = drag.dx + e.clientX - drag.x
+        dy = drag.dy + e.clientY - drag.y
+        tip.hidden = true
+        paint()
+        return
+      }
+      const next = pick(e)
+      if (next === over && !next) return
+      over = next
+      tip.hidden = !over
+      sky.style.cursor = over ? "pointer" : "grab"
+      if (over) {
+        tip.textContent = over.name
+        tip.style.left = Math.max(0, Math.min(W - tip.offsetWidth, over.x + 12)) + "px"
+        tip.style.top = Math.max(0, over.y - 38) + "px"
+      }
+      paint()
+    }
+    sky.onpointerleave = () => {
+      over = null
+      tip.hidden = true
+      paint()
+    }
+    function release() {
+      const moved = drag?.moved
+      drag = over = null
+      tip.hidden = true
+      sky.style.cursor = "grab"
+      if (reduced.matches && moved) layoutKey = ""
+      paint()
+    }
+    sky.onpointercancel = sky.onlostpointercapture = (e) => {
+      if (drag?.id === e.pointerId) release()
+    }
+    window.addEventListener("blur", () => { if (drag) release() })
+    sky.onpointerup = (e) => {
+      if (drag?.id !== e.pointerId) return
+      const click = !drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5
+      const node = drag.node
+      release()
+      if (click) {
+        chosen = node
+        if (chosen?.note) {
+          const note = chosen.note
+          view(false)
+          requestAnimationFrame(() => select(note, true))
+        } else filter()
+      }
+    }
+    window.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || $("dialog").open) return
+      if (!atlas.hidden) {
+        if (cluster && !chosen) return leaveCluster()
+        if (query || area || category || chosen) {
+          category = ""
+          if (area) {
+            zoom = 1
+            dx = dy = 0
+          }
+          chosen = null
+          search.value = query = area = ""
+          filter()
+        } else if (mode === "brain" && atlas.classList.contains("inspect")) panel(false)
+        else exit()
+      } else view(true)
+    })
+    window.addEventListener("kore-loaded", () => {
+      scan()
+      enter()
+    })
+    window.addEventListener("kore-refreshed", () => {
+      if (!atlas.hidden) build()
+    })
+    view(true)
+    if (graph) scan()
+  })()
+</script>
+

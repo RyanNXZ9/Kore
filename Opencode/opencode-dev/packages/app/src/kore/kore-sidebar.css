@@ -1,0 +1,358 @@
+/* Shift main content smoothly when the Kore left sidebar is open */
+html[data-ksb-open="1"] {
+  --ksb-width: clamp(224px, 18vw, 268px);
+}
+html[data-ksb-open="1"] main {
+  padding-left: calc(var(--ksb-width) + 16px) !important;
+  transition: padding-left 160ms ease;
+}
+
+.ksb-toggle-top {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--v2-text-text-muted, #9aa2b2);
+  cursor: pointer;
+  flex: none;
+  -webkit-app-region: no-drag;
+  transition:
+    background 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+.ksb-toggle-top:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--v2-text-text-base, #f3f5fa);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.ksb-rail {
+  --sb-bg: color-mix(in srgb, var(--v2-background-bg-deep, #0d0f14) 94%, #08090c);
+  --sb-accent: var(--v2-icon-icon-accent, #81d8ee);
+  --sb-hover: rgba(255, 255, 255, 0.065);
+
+  --sb-line: color-mix(in srgb, var(--sb-fg) 10%, transparent);
+  --sb-fg: var(--v2-text-text-base, #eef1f7);
+  --sb-muted: color-mix(in srgb, var(--sb-fg) 62%, var(--sb-bg));
+  --sb-ok: #4ade80;
+
+  position: fixed;
+  top: 48px;
+  left: 8px;
+  bottom: 8px;
+  width: var(--ksb-width);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse at 18% 0%, color-mix(in srgb, var(--sb-fg) 10%, transparent), transparent 32%), var(--sb-bg);
+  border: 1px solid var(--sb-line);
+  border-radius: 16px;
+  color: var(--sb-fg);
+  padding: 0 14px 12px;
+  isolation: isolate;
+  overflow: hidden;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+  -webkit-app-region: no-drag;
+  user-select: none;
+}
+.ksb-rail::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, currentColor 0.8px, transparent 1.5px) 0 0 / 17px 19px,
+    radial-gradient(circle, currentColor 1px, transparent 2px) 7px 3px / 37px 31px,
+    radial-gradient(circle, currentColor 0.7px, transparent 1px) 3px 8px / 11px 13px;
+  opacity: 0.16;
+  mask-image: radial-gradient(ellipse 74% 30% at 75% 0, black, transparent), linear-gradient(#0004, #0001 55%, #0002);
+}
+.ksb-rail * {
+  box-sizing: border-box;
+}
+
+.ksb-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 6px;
+  min-height: clamp(54px, 7vh, 74px);
+  border-bottom: 1px solid var(--sb-line);
+}
+.ksb-logo {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 8px #30bea438);
+}
+.ksb-brand-name {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  flex: 1;
+}
+.ksb-collapse {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid var(--sb-line);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--sb-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.ksb-collapse:hover {
+  background: var(--sb-hover);
+  color: var(--sb-fg);
+}
+
+.ksb-profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: clamp(12px, 2vh, 22px) 6px 14px;
+}
+.ksb-avatar-wrap {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.ksb-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--sb-accent) 35%, var(--sb-bg)), var(--sb-bg));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: grid;
+  place-items: center;
+  color: var(--sb-fg);
+  font-weight: 700;
+  font-size: 14px;
+}
+.ksb-online {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 4px;
+  background: var(--sb-ok);
+  border: 2px solid #0e1015;
+}
+.ksb-welcome {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ksb-welcome small {
+  font-size: 12px;
+  color: var(--sb-muted);
+  line-height: 1.2;
+}
+.ksb-welcome strong {
+  font-size: 21px;
+  letter-spacing: -0.55px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ksb-badges {
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 0.65vw, 12px);
+  padding: 0 6px 14px;
+}
+.ksb-badges img {
+  width: 23px;
+  height: 23px;
+  min-width: 0;
+  object-fit: contain;
+  transition: transform 150ms ease;
+}
+.ksb-badges img:hover {
+  transform: translateY(-2px) scale(1.13);
+}
+.ksb-meta {
+  font-size: 12px;
+  color: var(--sb-muted);
+  padding: 0 6px clamp(12px, 2vh, 22px);
+  border-bottom: 1px solid var(--sb-line);
+  margin-bottom: 14px;
+}
+
+.ksb-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 2px;
+}
+.ksb-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.ksb-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 99px;
+}
+
+.ksb-group {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sb-muted);
+  padding: 10px 10px 4px;
+}
+.ksb-group:first-child {
+  padding-top: 2px;
+}
+.ksb-sep {
+  flex: 0 0 1px;
+  background: var(--sb-line);
+  margin: 8px 6px 4px;
+}
+
+.ksb-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0 11px;
+  flex: none;
+  height: clamp(36px, 4.15vh, 42px);
+  line-height: 1.3;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: color-mix(in srgb, var(--sb-fg) 86%, var(--sb-muted));
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+.ksb-item:hover {
+  background: var(--sb-hover);
+  color: var(--sb-fg);
+}
+.ksb-item.active {
+  background: linear-gradient(
+    105deg,
+    color-mix(in srgb, var(--sb-fg) 10%, transparent),
+    color-mix(in srgb, var(--sb-fg) 4%, transparent)
+  );
+  border-color: color-mix(in srgb, var(--sb-fg) 18%, transparent);
+  color: var(--sb-fg);
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.ksb-ico {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  color: var(--sb-muted);
+  flex: none;
+}
+.ksb-item:hover .ksb-ico,
+.ksb-item.active .ksb-ico {
+  color: var(--sb-fg);
+}
+.ksb-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ksb-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 0 6px;
+  line-height: 18px;
+  min-width: 20px;
+  text-align: center;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--sb-muted);
+  flex: none;
+}
+.ksb-item.active .ksb-pill {
+  color: var(--sb-fg);
+}
+.ksb-active-bar {
+  width: 3px;
+  height: 14px;
+  border-radius: 99px;
+  background: var(--sb-fg);
+  box-shadow: 0 0 9px var(--sb-accent);
+  flex: none;
+}
+
+.ksb-foot {
+  border-top: 1px solid var(--sb-line);
+  padding-top: 8px;
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ksb-ico svg {
+  width: 18px;
+  height: 18px;
+}
+.ksb-rail button:focus-visible {
+  outline: 2px solid var(--sb-accent);
+  outline-offset: -2px;
+}
+@media (max-height: 820px) {
+  .ksb-profile {
+    padding-block: 9px;
+  }
+  .ksb-badges {
+    padding-bottom: 7px;
+  }
+  .ksb-meta {
+    margin-bottom: 6px;
+    padding-bottom: 7px;
+  }
+  .ksb-group {
+    padding-block: 4px;
+  }
+  .ksb-sep {
+    margin-block: 4px;
+  }
+}
+@media (max-height: 590px) {
+  .ksb-rail {
+    overflow-y: auto;
+  }
+  .ksb-scroll {
+    flex: none;
+  }
+}
+
+
+html[data-workflow-open] .ksb-rail { display:none }
+html[data-workflow-open] main { padding-left:0!important }
+[data-workflow-panel] { z-index: 80; isolation:isolate }
+@media (prefers-reduced-motion:no-preference) {
+ .ksb-rail::before { animation: ksb-drift 35s linear infinite alternate; }
+ @keyframes ksb-drift { to { background-position: 17px -38px, -30px 34px, 14px -5px; } }
+}

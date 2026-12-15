@@ -31,6 +31,16 @@ loader_asset = SRC / 'kore_loader.js'
 if loader_asset.is_file():
     datas.append((str(loader_asset), '.'))
 
+bridge_bin = ROOT / 'assets' / ('kore-bridge.exe' if IS_WINDOWS else 'kore-bridge')
+if bridge_bin.is_file():
+    datas.append((str(bridge_bin), 'assets'))
+
+wire_assets_dir = SRC / 'wire_assets'
+if wire_assets_dir.is_dir():
+    for asset_file in sorted(wire_assets_dir.iterdir()):
+        if asset_file.is_file():
+            datas.append((str(asset_file), 'wire_assets'))
+
 for pkg in ('curl_cffi',):
     try:
         d, b, h = collect_all(pkg)
@@ -70,7 +80,7 @@ exe_kwargs = dict(
 if IS_WINDOWS:
     # onefile GUI exe with version resource + icon
     exe_kwargs = dict(
-        name='KoreSetup',
+        name='KoreEngine',
         debug=False,
         bootloader_ignore_signals=False,
         strip=False,

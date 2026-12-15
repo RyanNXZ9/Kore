@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<title>Dot Companion</title>
+<style>
+  * { box-sizing: border-box; user-select: none; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    overflow: hidden;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: #eef1f7;
+  }
+  .wrap {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 6px;
+    gap: 6px;
+  }
+  .toast-bubble {
+    max-width: 240px;
+    background: rgba(16, 18, 24, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 14px;
+    padding: 7px 11px;
+    font-size: 11.5px;
+    line-height: 1.35;
+    color: #eef1f7;
+    text-align: center;
+    cursor: pointer;
+  }
+  .toast-bubble[hidden], .chat-card[hidden] { display: none !important; }
+  .chat-card {
+    width: 288px;
+    background: rgba(15, 17, 22, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
+    padding: 10px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .chat-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .chat-head small {
+    color: #939bb0;
+    font-weight: 400;
+    font-size: 10.5px;
+  }
+  .icon-btn {
+    border: 0;
+    background: transparent;
+    color: #939bb0;
+    cursor: pointer;
+    font-size: 14px;
+    padding: 2px 5px;
+    border-radius: 6px;
+  }
+  .icon-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+  .answer {
+    font-size: 12px;
+    line-height: 1.42;
+    color: #e2e7f3;
+    background: rgba(255,255,255,0.04);
+    border-radius: 10px;
+    padding: 8px 9px;
+    max-height: 132px;
+    overflow-y: auto;
+    user-select: text;
+    white-space: pre-wrap;
+  }
+  .answer[hidden] { display: none !important; }
+  .row {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+  }
+  input[type="text"] {
+    flex: 1;
+    background: rgba(0,0,0,0.35);
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 9px;
+    padding: 6px 8px;
+    color: #fff;
+    font-size: 12px;
+    outline: none;
+    user-select: text;
+  }
+  input[type="text"]:focus { border-color: rgba(255,255,255,0.35); }
+  .send-btn {
+    border: 0;
+    border-radius: 9px;
+    padding: 6px 10px;
+    background: #eef1f7;
+    color: #0e1015;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .send-btn:disabled { opacity: 0.45; cursor: default; }
+  .opts {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #9aa2b5;
+  }
+  .opts label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+  .pet-stage {
+    position: relative;
+    width: 66px;
+    height: 66px;
+    display: grid;
+    place-items: center;
+    cursor: grab;
+  }
+  .pet-stage:active { cursor: grabbing; }
+  .dot-pet {
+    --c: #f4f5ff;
+    width: 50px;
+    height: 50px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    background: radial-gradient(at 30% 22%, #ffffff, var(--c) 50%, #63668a);
+    border-radius: 55% 45% 54% 46% / 58% 56% 44% 42%;
+    box-shadow: inset -3px -3px 8px rgba(40, 38, 65, 0.28), 0 0 0 1px rgba(255,255,255,0.28);
+    animation: floaty 2.4s ease-in-out infinite;
+    transition: transform 150ms ease;
+  }
+  .dot-pet[data-walking="1"] {
+    animation: walkStep 0.55s ease-in-out infinite;
+  }
+  .dot-pet[data-avatar="1"] { border-radius: 64% 36% 33% 67% / 64% 51% 49% 36%; }
+  .dot-pet[data-avatar="2"] { border-radius: 32%; }
+  .dot-pet[data-avatar="3"] { border-radius: 50%; }
+  .eye {
+    width: 6px;
+    height: 10px;
+    border-radius: 99px;
+    background: #1d1e2e;
+    animation: blink 4.5s infinite;
+  }
+  @keyframes floaty {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-4px); }
+  }
+  @keyframes walkStep {
+    0%, 100% { transform: translateY(0px) rotate(-4deg); }
+    50% { transform: translateY(-6px) rotate(4deg); }
+  }
+  @keyframes blink {
+    0%, 94%, 100% { transform: scaleY(1); }
+    97% { transform: scaleY(0.12); }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="reactionBubble" class="toast-bubble" hidden></div>
+
+    <div id="chatCard" class="chat-card" hidden>
+      <div class="chat-head">
+        <div>
+          <span id="petName">Dot</span>
+          <small id="activityLabel"> · na área de trabalho</small>
+        </div>
+        <div>
+          <button class="icon-btn" id="hidePetBtn" title="Guardar mascote">✕</button>
+          <button class="icon-btn" id="minChatBtn" title="Minimizar conversa">–</button>
+        </div>
+      </div>
+      <div id="answerBox" class="answer" hidden></div>
+      <form id="askForm" class="row">
+        <input id="askInput" type="text" placeholder="Fale com o Dot..." autocomplete="off" />
+        <button id="sendBtn" class="send-btn" type="submit">Enviar</button>
+      </form>
+      <div class="opts">
+        <label><input id="withScreen" type="checkbox" checked /> Ver minha tela</label>
+        <span id="statusHint">Clique no mascote p/ recolher</span>
+      </div>
+    </div>
+
+    <div id="petStage" class="pet-stage" title="Clique para conversar · Arraste para mover">
+      <div id="petBody" class="dot-pet" data-avatar="0">
+        <i class="eye"></i>
+        <i class="eye"></i>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const token = new URLSearchParams(location.search).get("token") || "";
+  const colors = ["#f4f5ff", "#82efd5", "#ffbd99", "#c3b2ff"];
+  const petStage = document.getElementById("petStage");
+  const petBody = document.getElementById("petBody");
+  const petName = document.getElementById("petName");
+  const activityLabel = document.getElementById("activityLabel");
+  const reactionBubble = document.getElementById("reactionBubble");
+  const chatCard = document.getElementById("chatCard");
+  const answerBox = document.getElementById("answerBox");
+  const askForm = document.getElementById("askForm");
+  const askInput = document.getElementById("askInput");
+  const sendBtn = document.getElementById("sendBtn");
+  const withScreen = document.getElementById("withScreen");
+  const minChatBtn = document.getElementById("minChatBtn");
+  const hidePetBtn = document.getElementById("hidePetBtn");
+
+  let expanded = false;
+  let lastReaction = "";
+  let hideBubbleTimer = 0;
+
+  async function api(path, body) {
+    const res = await fetch(path, {
+      method: body ? "POST" : "GET",
+      headers: { "Content-Type": "application/json", "x-companion-token": token },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return res.json();
+  }
+
+  async function setExpanded(next) {
+    expanded = next;
+    chatCard.hidden = !expanded;
+    if (expanded) reactionBubble.hidden = true;
+    await api("/resize", { expanded, hasAnswer: !answerBox.hidden });
+    if (expanded) setTimeout(() => askInput.focus(), 40);
+  }
+
+  reactionBubble.addEventListener("click", () => setExpanded(true));
+  minChatBtn.addEventListener("click", () => setExpanded(false));
+  hidePetBtn.addEventListener("click", () => api("/close", {}));
+
+  // Drag vs Click handling
+  let dragging = false;
+  let moved = false;
+  let startScreenX = 0;
+  let startScreenY = 0;
+
+  petStage.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    dragging = true;
+    moved = false;
+    startScreenX = e.screenX;
+    startScreenY = e.screenY;
+    api("/pause-walk", { paused: true }).catch(() => {});
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    const dx = e.screenX - startScreenX;
+    const dy = e.screenY - startScreenY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+      moved = true;
+      startScreenX = e.screenX;
+      startScreenY = e.screenY;
+      api("/move", { dx, dy }).catch(() => {});
+    }
+  });
+
+  window.addEventListener("mouseup", () => {
+    if (!dragging) return;
+    dragging = false;
+    api("/pause-walk", { paused: expanded }).catch(() => {});
+    if (!moved) {
+      setExpanded(!expanded);
+    }
+  });
+
+  askForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const prompt = askInput.value.trim();
+    if (!prompt) return;
+    sendBtn.disabled = true;
+    answerBox.hidden = false;
+    answerBox.textContent = "Pensando…";
+    await api("/resize", { expanded: true, hasAnswer: true });
+    try {
+      const res = await api("/ask", { prompt, includeScreen: withScreen.checked });
+      answerBox.textContent = res.ok ? (res.answer || "Pronto!") : (res.error || "Não consegui responder agora.");
+      askInput.value = "";
+    } catch {
+      answerBox.textContent = "Falha de conexão com o Kore.";
+    } finally {
+      sendBtn.disabled = false;
+      await api("/resize", { expanded: true, hasAnswer: true });
+    }
+  });
+
+  async function poll() {
+    try {
+      const st = await api("/status");
+      if (!st || !st.ok) return;
+      petName.textContent = st.name || "Dot";
+      const av = Number(st.avatar) || 0;
+      petBody.dataset.avatar = String(av);
+      petBody.style.setProperty("--c", colors[av] || colors[0]);
+      petBody.dataset.walking = st.walking ? "1" : "0";
+      if (st.activity) activityLabel.textContent = " · " + st.activity;
+      if (st.reaction && st.reaction !== lastReaction && !expanded) {
+        lastReaction = st.reaction;
+        reactionBubble.textContent = st.reaction;
+        reactionBubble.hidden = false;
+        api("/resize", { expanded: false, hasBubble: true }).catch(() => {});
+        clearTimeout(hideBubbleTimer);
+        hideBubbleTimer = setTimeout(() => {
+          reactionBubble.hidden = true;
+          if (!expanded) api("/resize", { expanded: false, hasBubble: false }).catch(() => {});
+        }, 7000);
+      }
+    } catch {}
+  }
+
+  poll();
+  setInterval(poll, 2200);
+})();
+</script>
+</body>
+</html>

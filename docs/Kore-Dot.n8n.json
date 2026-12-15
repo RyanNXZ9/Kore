@@ -1,0 +1,26 @@
+{
+  "name": "Kore · Primeira tarefa no Dot",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    {
+      "id": "41327f66-4797-4d72-8ad2-f8e6033de47d",
+      "name": "Iniciar",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [260, 300]
+    },
+    {
+      "id": "4d3d1fa1-e3cc-46fa-971d-99c84c8d80a5",
+      "name": "Tarefa no Dot",
+      "type": "CUSTOM.koreDot",
+      "typeVersion": 1,
+      "parameters": { "kind": "task", "text": "Revisar o fluxo de login no mapa do projeto" },
+      "position": [540, 300]
+    }
+  ],
+  "connections": {
+    "Iniciar": { "main": [[{ "node": "Tarefa no Dot", "type": "main", "index": 0 }]] }
+  }
+}
