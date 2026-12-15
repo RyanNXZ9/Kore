@@ -1,7 +1,7 @@
 {
-    "url": "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.19/KoreSetup-1.0.19-x64.exe",
-    "notes": "Fix Aether cross-process (daemon vs keeper) sem falso port_occupied/HTTP 400, toast exibindo mensagem real de erro e detecção automática do Kore Desktop Electron em Programs\\Kore\\Kore.exe.",
-    "published_at": "2026-12-11T21:16:35Z",
-    "version": "1.0.19",
-    "sha256": "6ea76595bcecf8ed17011e0c9a32d80b1743edc380709208c55359937725c669"
+    "url":  "https://github.com/RyanNXZ9/Kore/releases/download/v1.0.19/KoreSetup-1.0.19-x64.exe",
+    "notes":  "Kore 1.0.19 completo: Kore Dev (7 ferramentas), Dot Assistente Pessoal (Companion, Modo Live, Memória visual, Rotinas, Briefing e Personalidade adaptativa), Kore Studio (9 ferramentas + exportação real PDF/DOCX/PPTX/XLSX), nova sidebar flutuante e Discord Rich Presence automático (níveis 1-9).",
+    "published_at":  "2026-12-15T17:47:25Z",
+    "version":  "1.0.19",
+    "sha256":  "420a87a555edfaf98857e9757dfa38d7dbb4cfbd239b6010155b685fad5b3a3b"
 }
