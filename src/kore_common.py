@@ -80,6 +80,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "memory_autolearn": False,
     "memory_max_entries": 25,
     "memory_max_injected": 15,
+    # AGENTS.md global: semeia a persona padrão do Kore em ~/.config/opencode/AGENTS.md
+    "seed_agents_md": True,
 }
 
 _CFG_LOCK = threading.RLock()

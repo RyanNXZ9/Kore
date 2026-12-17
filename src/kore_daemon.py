@@ -32,6 +32,7 @@ from kore_common import (
     spawn_detached,
 )
 from kore_network import KoreNetworkEngine, ensure_workers_running
+import kore_agents
 import kore_plugins
 import kore_providers
 from kore_ui_js import build_kore_bundle_js
@@ -491,6 +492,10 @@ def run_daemon() -> int:
         kore_providers.ensure_all()
     except Exception as exc:
         append_log(f"providers init error: {exc}", level="warn")
+    try:
+        kore_agents.ensure()
+    except Exception as exc:
+        append_log(f"agents init error: {exc}", level="warn")
     mutex = _acquire_daemon_mutex()
     if mutex is None:
         append_log("daemon already running (mutex Local\\Kore-Daemon held); exiting", level="info")
