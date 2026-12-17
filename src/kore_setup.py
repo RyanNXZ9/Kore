@@ -187,6 +187,13 @@ def _run_cli(args: list[str]) -> int:
 
 
 def _open_kore() -> int:
+    # Semeia a persona padrão no AGENTS.md global antes de abrir o desktop; nunca
+    # sobrescreve o arquivo do usuário (bloco marcado, backup, idempotente).
+    try:
+        import kore_agents
+        kore_agents.ensure()
+    except Exception as exc:  # noqa: BLE001 - falha de seed não impede abrir o Kore
+        append_log(f"agents init error: {exc}", level="warn")
     desktop = find_opencode_desktop()
     if not getattr(sys, "frozen", False) and os.name == "nt":
         built = _SRC.parent / "dist" / "Desktop" / "win-unpacked" / "Kore.exe"
@@ -309,6 +316,17 @@ def main(argv: list[str] | None = None) -> int:
         return int(res.get("exit_code", 1))
     if args == ["--install"]:
         return _open_kore()
+    if args and args[0].startswith("--agents"):
+        import json
+        import kore_agents
+        if "--agents-clear" in args:
+            res = kore_agents.clear()
+        elif "--agents-apply" in args:
+            res = kore_agents.ensure(force=True)
+        else:
+            res = kore_agents.status()
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok", True) else 1
     if "--providers" in args or any(a.startswith("--provider-") for a in args):
         import json
         import kore_providers

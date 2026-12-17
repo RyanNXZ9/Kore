@@ -22,6 +22,10 @@ for binary_name, checksum_name in asset_pairs:
 provider_defaults = SRC / 'kore_providers_defaults.json'
 if provider_defaults.is_file():
     datas.append((str(provider_defaults), '.'))
+# AGENTS.md padrão do Kore (seed em ~/.config/opencode/AGENTS.md).
+agents_template = ROOT / 'assets' / 'agents' / 'kore-AGENTS.md'
+if agents_template.is_file():
+    datas.append((str(agents_template), 'assets/agents'))
 binaries = []
 hiddenimports = [p.stem for p in sorted(SRC.glob('*.py'))]
 
